@@ -7,7 +7,8 @@
 3. 入口 M からオフセット曲線へ接線を引く(上側に接する方)。接点からオフセット曲線を x = FOLLOW_X_END まで沿わせる(その左は切る)。
 4. 太い端から -X の直線を x = THICK_X_END まで(その左は切る)。
 5. ガイドの円弧(中心の y = ARC_CY、x = ARC_LEFT_X に接する、半径 ARC_R)に、-GUIDE_Y < y < GUIDE_Y で沿わせる。
-7. 管(2026-11-27): 内径は入口 7.6 → 入口から 450 で 12(単純なテーパー)、その先 12、板厚 0.4(可変断面の掃引)。
+7. 管(2026-11-29): 内径はシャンク(入口 8.4 からテーパー率 0.03 で差込長さ 18 まで細くなり 7.86)→ log 型(マウスピースの出口から 450 で 12、
+   形のパラメータ s = 1.75、mensur/mouthpipe)→ その先 12、板厚 0.4(可変断面の掃引)。2026-11-27 は入口 7.6 → 450 で 12 の単純なテーパーだった。
 6. 4 の端 → 円弧の y = -GUIDE_Y、円弧の y = +GUIDE_Y → 3 の x = FOLLOW_X_END の端を、それぞれ G2 の円弧的な曲線(7 次ベジェ)でつなぐ。
    端の曲率は相手(直線 0・円弧 1/R・オフセット曲線)に合わせる。曲率の変化と最大を小さく、曲がりは一方向(時計回り)。
 
@@ -36,8 +37,10 @@ ARC_R = 120.0  # ガイドの円弧の半径(吹込管平面の中)
 ARC_X_MAX = 20.0  # ガイドの円弧は x < ARC_X_MAX だけ描く
 DEG = 7  # つなぎのベジェの次数
 GUIDE_Y = 35.0  # ガイドの円弧に沿う範囲 -GUIDE_Y < y < GUIDE_Y(ワールドの y)
-BORE_IN, BORE_OUT = 7.6, 12.0  # 吹込管の内径: 入口・太い側(2026-11-27。入口 8 → 7.6)
-TAPER_LEN = 450.0  # 入口から BORE_OUT に達するまでの芯線の長さ(単純なテーパー、その先は BORE_OUT のまま)
+SHANK_IN, SHANK_TAPER, SHANK_LEN = 8.4, 0.03, 18.0  # シャンク: 入口の内径、テーパー率(直径の減り/長さ)、マウスピースの差込長さ(2026-11-29)
+BORE_D0 = SHANK_IN - SHANK_TAPER * SHANK_LEN  # マウスピースの出口(入口から SHANK_LEN)の内径 7.86
+BORE_OUT = 12.0  # 太い側の内径
+LOG_L, LOG_S = 450.0, 1.75  # log 型: マウスピースの出口から BORE_OUT に達するまでの芯線の長さと、形のパラメータ s(2026-11-29、impedance/mouthpipe)
 WALL_MP = 0.4  # 吹込管の板厚
 ENTRY_CLEAR = 1.4  # 2026-11-27: 入口側の直線の管の外面とベル・1番管の近接距離。吹込管平面の ψ をこれで決める(None なら mouthpipe.py の ψ)
 
@@ -61,7 +64,7 @@ def fixed_ends(M, T):
         # 2026-11-27: ψ は、入口側の直線の管の外面とベル・1番管の表面の近接距離が ENTRY_CLEAR になる値(ベルへ傾ける)
         follow = (arg("--follow-x-end", FOLLOW_X_END), arg("--thick-x-end", THICK_X_END), arg("--offset-out", OFFSET_OUT))
         clr = arg("--entry-clear", ENTRY_CLEAR)
-        psi = SC.memo_value("mouthpipe_try_psi", [round(float(v), 6) for v in (*T0, *M.ravel(), *follow, clr, BORE_IN, BORE_OUT, TAPER_LEN, WALL_MP)]
+        psi = SC.memo_value("mouthpipe_try_psi", [round(float(v), 6) for v in (*T0, *M.ravel(), *follow, clr, SHANK_IN, SHANK_TAPER, SHANK_LEN, BORE_OUT, LOG_L, LOG_S, WALL_MP)]
                             + [MP.LEFT_X, MP.LEN_XY, MP.INNER_DEG], Path(__file__), lambda: solve_entry_psi(M, T0, bd, follow, clr))
         en = MP.entry(bd, T0, psi)
         nrm = np.cross(X, en["Yp"])
@@ -323,13 +326,17 @@ def hook(M, branch, others):
 
 
 def bore(dist_from_entry):
-    """吹込管の内径(入口からの芯線の長さ → 内径): 入口 BORE_IN から TAPER_LEN で BORE_OUT に達する単純なテーパー、その先は BORE_OUT。"""
-    t = np.clip(np.asarray(dist_from_entry, float) / TAPER_LEN, 0.0, 1.0)
-    return BORE_IN + (BORE_OUT - BORE_IN) * t
+    """吹込管の内径(入口からの芯線の長さ → 内径)。シャンク(入口 SHANK_IN から SHANK_TAPER で SHANK_LEN まで細くなる)、
+    log 型 D = d0 + (d1 − d0) ln(1 + (e^s − 1) u)/s(u = マウスピースの出口からの長さ / LOG_L)、その先は BORE_OUT。"""
+    d = np.asarray(dist_from_entry, float)
+    u = np.clip((d - SHANK_LEN) / LOG_L, 0.0, 1.0)
+    log = BORE_D0 + (BORE_OUT - BORE_D0) * np.log1p(np.expm1(LOG_S) * u) / LOG_S
+    return np.where(d < SHANK_LEN, SHANK_IN - SHANK_TAPER * np.maximum(d, 0.0), log)
 
 
 def mouthpipe_tube(w):
-    """吹込管の管(2026-11-27): 内径 bore(入口からの長さ)、板厚 WALL_MP。辺ごとに可変断面で掃引(テーパーの終わりの点で辺を分ける)、外 - 内。
+    """吹込管の管(2026-11-27、内径は 2026-11-29 にシャンク + log 型): 内径 bore(入口からの長さ)、板厚 WALL_MP。
+    辺ごとに可変断面で掃引(シャンクの終わりと log 型の終わりの点で辺を分ける)、外 - 内。
     芯線は平面(吹込管平面)なので、副法線を平面の法線に固定する(変曲点のある曲線もそのまま掃引できる)。"""
     from build123d import Compound, Vector, Wire
     from shape_cache import cached
@@ -338,13 +345,15 @@ def mouthpipe_tube(w):
 
     Ltot = w.length
     edges, s0 = [], 0.0
-    s_k = Ltot - TAPER_LEN  # 太い端からの長さで、テーパーの終わり
+    cuts = [Ltot - SHANK_LEN - LOG_L, Ltot - SHANK_LEN]  # 太い端からの長さで、log 型の終わりとシャンクの終わり
     for e in w.edges():
-        if s0 < s_k < s0 + e.length - 1e-6:
-            q = e.position_at(s_k - s0, position_mode=__import__("build123d").PositionMode.LENGTH)
-            edges += [(s0, e.trim(e.position_at(0), Vector(q))), (s_k, e.trim(Vector(q), e.position_at(1)))]
-        else:
-            edges.append((s0, e))
+        a, cur = s0, e
+        for s_k in cuts:
+            if a + 1e-6 < s_k < s0 + e.length - 1e-6:
+                q = Vector(e.position_at(s_k - s0, position_mode=__import__("build123d").PositionMode.LENGTH))
+                edges.append((a, cur.trim(cur.position_at(0), q)))
+                cur, a = cur.trim(q, cur.position_at(1)), s_k
+        edges.append((a, cur))
         s0 += e.length
     P = np.array([[v.X, v.Y, v.Z] for v in w.vertices()] + [[q.X, q.Y, q.Z] for q in (w.position_at(t) for t in np.linspace(0, 1, 41))])
     nrm = np.linalg.svd(P - P.mean(axis=0))[2][2]
@@ -353,7 +362,7 @@ def mouthpipe_tube(w):
     def build():
         walls = []
         for sa, e in edges:
-            ss = np.linspace(0.0, e.length, 11)
+            ss = np.linspace(0.0, e.length, 21)
             dd = bore(Ltot - (sa + ss))
             kw = {} if e.geom_type.name == "LINE" else {"binormal": tuple(float(x) for x in nrm)}
             # 内外の面を別々にソリッドで掃引して引く(variable_pipe_wall は、テーパーのある曲線で端面の閉じ方が壊れて体積が 15 倍になった)。
@@ -363,14 +372,15 @@ def mouthpipe_tube(w):
             walls.append(outer - inner)
         return Compound(walls)
 
-    key = [np.round(P, 9).tolist(), round(Ltot, 9), BORE_IN, BORE_OUT, TAPER_LEN, WALL_MP]
+    key = [np.round(P, 9).tolist(), round(Ltot, 9), SHANK_IN, SHANK_TAPER, SHANK_LEN, BORE_OUT, LOG_L, LOG_S, WALL_MP, 21]
     tube = cached("mouthpipe_tube", key, __file__, build)
     ls = np.linspace(0.0, Ltot, 20001)
     dd = bore(Ltot - ls)
     vexp = float(np.trapezoid(np.pi / 4 * ((dd + 2 * WALL_MP) ** 2 - dd**2), ls))
     vol = sum(x.volume for x in tube.solids())
-    print(f"mouthpipe tube: bore {BORE_IN:g} at the entry -> {BORE_OUT:g} at {TAPER_LEN:g} from the entry (simple taper), then {BORE_OUT:g}; wall {WALL_MP:g}; "
-          f"{len(edges)} edges (split at {TAPER_LEN:g} from the entry), plane offset {planar:.1e}; valid {tube.is_valid}, {len(tube.solids())} solids, "
+    print(f"mouthpipe tube: shank {SHANK_IN:g} -> {BORE_D0:g} over {SHANK_LEN:g}, log s {LOG_S:g} -> {BORE_OUT:g} at {SHANK_LEN + LOG_L:g} from the entry, "
+          f"then {BORE_OUT:g} ({Ltot - SHANK_LEN - LOG_L:.3f}); wall {WALL_MP:g}; "
+          f"{len(edges)} edges, plane offset {planar:.1e}; valid {tube.is_valid}, {len(tube.solids())} solids, "
           f"volume {vol:.2f} (expected {vexp:.2f}, {100 * (vol / vexp - 1):+.3f}%)")
     return tube
 
