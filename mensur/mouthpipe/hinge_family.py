@@ -275,5 +275,88 @@ def _(mo):
     """)
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 実際の形: 3 点を固定したとき、どこまで形を変えられるか
+
+    $t$ を −1〜1 で細かく振り、各 $x$ での径の最大と最小(包絡)を取る。比べるため、`phi_family.py` の $\varphi_p$($p$ = −0.75〜∞、同じ 3 点)の包絡も出す。
+    上の段は径そのもの(帯が包絡)、下の段は包絡の幅。
+    実寸(縦横同じ縮尺)で描くと、径 8〜12 mm に対して幅 0.2 mm 以下なので、どの形も重なって見分けられない。
+    """)
+
+
+@app.cell
+def _(L, L2, brentq, d0, d1, d2, d_hinge, mo, np, solve, xx):
+    def _phi(u, k, p):
+        _t = np.log1p(k * u)
+        if np.isinf(p):
+            return np.expm1(-k * u) / np.expm1(-k)
+        if abs(p) < 1e-12:
+            return _t / np.log1p(k)
+        return np.expm1(-p * _t) / np.expm1(-p * np.log1p(k))
+
+    _r = (d2 - d0) / (d1 - d0)
+    env_t = np.linspace(-1.0, 1.0, 201)
+    Y_t = np.array([d_hinge(xx, solve(_t)) for _t in env_t])
+    _Yp = []
+    for _p in list(np.linspace(-0.75, 10.0, 44)) + [np.inf]:
+        try:
+            _k = brentq(lambda k: float(_phi(L2 / L, k, _p)) - _r, 1e-10, 1e12, xtol=1e-14, rtol=1e-14, maxiter=500)
+        except ValueError:
+            continue
+        _Yp.append(d0 + (d1 - d0) * _phi(xx / L, _k, _p))
+    Y_p = np.array(_Yp)
+    _wt = Y_t.max(0) - Y_t.min(0)
+    _wp = Y_p.max(0) - Y_p.min(0)
+    _ia, _ib = int(_wt[: int(L2 * 10)].argmax()), int(L2 * 10) + int(_wt[int(L2 * 10) :].argmax())
+    _vol = np.trapezoid(np.pi * Y_t**2 / 4, xx, axis=1)
+    # 包絡が t の両端で決まるか(各 x で t について単調か)
+    _mono = bool(np.all(np.diff(Y_t[:, : int(L2 * 10)], axis=0) >= -1e-12)) and bool(
+        np.all(np.diff(Y_t[:, int(L2 * 10) :], axis=0) <= 1e-12)
+    )
+    mo.md(
+        f"""
+    | 項目 | この族($t$ = −1〜1) | $\\varphi_p$($p$ = −0.75〜∞) |
+    |---|---|---|
+    | 包絡の幅の最大($x < L_2$) | **{_wt[_ia]:.4f} mm**(x = {xx[_ia]:.1f}、径の {_wt[_ia] / Y_t[100, _ia] * 100:.2f} %) | {_wp[: int(L2 * 10)].max():.4f} mm |
+    | 包絡の幅の最大($x > L_2$) | **{_wt[_ib]:.4f} mm**(x = {xx[_ib]:.1f}、径の {_wt[_ib] / Y_t[100, _ib] * 100:.2f} %) | {_wp[int(L2 * 10) :].max():.4f} mm |
+    | 内容積 | {_vol.min() / 1e3:.3f}〜{_vol.max() / 1e3:.3f} cm³(差 {(_vol.max() - _vol.min()) / 1e3:.3f} cm³、{(_vol.max() - _vol.min()) / _vol.mean() * 100:.2f} %) | |
+
+    各 $x$ で径は $t$ について単調か($p_2$ より前で増え、後で減る): **{_mono}**。単調なら包絡は $t = \\pm 1$ の 2 本で決まる。
+    """
+    )
+    return Y_p, Y_t, env_t
+
+
+@app.cell
+def _(L, L2, Y_p, Y_t, d0, d1, d2, d_hinge, lin, np, plt, sols, xx):
+    figS, axS = plt.subplots(2, 1, figsize=(9, 8), sharex=True, gridspec_kw={"height_ratios": [2.0, 1.2]})
+    axS = [None, *axS]
+    _cm = plt.get_cmap("coolwarm")
+    # 中: 径そのもの(包絡の帯)
+    axS[1].fill_between(xx, Y_t.min(0), Y_t.max(0), color="tab:orange", alpha=0.3, lw=0, label="this family (t = -1..1)")
+    axS[1].fill_between(xx, Y_p.min(0), Y_p.max(0), color="0.35", alpha=0.6, lw=0, label="phi_p family (p = -0.75..inf)")
+    for _t in (-1.0, 0.0, 1.0):
+        axS[1].plot(xx, d_hinge(xx, sols[_t]), color=_cm((_t + 1) / 2) if _t != 0 else "k", lw=1.0, label=f"t = {_t:+.0f}")
+    axS[1].plot(xx, lin, "k:", lw=0.8, label="linear taper")
+    axS[1].plot([0, L2, L], [d0, d2, d1], "ko", ms=5)
+    for _x, _d, _n in ((0, d0, "p0"), (L2, d2, "p2"), (L, d1, "p1")):
+        axS[1].annotate(_n, (_x, _d), textcoords="offset points", xytext=(6, -12))
+    axS[1].set_ylabel("D [mm]")
+    axS[1].legend(fontsize=8, loc="upper left")
+    axS[1].grid(True)
+    # 下: 包絡の幅
+    axS[2].plot(xx, Y_t.max(0) - Y_t.min(0), color="tab:orange", label="this family (t = -1..1)")
+    axS[2].plot(xx, Y_p.max(0) - Y_p.min(0), color="0.4", label="phi_p family (p = -0.75..inf)")
+    axS[2].set_ylabel("D max - D min [mm]")
+    axS[2].set_xlabel("x [mm] from the mouthpiece exit")
+    axS[2].legend(fontsize=8)
+    axS[2].grid(True)
+    for _ax in axS[1:]:
+        _ax.axvline(L2, color="gray", lw=0.6, ls=":")
+    figS
+
+
 if __name__ == "__main__":
     app.run()
