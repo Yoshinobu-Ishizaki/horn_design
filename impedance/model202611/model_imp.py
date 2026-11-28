@@ -1,0 +1,152 @@
+"""model202611 の Bb 管・F 管の入力インピーダンスを、CAD の芯線の長さで組んだメンズールで計算する。
+
+構成(マウスピース側から。長さは cad/model202611/bb_length/bb_lengths.csv、先に make_lengths.py で今の CAD から作り直す):
+- マウスピース RefMP: kanutils のサンプルの x = 0〜64(飛び出し 46 + 差込 18)。出口 ⌀6.5。
+- 吹込管: CAD の芯線の長さ(太い端 → 入口の端面、差込 18 を含む)。内径は mouthpipe_try.bore(シャンク 8.4 → 7.86、
+  マウスピースの出口から log 型 s = 1.75 で 450 で ⌀12、その先 ⌀12)。差込の 18 mm はマウスピースが占めるので、出口から先だけを使う。
+- 抜差の隙間(吹込管の太い端と中管 2 の間、補助管 2 と中管 1 の間): 長さ 1 の ⌀12.8(外管の内径。中管の内径は 12.0、外径 12.8)。
+- 主管抜差・主管頭・補助管・第 4・Bb 戻り・ローター通過・bb34: ⌀12.0。
+- 1番管の L 字管 + 1番管 + ベル: bell03 のメンズール(cad/bell03/tools/make_mensur.diameter、L はリムから、X_END の先は ⌀12)。
+  CAD と同じく、リムから bell + branch1 + branch1_L の長さまで(末端 ⌀12.147、第 4 の枝管 ⌀12.0 との段もそのまま)。
+- F 管: 第 4 の 2 階(v4_2f)とベル側の間に F 迂回路を足す。長さは CAD の芯線(viewer_registry: 左 f_route、
+  F管抜差の中管 1・2 は f_slide_inner の LEN1・LEN2、U は f_slide_bow、右 f_route_r)と隙間 2 か所(⌀12.8、各 1)。
+  第 4 の中の通り道の違いは入れていない(Bb と同じ)。
+
+右手補正(220 mm)、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz は impedance/bell01・bell03 と同じ。
+
+    uv run python impedance/model202611/model_imp.py
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "cad/model202611"))
+import model_paths  # noqa: E402
+
+model_paths.add()
+sys.path.insert(0, str(ROOT / "impedance/mouthpipe"))
+import compare_peaks as CP  # noqa: E402  (I = bell01 の intonation、peaks_db、RefHorn の行)
+import importlib.util  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("bell03_make_mensur", ROOT / "cad/bell03/tools/make_mensur.py")
+BM = importlib.util.module_from_spec(_spec)  # bell03 のメンズール。名前で import すると bell01 の make_mensur(compare_peaks 経由)と取り違える
+_spec.loader.exec_module(BM)
+import mouthpipe_try as MT  # noqa: E402
+from build123d import import_brep  # noqa: E402
+
+I = CP.I  # noqa: E741
+LENGTHS = ROOT / "cad/model202611/bb_length/bb_lengths.csv"
+REG = ROOT / "output/viewer_registry"
+OUT = HERE / "out"
+D_GAP = 12.8  # 抜差の外管の内径(隙間の径)
+D_TUBE = 12.0
+MP_ROWS = 41  # RefHorn のサンプルの行 0〜40 がマウスピース RefMP(x = 0〜64)
+STEP = 2.0  # 吹込管・ベルの円錐の刻み (mm)
+STEP_EPS = 0.01  # 径の段差をつなぐ円錐の長さ (mm)
+N_SHOW = 16
+
+
+def lengths() -> dict[str, float]:
+    with open(LENGTHS, encoding="utf-8") as f:
+        return {r["id"]: float(r["length_mm"]) for r in csv.DictReader(f)}
+
+
+def cyl(length, d=D_TUBE, label=""):
+    return [(d, d, float(length), label)] if length > 0 else []
+
+
+def profile(fn, a, b, label):
+    """径の関数 fn を区間 a → b(芯線の長さ)で刻み STEP の円錐の行に(a > b なら逆向き)。"""
+    n = max(1, int(np.ceil(abs(b - a) / STEP)))
+    s = np.linspace(a, b, n + 1)
+    d = fn(s)
+    return [(float(d[i]), float(d[i + 1]), float(abs(s[i + 1] - s[i])), label) for i in range(n)]
+
+
+def f_detour() -> list:
+    import f_slide_inner as FS
+
+    left = import_brep(str(REG / "f_route_centerline.brep")).length
+    right = import_brep(str(REG / "f_route_r_centerline.brep")).length
+    bow = import_brep(str(REG / "f_slide_bow_centerline.brep")).length
+    rows = cyl(left, label="F route left") + cyl(1.0, D_GAP, "F slide gap") + cyl(FS.LEN1 + bow + FS.LEN2, label="F slide")
+    return rows + cyl(1.0, D_GAP, "F slide gap") + cyl(right, label="F route right")
+
+
+def bb_rows(L: dict[str, float]) -> tuple[list, list]:
+    """(マウスピース〜第 4 の 2 階まで, 1番管の L 字管〜ベル)。F 迂回路はこの間に入る。"""
+    up = I.read_refhorn()[:MP_ROWS]
+    assert abs(sum(r[2] for r in up) - 64.0) < 1e-6
+    lmp = L["mouthpipe"]
+    rows = [(df, db, r, "RefMP") for df, db, r, _ in up]
+    rows += profile(lambda s: MT.bore(s), MT.SHANK_LEN, lmp, "mouthpipe")  # 入口の端面からの長さで、差込の先から太い端まで
+    rows += cyl(L["mouthpipe_gap"], D_GAP, "mouthpipe gap")
+    for k in ("main_slide_inner2", "main_bow", "main_slide_inner"):
+        rows += cyl(L[k], label=k)
+    rows += cyl(L["main_slide_gap"], D_GAP, "main slide gap")
+    for k in ("main_aux2", "main_aux1", "v4_1f", "v4_f1_315_U", "bb_return", "valves321", "bb34_L", "bb34_straight", "bb34_U", "v4_2f"):
+        rows += cyl(L[k], label=k)
+    l_end = L["bell"] + L["branch1"] + L["branch1_L"]
+    tail = profile(lambda s: BM.diameter(np.minimum(s, BM.X_END)), l_end, 0.0, "branch1 + bell03")
+    assert abs(BM.X_END - 1450.0) < 1e-9 and abs(tail[-1][1] - 300.0) < 0.01, "bell03 のメンズールでない"
+    return rows, tail
+
+
+def continuous(rows, eps: float = STEP_EPS) -> list:
+    """径の段差(前の行の出口の径 ≠ 次の行の入口の径)に、長さ eps の円錐をはさむ。右手補正の変換(メンズール → XY → メンズール)は
+    段差を表せず、段差の次の行全体をテーパーにしてしまう(⌀12.8 の隙間の先の 425 mm が 12.8 → 12.0 のテーパーになった)ため。"""
+    out = [rows[0]]
+    for df, db, r, c in rows[1:]:
+        prev = out[-1][1]
+        if abs(df - prev) > 1e-9:
+            out.append((prev, df, eps, c + " step"))
+            r -= eps
+        out.append((df, db, r, c))
+    return out
+
+
+def run(name: str, rows) -> list[dict]:
+    f, db = CP.peaks_db(I.build_rows(name, continuous(rows), OUT))
+    key = "F" if name.endswith("F") else "Bb"
+    return [{"n": n, "note": nm, "f": float(fr), "cents": float(ct), "dB": float(db[n - 1])} for n, nm, fr, ct in I.cents_vs_series(f, key)]
+
+
+def main() -> None:
+    OUT.mkdir(exist_ok=True)
+    L = lengths()
+    head, tail = bb_rows(L)
+    fdet = f_detour()
+    total_cad = sum(L.values())
+    total_bb = sum(r[2] for r in head + tail)
+    total_f = sum(r[2] for r in fdet)
+    print(f"Bb: mensur {total_bb:.3f} mm, CAD (bb_lengths.csv) {total_cad:.3f} mm, diff {total_bb - total_cad:+.6f}; "
+          f"mouthpipe {L['mouthpipe']:.3f} (log s {MT.LOG_S:g}); F detour {total_f:.3f} mm")
+    res = {"Bb": run("model202611_Bb", head + tail), "F": run("model202611_F", head + fdet + tail)}
+
+    ref = json.loads((ROOT / "impedance/mouthpipe/result_peaks.json").read_text())["ref"]["peaks"]  # bell03 の計算(上流は RefHorn)
+    out = {"total_bb": total_bb, "total_cad": total_cad, "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
+    (HERE / "result_model.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F detour {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
+    for key, nref in (("Bb", 6), ("F", 8)):
+        a = {e["n"]: e for e in res[key]}
+        b = {e["n"]: e for e in ref[key]}
+        lines.append(f"\n{key} horn, right hand (f' = partial {nref}: {a[nref]['cents']:+.1f} cents)")
+        lines.append(" n  note      Hz   cents  vs f'     dB |  bell03 calc: cents     dB")
+        for n in range(1, N_SHOW + 1):
+            lines.append(f"{n:2d}  {a[n]['note']:5s} {a[n]['f']:8.2f} {a[n]['cents']:+7.1f} {a[n]['cents'] - a[nref]['cents']:+6.1f} {a[n]['dB']:6.2f} | "
+                         f"{b[n]['cents']:+18.1f} {b[n]['dB']:6.2f}")
+    text = "\n".join(lines)
+    print(text)
+    (HERE / "model_imp.txt").write_text(text + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
