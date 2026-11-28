@@ -7,12 +7,13 @@
 - 抜差の隙間(吹込管の太い端と中管 2 の間、補助管 2 と中管 1 の間): 長さ 1 の ⌀12.8(外管の内径。中管の内径は 12.0、外径 12.8)。
 - 主管抜差・主管頭・補助管・第 4・Bb 戻り・ローター通過・bb34: ⌀12.0。
 - 1番管の L 字管 + 1番管 + ベル: bell03 のメンズール(cad/bell03/tools/make_mensur.diameter、L はリムから、X_END の先は ⌀12)。
-  CAD と同じく、リムから bell + branch1 + branch1_L の長さまで(末端 ⌀12.147、第 4 の枝管 ⌀12.0 との段もそのまま)。
+  CAD と同じく、リムから bell + branch1 + branch1_L の長さまで(末端 ⌀12.179、第 4 の枝管 ⌀12.0 との段もそのまま)。
 - F 管: 第 4 の 2 階(v4_2f)とベル側の間に F 迂回路を足す。長さは CAD の芯線(viewer_registry: 左 f_route、
   F管抜差の中管 1・2 は f_slide_inner の LEN1・LEN2、U は f_slide_bow、右 f_route_r)と隙間 2 か所(⌀12.8、各 1)。
   第 4 の中の通り道の違いは入れていない(Bb と同じ)。
 
 右手補正(220 mm)、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz は impedance/bell01・bell03 と同じ。
+右手補正はベル側(1番管の L 字管〜リム)だけに掛けてから、残りの行とつなぐ(段差を変換に通さない。bell_right_hand)。
 
     uv run python impedance/model202611/model_imp.py
 """
@@ -50,7 +51,6 @@ D_GAP = 12.8  # 抜差の外管の内径(隙間の径)
 D_TUBE = 12.0
 MP_ROWS = 41  # RefHorn のサンプルの行 0〜40 がマウスピース RefMP(x = 0〜64)
 STEP = 2.0  # 吹込管・ベルの円錐の刻み (mm)
-STEP_EPS = 0.01  # 径の段差をつなぐ円錐の長さ (mm)
 N_SHOW = 16
 
 
@@ -100,21 +100,27 @@ def bb_rows(L: dict[str, float]) -> tuple[list, list]:
     return rows, tail
 
 
-def continuous(rows, eps: float = STEP_EPS) -> list:
-    """径の段差(前の行の出口の径 ≠ 次の行の入口の径)に、長さ eps の円錐をはさむ。右手補正の変換(メンズール → XY → メンズール)は
-    段差を表せず、段差の次の行全体をテーパーにしてしまう(⌀12.8 の隙間の先の 425 mm が 12.8 → 12.0 のテーパーになった)ため。"""
-    out = [rows[0]]
-    for df, db, r, c in rows[1:]:
-        prev = out[-1][1]
-        if abs(df - prev) > 1e-9:
-            out.append((prev, df, eps, c + " step"))
-            r -= eps
-        out.append((df, db, r, c))
-    return out
+def bell_right_hand(tail) -> list:
+    """ベル側(1番管の L 字管〜リム)だけに右手補正を掛けた行。右手補正(開口から HAND_L)はこの区間の中で終わり、ここには径の段差がない。
+    全体に掛けると、変換(メンズール → XY → メンズール)が段差を表せず、段差の次の行全体をテーパーにしてしまう
+    (⌀12.8 の隙間の先の 425 mm が 12.8 → 12.0 のテーパーになった、2026-11-29)。"""
+    assert sum(r[2] for r in tail) > I.HAND_L
+    men = OUT / "bell_tail.men"
+    I.write_men(men, "bell_tail", tail)
+    rows = []
+    for line in I.with_right_hand(men).read_text().splitlines()[1:]:
+        c = line.split(",")
+        if len(c) >= 3 and float(c[2]) > 0:
+            rows.append((float(c[0]), float(c[1]), float(c[2]), "branch1 + bell03 (right hand)"))
+    assert abs(sum(r[2] for r in rows) - sum(r[2] for r in tail)) < 0.01 and abs(rows[0][0] - tail[0][0]) < 1e-3
+    return rows
 
 
 def run(name: str, rows) -> list[dict]:
-    f, db = CP.peaks_db(I.build_rows(name, continuous(rows), OUT))
+    """右手補正済みの行で calcimp と imppeak(右手補正はここでは掛けない)。"""
+    men = OUT / f"{name}.men"
+    I.write_men(men, name, rows)
+    f, db = CP.peaks_db(men)
     key = "F" if name.endswith("F") else "Bb"
     return [{"n": n, "note": nm, "f": float(fr), "cents": float(ct), "dB": float(db[n - 1])} for n, nm, fr, ct in I.cents_vs_series(f, key)]
 
@@ -129,7 +135,8 @@ def main() -> None:
     total_f = sum(r[2] for r in fdet)
     print(f"Bb: mensur {total_bb:.3f} mm, CAD (bb_lengths.csv) {total_cad:.3f} mm, diff {total_bb - total_cad:+.6f}; "
           f"mouthpipe {L['mouthpipe']:.3f} (log s {MT.LOG_S:g}); F detour {total_f:.3f} mm")
-    res = {"Bb": run("model202611_Bb", head + tail), "F": run("model202611_F", head + fdet + tail)}
+    tail_rh = bell_right_hand(tail)
+    res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head + fdet + tail_rh)}
 
     ref = json.loads((ROOT / "impedance/mouthpipe/result_peaks.json").read_text())["ref"]["peaks"]  # bell03 の計算(上流は RefHorn)
     out = {"total_bb": total_bb, "total_cad": total_cad, "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
