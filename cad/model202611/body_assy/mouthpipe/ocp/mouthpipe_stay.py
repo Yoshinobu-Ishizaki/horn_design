@@ -22,6 +22,10 @@
 4. 支柱(2026-11-29): シアンの線(+X 側の端 → P1)・中間曲線(P1 → P2)・マゼンタの線(P2 → −Y 側の端)をつないだ芯線
    (つなぎは G2)に沿って、直径 STAY_D(4)の円を掃引する。芯線は補強管・ベルの表面の上にあるので、表面より内側の部分
    (補強管・吹込管・ベルの壁で切ったときに、中間曲線の中点を含まないかけら)を捨てる。
+5. 両端の斜めカット(2026-11-29): 芯線の始点(stay_centerline の vertices_0、シアンの +X 側の端)と終点(ベル側の端)で、
+   表面からの厚さが TIP_T(0.5)になるように、脚の向きに対して TIP_DEG(20°、30 → 20)の平面で切る。平面は、端から表面の
+   外向きの法線(補強管は軸から、ベルは faces_4 の点群の法線)へ TIP_T 進んだ点を通り、横の向き(脚の向き × 法線)を含む。
+   支柱の頂(表面から 2)には端から (2 − 0.5)/tan 20° ≈ 4.12 で届く。
 
 - 全体(吹込補強板 mouthpipe_plate まで)を出したうえで足す。
 
@@ -44,9 +48,12 @@ ROOT = model_paths.add()
 BELL_FACE = 4  # bell03_bell_wall の faces_N(ビューアの ID)
 SLEEVE_ROT = 45.0  # 吹込管平面を補強管の軸まわりに回す角度(細い端から見て反時計回り)
 STAY_D = 4.0  # 支柱の直径
+TIP_T = 0.5  # 両端の先端の厚さ(補強管・ベルの表面から)
+TIP_DEG = 20.0  # 両端の斜めカットの角度(脚の向きに対して。30 → 20 2026-11-29)
 U_RMIN = 14.0  # U 字の中間曲線の最小の曲率半径(最大曲率 1/14)
 U_SHAPE_W = 0.001  # 目的の滑らかさの項 L³∫(dκ/ds)² ds の重み(長さ L/L0 に足す)
 BELL_Y_MIN = -10.0  # マゼンタの線を y = BELL_Y_MIN でトリム(0 → −10 2026-11-29)
+BELL_END_EXT = 5.0  # 支柱のベル側の端を、マゼンタの −Y 側の端から交線に沿って伸ばす長さ(P2 は変えない。2026-11-29)
 P1_FROM_END = 30.0  # P1: シアンの線の +X 側の端から(30 → 25 → 30 2026-11-29。端を 5 動かしたので、P1 は 25 のときと同じ位置)
 P2_FROM_END = 30.0  # P2: マゼンタの線の −Y 側の端から(道のり)
 STAY_FERRULE_GAP = 10.0  # 補強管側のラインの始まりを、吹込桂の太い端の端面から離す距離(軸方向)
@@ -350,8 +357,22 @@ def hook(M, branch, others):
 
     xe = (sa, sb_)[1 - dmin[1]]  # シアンの +X 側の端
     seg1 = Edge.make_line(Vector(*xe), Vector(*P1))
-    ye = (ba, bb_)[1 - dmin[2]]  # マゼンタの −Y 側の端
-    seg3 = line.trim(Vector(*P2), Vector(*ye)) if dmin[2] == 0 else line.trim(Vector(*ye), Vector(*P2)).reversed()
+    ye0 = (ba, bb_)[1 - dmin[2]]  # マゼンタの −Y 側の端
+    # 支柱のベル側の端: マゼンタの端から、もとの交線(full)に沿って BELL_END_EXT 先へ(y が小さくなる向き)
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_AbscissaPoint
+
+    adf = BRepAdaptor_Curve(full.wrapped)
+    u_e = full.param_at_point(Vector(*ye0))
+    u_e = adf.FirstParameter() + u_e * (adf.LastParameter() - adf.FirstParameter())
+    probe = adf.Value(min(u_e + 1e-4, adf.LastParameter()))
+    sgn = 1.0 if probe.Y() < ye0[1] else -1.0
+    u_x = GCPnts_AbscissaPoint(adf, sgn * BELL_END_EXT, u_e).Parameter()
+    px = adf.Value(u_x)
+    ye = np.array([px.X(), px.Y(), px.Z()])
+    seg3 = full.trim(Vector(*P2), Vector(*ye)) if sgn > 0 else full.trim(Vector(*ye), Vector(*P2)).reversed()
+    print(f"  stay bell end: magenta -Y end {np.round(ye0, 3).tolist()} + {BELL_END_EXT:g} along the section -> {np.round(ye, 3).tolist()}; "
+          f"bell leg {seg3.length:.3f} (P2 unchanged)")
     path = Wire([seg1, ucurve, seg3])
     um = Vector(*bez(cp, np.array([0.5]))[0])
     cutters = [d["mouthpipe_sleeve"], d["mouthpipe_wall"], bell]
@@ -383,6 +404,34 @@ def hook(M, branch, others):
 
     key = [np.round(cp, 9).tolist(), np.round(np.r_[xe, ye], 9).tolist(), STAY_D, [round(c.volume, 6) for c in cutters], "MakePipe discrete"]
     stay = cached("mouthpipe_stay_rod", key, __file__, build_stay)
+    # 5. 両端の斜めカット(補強管側: 始点、ベル側: 終点)
+    from build123d import Polyline, extrude, make_face
+
+    th = np.deg2rad(TIP_DEG)
+
+    def tip_cut(shape, A0, tl, nout, label):
+        """端 A0(脚の奥へ向く tl、表面の外向きの法線 nout)で、表面から TIP_T の点を通り tl に対して TIP_DEG の平面より
+        上を切る。先端の近くだけの楔で引く(無限の平面で切ると、遠くの脚まで切れた)。"""
+        nout = nout - (nout @ tl) * tl
+        nout = nout / np.linalg.norm(nout)
+        side = np.cross(tl, nout)
+        u1 = (STAY_D / 2 - TIP_T) / np.tan(th) + 2.0
+        to3 = lambda uu, hh: Vector(*(A0 + uu * tl + hh * nout - 5.0 * side))  # noqa: E731
+        poly = Polyline(to3(-2.0, TIP_T - 2.0 * np.tan(th)), to3(u1, TIP_T + u1 * np.tan(th)), to3(u1, 6.0), to3(-2.0, 6.0), close=True)
+        v0 = shape.volume
+        out = shape - extrude(make_face(poly), amount=10.0, dir=Vector(*side))
+        out = out if isinstance(out, Solid) else max(out.solids(), key=lambda x: x.volume)
+        print(f"stay step 5 ({label}): tip cut {TIP_DEG:g} deg to the leg through {np.round(A0 + TIP_T * nout, 3).tolist()} ({TIP_T:g} above "
+              f"the surface at the centerline end), reaches the rod top {(STAY_D / 2 - TIP_T) / np.tan(th):.3f} from the end; "
+              f"volume {v0:.2f} -> {out.volume:.2f}, valid {out.is_valid}")
+        return out
+
+    A0 = np.array(list(path.start_point()))
+    rr = (A0 - qa) - ((A0 - qa) @ t) * t  # 補強管の軸から外向き
+    stay = tip_cut(stay, A0, np.array(list(path.tangent_at(0.0))), rr, "sleeve side")
+    A1 = np.array(list(path.end_point()))
+    _, jb = tree.query(A1)  # ベルの外向きの法線(faces_4 の点群)
+    stay = tip_cut(stay, A1, -np.array(list(path.tangent_at(1.0))), normals[jb], "bell side")
     # 芯線に垂直な断面が途切れていないか(全長を 0.5 mm ごと)
     gaps = []
     for x in np.arange(0.25, path.length, 0.5):
