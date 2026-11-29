@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from scipy.optimize import brentq, fsolve
 
-X_BB = 34.0  # スロートとバックボアの切り替え(バックボアは 30 mm。RefMP では x = 34.6)
+X_BB = 34.0  # スロートとバックボアの切り替え(バックボアは 30 mm)
 MP_LEN = 64.0
 D_EXIT = 6.5
 STEP = 0.5  # カップの刻み (mm)
@@ -79,10 +79,6 @@ def radius(c: Cup, x, abc=None):
     return a * np.arctan(b * (np.asarray(x, float) - c.beta * c.Lc)) + cc
 
 
-def _relabel(rows, label):
-    return [(df, db, r, label) for df, db, r, _ in rows]
-
-
 def _cut(rows, x0, x1):
     """行 (df, db, r) を x0〜x1 で切り出す(行の中で切るときは直線で補間)。"""
     out, x = [], 0.0
@@ -131,11 +127,8 @@ def bulge(c: Cup) -> tuple[float, float]:
     return float(diff[i]), float(x[i])
 
 
-def mp_rows(c: Cup | None, refmp) -> list:
-    """マウスピースの行 (df, db, 長さ, 注記)。c が None なら RefMP そのまま(注記だけ付け替え)。refmp は RefMP の行(x = 0〜64)。"""
-    assert abs(sum(r[2] for r in refmp) - MP_LEN) < 1e-6
-    if c is None:
-        return _relabel(refmp, "RefMP")
+def mp_rows(c: Cup) -> list:
+    """マウスピースの行 (df, db, 長さ, 注記)。"""
     if c.Lc >= X_BB:
         raise ValueError(f"cup too deep for the throat cylinder: Lc {c.Lc} >= {X_BB}")
     abc = solve(c)

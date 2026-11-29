@@ -3,7 +3,7 @@
 マウスピースより下流は impedance/model202611/model_imp.py と同じ行(CAD の長さ、吹込管 log s = 1.75、bell03、右手補正はベル側だけ)。
 下流の行は最初に 1 回だけ作り、すべての水準で同じものを使う。長さは bb_lengths_snapshot.csv(コミット 7220855 の bb_lengths.csv)。マウスピースの組み方は cup.py。
 
-水準は LEVELS(基準 BASE から 1 つずつ変える)。基準は RefMP に関数とリムの円弧を当てはめた値。
+水準は LEVELS(基準 BASE から 1 つずつ変える)。
 
     uv run python impedance/mouthpiece/sweep_cup.py
 """
@@ -36,7 +36,7 @@ def lengths() -> dict[str, float]:
 
 OUT = M.OUT
 
-# 基準: RefMP(x = 0〜30.56)に、Lc = 28 で関数とリムの円弧を当てはめた値を丸めたもの(当てはめのずれ: 二乗平均 0.19 mm、最大 0.61 mm(リム x = 0.52))
+# 基準(どの水準でも真ん中の値)
 BASE = C.Cup(Lc=28.0, Rc=17.6 / 2, Rt=4.5 / 2, ang0=-3.0, beta=0.52, R=2.0)
 # 振り幅(3 水準。真ん中が基準)。図を見て決め直す
 LEVELS = {
@@ -48,8 +48,8 @@ LEVELS = {
     "R": [1.0, 2.0, 3.0],
 }
 # calcimp の値は入力端の面積に比例する(音響インピーダンス p/U × 面積。入力端に 0.001 mm で径を 2 倍にする円錐を足すと全部のピークが +12.04 dB)。
-# リムの内径(入力端の径)が水準で変わるので、ピークの高さは音響インピーダンスに直し、径 D_REF(RefMP の入力端)のときの値にそろえる
-D_REF = 21.74
+# リムの内径(入力端の径)が水準で変わるので、ピークの高さは音響インピーダンスに直し、入力端の径が D_REF のときの値にそろえる
+D_REF = 22.0
 V_END = C.X_BB  # 容積を測る範囲 x = 0〜V_END(カップ + スロートの円筒)
 
 
@@ -65,8 +65,8 @@ def run(name: str, rows) -> list[dict]:
     return [e | {"dB_raw": e["dB"], "dB": e["dB"] + corr} for e in M.run(name, rows)]
 
 
-def variants() -> list[tuple[str, str, C.Cup | None]]:
-    out = [("RefMP", "RefMP", None), ("base", "base", BASE)]
+def variants() -> list[tuple[str, str, C.Cup]]:
+    out = [("base", "base", BASE)]
     for p, vs in LEVELS.items():
         for v in vs:
             c = BASE.with_(**{p: v})
@@ -78,19 +78,19 @@ def variants() -> list[tuple[str, str, C.Cup | None]]:
 def setup() -> dict:
     """下流の行(すべての水準で同じもの)。"""
     OUT.mkdir(exist_ok=True)
-    head, tail = M.bb_rows(lengths())
+    head, tail = M.bb_rows(lengths())  # head の先頭 M.MP_ROWS 行(マウスピース)は使わず、mp_rows に置き換える
     fdet = M.f_detour()
-    ctx = {"refmp": head[: M.MP_ROWS], "down": head[M.MP_ROWS :], "fdet": fdet, "tail_rh": M.bell_right_hand(tail),
+    ctx = {"down": head[M.MP_ROWS :], "fdet": fdet, "tail_rh": M.bell_right_hand(tail),
            "total_bb": sum(r[2] for r in head + tail), "f_detour": sum(r[2] for r in fdet)}
     print(f"Bb total {ctx['total_bb']:.3f} mm, F detour {ctx['f_detour']:.3f} mm")
     return ctx
 
 
-def evaluate(ctx: dict, key: str, lab: str, c: C.Cup | None) -> dict:
+def evaluate(ctx: dict, key: str, lab: str, c: C.Cup) -> dict:
     """1 つの水準のマウスピースで Bb 管・F 管を計算する。"""
-    mp = C.mp_rows(c, ctx["refmp"])
+    mp = C.mp_rows(c)
     name = "mp_" + key.replace("=", "_")
-    entry = {"label": lab, "cup": None if c is None else c.__dict__ | {"abc": C.solve(c), "u_cup": bool(c.is_u), "tau": c.tau, "rim_D": 2 * C.fillet(c)[1], "x_tangent": C.fillet(c)[0]},
+    entry = {"label": lab, "cup": c.__dict__ | {"abc": C.solve(c), "u_cup": bool(c.is_u), "tau": c.tau, "rim_D": 2 * C.fillet(c)[1], "x_tangent": C.fillet(c)[0]},
              "v_cup": C.volume(mp, 0.0, V_END) / 1000, "v_mp": C.volume(mp) / 1000, "v_bb": C.volume(mp, C.X_BB) / 1000,
              "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + ctx["down"] + ctx["tail_rh"]), "F": run(name + "_F", mp + ctx["down"] + ctx["fdet"] + ctx["tail_rh"])}
     b6 = {e["n"]: e for e in entry["Bb"]}[6]
@@ -119,7 +119,7 @@ def main() -> None:
     out = {"d_ref": D_REF, "total_bb": total_bb, "f_detour": fdet_len, "base": BASE.__dict__, "levels": LEVELS, "results": res}
     (HERE / "result_sweep_cup.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    lines = [f"Bb total {total_bb:.3f} mm (with RefMP / base), F detour {out['f_detour']:.3f} mm; base cup {BASE}"]
+    lines = [f"Bb total {total_bb:.3f} mm (base), F detour {out['f_detour']:.3f} mm; base cup {BASE}"]
     lines += table(res)
     text = "\n".join(lines)
     (HERE / "sweep_cup.txt").write_text(text + "\n", encoding="utf-8")

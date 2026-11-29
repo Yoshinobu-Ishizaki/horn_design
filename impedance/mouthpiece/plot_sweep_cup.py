@@ -25,7 +25,6 @@ import sweep_cup as S  # noqa: E402
 NS = {"Bb": range(2, 13), "F": range(2, 17)}
 # 水準の色: 1 つの色相の明るさの段(小さい値 → 大きい値)。基準は真ん中の段
 SHADES = ["#9ec5e8", "#2f6fb0", "#0b2f5c"]
-REF = dict(color="0.55", ls="--", lw=1.2)
 
 
 def keys_of(p: str) -> list[str]:
@@ -36,16 +35,13 @@ def main() -> None:
     data = json.loads((HERE / "result_sweep_cup.json").read_text())
     res = data["results"]
     params = list(S.LEVELS)
-    refmp = S.M.bb_rows(S.lengths())[0][: S.M.MP_ROWS]
 
     # 1. 形
     fig, ax = plt.subplots(2, 3, figsize=(15, 8), sharey=True)
     ax = ax.ravel()
-    xr, dr = C.profile_xy(C.mp_rows(None, refmp))
     for a, p in zip(ax, params):
-        a.plot(xr, dr, label="RefMP", **REF)
         for k, col, v in zip(keys_of(p), SHADES, S.LEVELS[p]):
-            x, d = C.profile_xy(C.mp_rows(S.BASE.with_(**{p: v}), refmp))
+            x, d = C.profile_xy(C.mp_rows(S.BASE.with_(**{p: v})))
             a.plot(x, d, color=col, lw=1.6, label=f"{S.label(p, v)}  (V {res[k]['v_cup']:.2f} cm3, rim D {res[k]['cup']['rim_D']:.2f})")
         a.set_title(p)
         a.set_xlim(0, 64)
@@ -68,7 +64,7 @@ def main() -> None:
     fig.savefig(HERE / "cup_rim.png", dpi=110)
 
     # 2. ピークの高さ、3. 音程の変化(基準との差)
-    for what, fname, ylab in (("dB", "cup_db.png", "peak height [dB, at D 21.74]"), ("cents", "cup_cents.png", "cents - base")):
+    for what, fname, ylab in (("dB", "cup_db.png", f"peak height [dB, at input D {S.D_REF:g}]"), ("cents", "cup_cents.png", "cents - base")):
         fig, ax = plt.subplots(len(params), 2, figsize=(12, 2.6 * len(params)), sharex="col")
         for i, p in enumerate(params):
             for j, horn in enumerate(("Bb", "F")):
@@ -80,7 +76,6 @@ def main() -> None:
                     e = {q["n"]: q for q in res[key][horn]}
                     return np.array([e[k][what] - (base[k][what] if what == "cents" else 0) for k in n])
 
-                a.plot(n, y("RefMP"), marker="o", ms=3, label="RefMP", **REF)
                 for k, col, v in zip(keys_of(p), SHADES, S.LEVELS[p]):
                     a.plot(n, y(k), "o-", color=col, ms=4, lw=1.6, label=S.label(p, v))
                 if what == "cents":

@@ -54,7 +54,7 @@ def main() -> None:
             ax[1, j].plot(n, [e[m]["dB"] for m in n], "o-", color=col, ms=4, lw=1.6, label=f"s {s:g}")
             ax[2, j].plot(n, [e[m]["cents"] - base[m]["cents"] for m in n], "o-", color=col, ms=4, lw=1.6, label=f"s {s:g}")
         ax[1, j].set_title(f"{horn} horn (right hand)")
-        ax[1, j].set_ylabel(f"peak height [dB, at D {S.D_REF}]")
+        ax[1, j].set_ylabel(f"peak height [dB, at input D {S.D_REF:g}]")
         ax[2, j].set_ylabel("cents - (s = 0)")
         ax[2, j].axhline(0, color="k", lw=0.6)
         ax[2, j].set_xlabel("partial")
