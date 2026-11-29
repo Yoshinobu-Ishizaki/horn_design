@@ -1,6 +1,6 @@
 """バックボアの形(log 型の s)を振り、model202611 の Bb 管・F 管の入力インピーダンスを計算する。カップは sweep_cup.BASE に固定。
 
-バックボア(x = 34.6〜64、⌀4.5 → 6.5)は吹込管と同じ log 型 D = d0 + (d1 − d0)·ln(1 + (e^s − 1)·u)/s(cup.backbore)。
+バックボア(x = 34〜64、30 mm、⌀4.5 → 6.5)は吹込管と同じ log 型 D = d0 + (d1 − d0)·ln(1 + (e^s − 1)·u)/s(cup.backbore)。
 s = 0 が単純なテーパー(sweep_cup の base と同じ)、s > 0 で中膨らみ。下流・長さ・dB のそろえ方は sweep_cup.py と同じ。
 
     uv run python impedance/mouthpiece/sweep_backbore.py

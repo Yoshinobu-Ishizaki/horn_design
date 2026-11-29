@@ -95,7 +95,7 @@ def evaluate(ctx: dict, key: str, lab: str, c: C.Cup | None) -> dict:
              "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + ctx["down"] + ctx["tail_rh"]), "F": run(name + "_F", mp + ctx["down"] + ctx["fdet"] + ctx["tail_rh"])}
     b6 = {e["n"]: e for e in entry["Bb"]}[6]
     f8 = {e["n"]: e for e in entry["F"]}[8]
-    print(f"{key:12s} D_in {entry['d_in']:.2f} V(0-34.6) {entry['v_cup']:.3f} cm3, V(mp) {entry['v_mp']:.3f} cm3, Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB, F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
+    print(f"{key:12s} D_in {entry['d_in']:.2f} V(0-{V_END:g}) {entry['v_cup']:.3f} cm3, V(mp) {entry['v_mp']:.3f} cm3, Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB, F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
     return entry
 
 

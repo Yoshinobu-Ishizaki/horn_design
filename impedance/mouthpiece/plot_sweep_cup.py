@@ -56,7 +56,7 @@ def main() -> None:
         a.legend(fontsize=7, loc="upper right")
     ax[0].set_ylabel("bore diameter [mm]")
     ax[3].set_ylabel("bore diameter [mm]")
-    fig.suptitle("mouthpiece profile (cup function, one parameter at a time; V = volume x 0-34.6)")
+    fig.suptitle(f"mouthpiece profile (cup function, one parameter at a time; V = volume x 0-{C.X_BB:g})")
     fig.tight_layout()
     fig.savefig(HERE / "cup_shape.png", dpi=110)
     for a in ax:  # リムの近く

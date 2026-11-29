@@ -8,7 +8,7 @@
 - リム: 端面の直線 x = 0 とカップ関数の交点 (0, Rc) の角を半径 R の円弧で丸める。円は x = 0(Y 軸)に接し(中心 (R, yc))、
   カップ関数にも接する。リムの内径(x = 0 での径)は 2·yc。
 - カップ: 円弧の接点 xt から x = Lc まで、関数の径(刻み STEP)。
-- スロート: ⌀2·Rt の円筒。x = Lc から X_BB まで(RefMP では x = 30.56〜34.6)。Lc を変えるとこの長さで吸収する(Lc < X_BB)。
+- スロート: ⌀2·Rt の円筒。x = Lc から X_BB まで。Lc を変えるとこの長さで吸収する(Lc < X_BB)。
 - バックボア: x = X_BB〜64、⌀2·Rt → ⌀6.5。吹込管と同じ log 型(s_bb、0 で単純なテーパー。backbore)。
 """
 
@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from scipy.optimize import brentq, fsolve
 
-X_BB = 34.60  # RefMP のバックボアの始まり(⌀4.5)
+X_BB = 34.0  # スロートとバックボアの切り替え(バックボアは 30 mm。RefMP では x = 34.6)
 MP_LEN = 64.0
 D_EXIT = 6.5
 STEP = 0.5  # カップの刻み (mm)
