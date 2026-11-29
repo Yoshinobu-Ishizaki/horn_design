@@ -1,4 +1,4 @@
-"""マウスピース tilz_mcwilliam2 の内面の点列(mensur/mouthpiece/tilz_mcwilliam2/)に、
+"""マウスピース tilz_mcwilliam2 の内面の点列(このフォルダの CSV)に、
 impedance/mouthpiece/cup.py のカップ関数とバックボアの log 型を当てはめる。
 
 点列: 4 断面 section1_xplus・section2_zminus・section3_xminus・section4_zplus.csv(列 part, x, y, z。mm)。
@@ -15,7 +15,7 @@ y が軸の方向、x・z が径の方向。断面 1〜4 はそれぞれ +x・�
    (a) 点のある範囲の両端で u = 0〜1、d0, d1, s を自由に。
    (b) d0 = スロートの径(1 の 2·Rt)に固定し、始まりの位置 y0、d1, s を自由に(点のない範囲で、どこからバックボアが始まるかの見積もり)。
 
-    uv run python mensur/mouthpiece/fit_tilz_mcwilliam2/fit.py
+    uv run python mensur/mouthpiece/tilz_mcwilliam2/fit.py
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from scipy.optimize import least_squares, minimize_scalar  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-DATA = ROOT / "mensur/mouthpiece/tilz_mcwilliam2"
+DATA = HERE  # 点列の CSV はこのフォルダ
 sys.path.insert(0, str(ROOT / "impedance/mouthpiece"))
 import cup as C  # noqa: E402
 

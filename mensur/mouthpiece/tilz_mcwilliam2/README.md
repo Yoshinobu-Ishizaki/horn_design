@@ -1,6 +1,6 @@
 # マウスピース tilz_mcwilliam2 への当てはめ
 
-マウスピース tilz_mcwilliam2 の内面の点列(`mensur/mouthpiece/tilz_mcwilliam2/`)に、`impedance/mouthpiece/cup.py` のカップ関数(リムの円弧 + カップ関数 + スロートの円筒)とバックボアの log 型を当てはめた。
+マウスピース tilz_mcwilliam2 の内面の点列(このフォルダの 4 断面の CSV)に、`impedance/mouthpiece/cup.py` のカップ関数(リムの円弧 + カップ関数 + スロートの円筒)とバックボアの log 型を当てはめた。
 
 ## 1. データ
 
@@ -40,6 +40,20 @@
 - **base との比べ:** `impedance/mouthpiece` の 1・2 章の base(Lc 28、⌀17.6、⌀4.5、−3°、β 0.52、R 2)と比べると、カップが浅く、スロートが細い。β が大きく(0.66)、始まりの傾きもきつい(−7.3°)。
 - **スロート:** x 24〜30 で ⌀4.17 の円筒。
 
+### 公表の値との比べ
+
+販売店の掲載値(メーカーの資料は見つからなかった。2026-11-29 に検索):
+
+| | カップの径 | スロート(bore) | カップの深さ |
+|---|---|---|---|
+| McWilliam 2([Thomann](https://www.thomann.co.uk/bruno_tilz_mcwilliam_2_french_horn.htm)) | 17.5 | 4.2 | medium-shallow |
+| McWilliam 2W([Thomann](https://www.thomannmusic.com/bruno_tilz_mcwilliam_2w_french_horn.htm)、[Adams](https://www.adams-music.shop/en/french_horn/mouthpieces/bruno_tilz_mc_william_2w)) | 17.7 | 4.2 | medium-flat |
+| この当てはめ | ⌀Rc 17.63(リムの丸めの前の仮想の角) | ⌀Rt 4.171 | Lc 24.04 |
+
+- **スロート:** ⌀4.171 は、掲載値 4.2 より 0.03 mm 細い。点列では x 25〜30 の円筒の部分が ⌀4.13〜4.19。
+- **カップの径:** カップの径の測り方(どの深さで測るか)は掲載値に書かれていないので、直接は比べられない。
+  この点列(2 組の平均)では、x 0.5 で ⌀18.0、x 1 で ⌀17.3、x 1.5 で ⌀17.1、x 3 で ⌀16.7(リムの頂 x 0 では ⌀20.7)。
+
 ### バックボア(y 44.5〜65.5)
 
 | 当てはめ | 式 | 結果 | 二乗平均のずれ |
@@ -57,5 +71,5 @@
 ## 3. 再現の手順
 
 ```
-uv run python mensur/mouthpiece/fit_tilz_mcwilliam2/fit.py   # fit_result.json、fit.png
+uv run python mensur/mouthpiece/tilz_mcwilliam2/fit.py   # fit_result.json、fit.png
 ```
