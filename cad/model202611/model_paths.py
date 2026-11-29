@@ -21,6 +21,7 @@
         mouthpipe/          吹込管
         f_slide/            F管抜差(仮)
         mouthpiece/         マウスピースの差し込み(形は cad/mouthpiece)
+    bell_assy/              朝顔1番管組立: ベル(+ 1番管)に付く部品(ベルスクリューの支柱座など)
 共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes、mouthpiece)は cad/ の直下のまま。
 """
 
@@ -42,6 +43,7 @@ PARTS = {
     "mouthpipe": MODEL / "body_assy/mouthpipe",
     "f_slide": MODEL / "body_assy/f_slide",
     "mouthpiece": MODEL / "body_assy/mouthpiece",
+    "bell_assy": MODEL / "bell_assy",
 }
 COMMON = ["cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
 
