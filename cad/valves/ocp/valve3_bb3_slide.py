@@ -13,7 +13,7 @@ import bb_slide as S  # noqa: E402
 
 CENTS_TOTAL = 400.0
 CENTS_SLIDE2 = 100.0
-L_TUBE = 65.0  # 中管(外管 64)
+L_TUBE = 68.0  # 65 → 68(2026-11-29、ローターのポートの定義で輪が 5.302 長くなる分)。中管(外管 64)
 VALVE = "valve3"
 
 

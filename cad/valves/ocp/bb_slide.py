@@ -36,6 +36,11 @@ from outer_tube import outer_tube  # noqa: E402
 
 BB_LENGTH = 2743.4  # Bb 管の全長(bell03、impedance/bell03/README.md)
 K_KNUCKLE = 10 * math.sqrt(2) + 7.5  # 枝管 1 本の中心線(ローターの中心 → 出口)
+# ローターの中(2026-11-29): 枝管の孔軸と、ポートの近似 y = ±6.4(回した状態は x = ±6.4)の直線との交点(中心から 6.4√2)を通り、ポート 12.8 で隣の枝管へ抜ける。
+# 回した状態は ポート(上 → 下)+ 下の枝管 + 輪 + 下の枝管 + ポート、開いた状態は ポート 1 本なので、増える長さ = ポート 1 本 + 下の枝管 2 本(交点 → 出口)+ 輪。
+PORT_Y = 6.4
+PORT_IN = PORT_Y * math.sqrt(2)  # 中心から交点まで(孔軸に沿って)
+DETOUR_FIXED = 2 * PORT_Y + 2 * (K_KNUCKLE - PORT_IN)  # 増える長さのうち輪でない部分(37.982。以前の 2K = 43.284 より 5.302 短い)
 PITCH = 20.0
 Z_B = 34.0  # B 階
 Y_STUB = -17.5  # 枝管の出口の端面(下の枝管)
@@ -53,14 +58,14 @@ def required_extra(cents, length=BB_LENGTH):
 def solve(cents, d_nominal, bow_len, length=BB_LENGTH, step=0.5):
     """戻り値: (ΔL、d_nominal で ΔL を満たす L(丸める前)、丸めた L、ちょうど ΔL になる d)。"""
     dl = required_extra(cents, length)
-    half = (dl - 2 * K_KNUCKLE - bow_len) / 2
+    half = (dl - DETOUR_FIXED - bow_len) / 2
     l_exact = half - G_GAP - d_nominal
     l_round = round(l_exact / step) * step
     return dl, l_exact, l_round, half - G_GAP - l_round
 
 
 def extra(L, d, bow_len):
-    return 2 * K_KNUCKLE + 2 * (G_GAP + d + L) + bow_len
+    return DETOUR_FIXED + 2 * (G_GAP + d + L) + bow_len
 
 
 def cents_of(L, d, bow_len, length=BB_LENGTH):
@@ -189,7 +194,7 @@ def _trimmed_bow(name, mirror=True, w=None, gap=None, joint_back=None, j_fixed=N
 
 def solve_eq(need, bow_len, L):
     """中管の長さ L(2 本とも同じ)を決めたときの抜き量 d(ΔL = need になる値)。"""
-    return (need - 2 * K_KNUCKLE - bow_len) / 2 - G_GAP - L
+    return (need - DETOUR_FIXED - bow_len) / 2 - G_GAP - L
 
 
 def parts6(x_c, bow_local, j, L, d):

@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE))
 import bb_slide as S  # noqa: E402
 
 CENTS = 200.0
-L_TUBE = 65.0  # 中管(外管は L-1 = 64)
+L_TUBE = 68.0  # 65 → 68(2026-11-29、ローターのポートの定義で輪が 5.302 長くなる分)。中管(外管は L-1 = 64)
 VALVE = "valve1"
 
 

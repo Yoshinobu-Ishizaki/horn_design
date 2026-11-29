@@ -35,7 +35,7 @@ def required_extra(cents):
 def solve(cents, d_nominal, bow_len, step=0.5):
     """(ΔL、d_nominal で ΔL を満たす L(丸める前)、丸めた L、ちょうど ΔL になる d)。"""
     dl = required_extra(cents)
-    half = (dl - 2 * S.K_KNUCKLE - bow_len) / 2
+    half = (dl - S.DETOUR_FIXED - bow_len) / 2
     l_exact = half - S.G_GAP - d_nominal
     l_round = round(l_exact / step) * step
     return dl, l_exact, l_round, half - S.G_GAP - l_round
@@ -81,13 +81,13 @@ def design_free(name, need, step=0.5, drop=0.0):
     """中管 L_TUBE(外管 L_TUBE-1)で、抜き量 D_TARGET に近く、ちょうど ΔL = need になるよう、頭管の直管を切り詰める量 j を決める。
     j は 0.5 mm 単位。戻り値: (j, 切り詰め後の頭管の長さ, 抜き量 d(ちょうど)、j の厳密値)。"""
     tot, cfg = bow_total(name)
-    kept = need - 2 * S.K_KNUCKLE - 2 * (S.G_GAP + D_TARGET + L_TUBE)
+    kept = need - S.DETOUR_FIXED - 2 * (S.G_GAP + D_TARGET + L_TUBE)
     j_exact = (tot - kept) / 2
     j = round(j_exact / step) * step
     j = min(j, min(cfg.l_in, cfg.l_out) - (FER_ON_BOW + FER_GAP))  # 桂が曲がり部に掛からない(短い方の直管で決まる)
     j -= drop  # 頭を下げる分、2 本の直管を長くする(音程は変えず、抜き量 d がその分減る)
     bow_len = tot - 2 * j
-    d = (need - 2 * S.K_KNUCKLE - bow_len) / 2 - S.G_GAP - L_TUBE
+    d = (need - S.DETOUR_FIXED - bow_len) / 2 - S.G_GAP - L_TUBE
     return j, bow_len, d, j_exact, cfg
 
 

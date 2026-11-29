@@ -49,7 +49,7 @@ def main():
     print(f"全長 {S.BB_LENGTH} mm の {CENTS:g} セント: ΔL = {dl:.3f} mm")
     print(f"枝管 1 本の中心線 {S.K_KNUCKLE:.3f}、頭管 {BOW_LEN:.3f}、離れ G={S.G_GAP:g}。d={D_NOMINAL:g} で ΔL を満たす L = {l_exact:.3f} → 0.5 mm 単位で L = {L:.1f}")
     print(f"L = {L:.1f} で、ちょうど {CENTS:g} セントになる抜き量 d = {d:.3f} mm(d = {D_NOMINAL:g} のときは {S.cents_of(L, D_NOMINAL, BOW_LEN):.2f} セント)")
-    print(f"  迂回で増える長さ = 2·{S.K_KNUCKLE:.3f} + 2·({S.G_GAP:g} + {d:.3f} + {L:.1f}) + {BOW_LEN:.3f} = {S.extra(L, d, BOW_LEN):.3f} (= ΔL)")
+    print(f"  迂回で増える長さ = {S.DETOUR_FIXED:.3f}(ポート + 下の枝管 2 本)+ 2·({S.G_GAP:g} + {d:.3f} + {L:.1f}) + {BOW_LEN:.3f} = {S.extra(L, d, BOW_LEN):.3f} (= ΔL)")
     parts, info, L, d = build(L, d)
     row = build_row_cached()
     case, ks, names = row[VALVE]
