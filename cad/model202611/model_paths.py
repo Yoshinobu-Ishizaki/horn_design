@@ -20,7 +20,8 @@
         main_slide/         主管抜差・主管頭
         mouthpipe/          吹込管
         f_slide/            F管抜差(仮)
-共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes)は cad/ の直下のまま。
+        mouthpiece/         マウスピースの差し込み(形は cad/mouthpiece)
+共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes、mouthpiece)は cad/ の直下のまま。
 """
 
 from __future__ import annotations
@@ -40,8 +41,9 @@ PARTS = {
     "main_slide": MODEL / "body_assy/main_slide",
     "mouthpipe": MODEL / "body_assy/mouthpipe",
     "f_slide": MODEL / "body_assy/f_slide",
+    "mouthpiece": MODEL / "body_assy/mouthpiece",
 }
-COMMON = ["cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
+COMMON = ["cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
 
 
 def part(name: str) -> Path:

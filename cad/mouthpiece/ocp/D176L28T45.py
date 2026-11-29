@@ -18,14 +18,16 @@
 → バックボア ⌀4.5 → ⌀6.5(34〜64)。カップ関数は impedance/mouthpiece/cup.py で解く。
 
 外径(作りかけ):
-- 末端: 出口(z = 64)の xy 平面の円環、⌀6.5 → ⌀TIP_D_OUT(7.2、肉厚 0.35)。
-- シャンク: 末端の外径から −Z へ SHANK_L(36)、テーパ SHANK_TAPER(0.03、直径で (D − d)/L)の円錐面。
-  z = 28 で ⌀7.2 + 0.03·36 = ⌀8.28。
-- シャンクの段: z = 28 の xy 平面の円環、外径を直径で SHANK_STEP_DD(−0.6)、⌀8.28 → ⌀7.68。
+- 末端: 出口(z = 64)の xy 平面の円環、⌀6.5 → ⌀TIP_D_OUT(7.5、肉厚 0.5)。
+- シャンク: 末端の外径から −Z へ SHANK_L(36)、テーパ SHANK_TAPER(0.05、直径で (D − d)/L)の円錐面。
+  z = 28 で ⌀7.5 + 0.05·36 = ⌀9.3。
+  吹込管(mouthpipe_try: 入口 ⌀8.4、テーパ 0.05)に INSERT_L(18)差し込んで、入口の面(z = 46)で外径が ⌀8.4 に一致する
+  ように先端径を決める(TIP_D_OUT = 8.4 − 0.05·18 = 7.5。2026-11-29、テーパは両側とも 0.03 → 0.05)。
+- シャンクの段: z = 28 の xy 平面の円環、外径を直径で SHANK_STEP_DD(−0.6)、⌀9.3 → ⌀8.7。
 - 飾り線溝: シャンクの円錐面の z = GROOVE_Z(30)に V 溝。幅 GROOVE_W(0.8、軸方向、面の上で)、頂角 GROOVE_ANGLE(120°)、
   深さ (W/2)/tan(頂角/2) = 0.231(半径方向)。溝の 2 つの斜面は半径方向に対称(円錐の傾き 0.86° は無視)。
   三角形を回したソリッドで切り取る。
-- カップの外側: リムの段の内側の縁(z = 4、⌀rim_D)とシャンクの段の内側の縁(z = 28、⌀7.68)を結ぶ S 字。
+- カップの外側: リムの段の内側の縁(z = 4、⌀rim_D)とシャンクの段の内側の縁(z = 28、⌀8.7)を結ぶ S 字。
   両端の接線は +Z から CUP_OUT_TILT(10°)軸側に倒す(+Z へ進むと半径が小さくなる向き。dr/dz = −tan 10°)。
   カップ関数に似せる: 傾き g'(u) = k·(w(u) − (w(0)(1 − u) + w(1)u)) + σ、w = 1/(1 + (B(u − β))²)、u = (z − 4)/24。
   B = b·Lc(カップ関数の b、5.995)、β はカップと同じ 0.52。σ は両端の傾き、k は g(1) = 1 から。
@@ -64,9 +66,11 @@ RIM_DZ = 1.5  # リムの外側の終わりの z
 RIM_DR = 2.0  # そこでの半径の増え(リムの内径の半径から)
 RIM_BACK_R = 1.5  # リムの背の円弧の半径(+Z 側へ 90°、半径が小さくなる向き)
 RIM_NECK_L = 1.0  # リムの背の後ろの円筒面の長さ(同じ径)
-TIP_D_OUT = 7.2  # 末端(出口)の外径(肉厚 0.35)
+RECEIVER_D = 8.4  # 吹込管の入口の内径(mouthpipe_try.SHANK_IN)
+INSERT_L = 18.0  # 吹込管への差込長さ(mouthpipe_try.SHANK_LEN、メンズールの前提)
 SHANK_L = 36.0  # シャンクの円錐面の軸方向の長さ(末端から −Z へ)
-SHANK_TAPER = 0.03  # シャンクのテーパ(直径で (D − d)/L)
+SHANK_TAPER = 0.05  # シャンクのテーパ(直径で (D − d)/L)。吹込管の入口側と同じ
+TIP_D_OUT = RECEIVER_D - SHANK_TAPER * INSERT_L  # 末端(出口)の外径 7.5(肉厚 0.5)
 SHANK_STEP_DD = -0.6  # シャンクの根元の円環の外径の変化(直径で)
 CUP_OUT_TILT = 10.0  # カップの外側の両端の接線を +Z から軸側に倒す角度(度)
 GROOVE_Z = 30.0  # 飾り線溝の位置
@@ -243,20 +247,27 @@ def _curv(e: Edge, u: float) -> float:
     return BRepLProp_CLProps(ad, t, 2, 1e-9).Curvature()
 
 
+def build(verbose: bool = False):
+    """(ソリッド, 断面のワイヤ, info, 溝を切る前のシェル, 溝の info)。座標は軸 Z、リムの端面 z = 0、出口 z = MP_LEN。"""
+    c = C.Cup(**PARAMS)
+    w, info = profile(c)
+    shell = Shell([Face.revolve(e, 360, Axis.Z) for e in w.edges()])
+    solid = Solid(shell)  # 断面が閉じているので、閉じたシェルからソリッドにする
+    if solid.volume <= 0:
+        raise ValueError(f"solid volume {solid.volume}: faces are inside out")
+    if verbose:
+        print(f"solid: volume {solid.volume:.1f} mm3 valid {solid.is_valid} faces {len(solid.faces())}")
+    solid, gi = groove(solid)
+    return solid, w, info, shell, gi
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--show", action="store_true", help="OCP Viewer に表示(ほかの形は消える)")
     a = ap.parse_args()
 
     c = C.Cup(**PARAMS)
-    w, info = profile(c)
-    faces = [Face.revolve(e, 360, Axis.Z) for e in w.edges()]
-    shell = Shell(faces)
-    solid = Solid(shell)  # 断面が閉じているので、閉じたシェルからソリッドにする
-    if solid.volume <= 0:
-        raise ValueError(f"solid volume {solid.volume}: faces are inside out")
-    print(f"solid: volume {solid.volume:.1f} mm3 valid {solid.is_valid} faces {len(solid.faces())}")
-    solid, gi = groove(solid)
+    solid, w, info, shell, gi = build(verbose=True)
     print(f"groove: z {GROOVE_Z}, width {GROOVE_W}, angle {GROOVE_ANGLE} deg, depth {gi['depth']:.4f}, surface D "
           f"{2 * gi['r_s']:.3f} -> bottom D {2 * gi['r_a']:.3f}; solid volume {solid.volume:.1f} mm3 valid {solid.is_valid} "
           f"faces {len(solid.faces())}")
