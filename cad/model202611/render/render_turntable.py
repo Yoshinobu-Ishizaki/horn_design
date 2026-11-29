@@ -77,7 +77,7 @@ def main() -> None:
     print(f"model box {(hi - lo) * 1000} mm, radius {radius * 1000:.1f} mm")
 
     # 床(影だけ)
-    bpy.ops.mesh.primitive_plane_add(size=radius * 12, location=(0, 0, -(hi.z - lo.z) / 2 - radius * 0.02))
+    bpy.ops.mesh.primitive_plane_add(size=radius * 12, location=(0, 0, -(hi.z - lo.z) / 2 - radius * 0.001))
     floor = bpy.context.active_object
     floor.is_shadow_catcher = True
 
