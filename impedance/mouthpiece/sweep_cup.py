@@ -75,40 +75,52 @@ def variants() -> list[tuple[str, str, C.Cup | None]]:
     return out
 
 
-def main() -> None:
+def setup() -> dict:
+    """下流の行(すべての水準で同じもの)。"""
     OUT.mkdir(exist_ok=True)
-    L = lengths()
-    head, tail = M.bb_rows(L)
-    refmp = head[: M.MP_ROWS]
-    down = head[M.MP_ROWS :]
+    head, tail = M.bb_rows(lengths())
     fdet = M.f_detour()
-    tail_rh = M.bell_right_hand(tail)
-    total_bb = sum(r[2] for r in head + tail)
-    print(f"Bb total {total_bb:.3f} mm, F detour {sum(r[2] for r in fdet):.3f} mm")
+    ctx = {"refmp": head[: M.MP_ROWS], "down": head[M.MP_ROWS :], "fdet": fdet, "tail_rh": M.bell_right_hand(tail),
+           "total_bb": sum(r[2] for r in head + tail), "f_detour": sum(r[2] for r in fdet)}
+    print(f"Bb total {ctx['total_bb']:.3f} mm, F detour {ctx['f_detour']:.3f} mm")
+    return ctx
 
-    res = {}
-    for key, lab, c in variants():
-        mp = C.mp_rows(c, refmp)
-        name = "mp_" + key.replace("=", "_")
-        entry = {"label": lab, "cup": None if c is None else c.__dict__ | {"abc": C.solve(c), "u_cup": bool(c.is_u), "tau": c.tau, "rim_D": 2 * C.fillet(c)[1], "x_tangent": C.fillet(c)[0]},
-                 "v_cup": C.volume(mp, 0.0, V_END) / 1000, "v_mp": C.volume(mp) / 1000,
-                 "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + down + tail_rh), "F": run(name + "_F", mp + down + fdet + tail_rh)}
-        res[key] = entry
-        b6 = {e["n"]: e for e in entry["Bb"]}[6]
-        f8 = {e["n"]: e for e in entry["F"]}[8]
-        print(f"{key:12s} D_in {entry['d_in']:.2f} V(0-34.6) {entry['v_cup']:.3f} cm3, V(mp) {entry['v_mp']:.3f} cm3, Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB, F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
 
-    out = {"d_ref": D_REF, "total_bb": total_bb, "f_detour": sum(r[2] for r in fdet), "base": BASE.__dict__, "levels": LEVELS, "results": res}
-    (HERE / "result_sweep_cup.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+def evaluate(ctx: dict, key: str, lab: str, c: C.Cup | None) -> dict:
+    """1 つの水準のマウスピースで Bb 管・F 管を計算する。"""
+    mp = C.mp_rows(c, ctx["refmp"])
+    name = "mp_" + key.replace("=", "_")
+    entry = {"label": lab, "cup": None if c is None else c.__dict__ | {"abc": C.solve(c), "u_cup": bool(c.is_u), "tau": c.tau, "rim_D": 2 * C.fillet(c)[1], "x_tangent": C.fillet(c)[0]},
+             "v_cup": C.volume(mp, 0.0, V_END) / 1000, "v_mp": C.volume(mp) / 1000, "v_bb": C.volume(mp, C.X_BB) / 1000,
+             "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + ctx["down"] + ctx["tail_rh"]), "F": run(name + "_F", mp + ctx["down"] + ctx["fdet"] + ctx["tail_rh"])}
+    b6 = {e["n"]: e for e in entry["Bb"]}[6]
+    f8 = {e["n"]: e for e in entry["F"]}[8]
+    print(f"{key:12s} D_in {entry['d_in']:.2f} V(0-34.6) {entry['v_cup']:.3f} cm3, V(mp) {entry['v_mp']:.3f} cm3, Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB, F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
+    return entry
 
-    lines = [f"Bb total {total_bb:.3f} mm (with RefMP / base), F detour {out['f_detour']:.3f} mm; base cup {BASE}"]
+
+def table(res: dict, vol: str = "v_cup") -> list[str]:
+    lines = []
     for horn in ("Bb", "F"):
         ns = range(2, 17 if horn == "F" else 13)
         lines.append(f"\n{horn} horn, right hand: dB (acoustic impedance, referred to input D {D_REF}) / cents (vs ET, a' 442)")
-        lines.append(f"{'variant':12s} {'Vcup':>6s} " + " ".join(f"{n:>11d}" for n in ns))
+        lines.append(f"{'variant':12s} {vol:>6s} " + " ".join(f"{n:>11d}" for n in ns))
         for key, e in res.items():
             a = {p["n"]: p for p in e[horn]}
-            lines.append(f"{key:12s} {e['v_cup']:6.3f} " + " ".join(f"{a[n]['dB']:5.2f}/{a[n]['cents']:+5.1f}" for n in ns))
+            lines.append(f"{key:12s} {e[vol]:6.3f} " + " ".join(f"{a[n]['dB']:5.2f}/{a[n]['cents']:+5.1f}" for n in ns))
+    return lines
+
+
+def main() -> None:
+    ctx = setup()
+    total_bb, fdet_len = ctx["total_bb"], ctx["f_detour"]
+    res = {key: evaluate(ctx, key, lab, c) for key, lab, c in variants()}
+
+    out = {"d_ref": D_REF, "total_bb": total_bb, "f_detour": fdet_len, "base": BASE.__dict__, "levels": LEVELS, "results": res}
+    (HERE / "result_sweep_cup.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    lines = [f"Bb total {total_bb:.3f} mm (with RefMP / base), F detour {out['f_detour']:.3f} mm; base cup {BASE}"]
+    lines += table(res)
     text = "\n".join(lines)
     (HERE / "sweep_cup.txt").write_text(text + "\n", encoding="utf-8")
     print(text)

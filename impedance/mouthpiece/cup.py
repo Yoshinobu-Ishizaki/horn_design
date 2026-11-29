@@ -9,7 +9,7 @@
   カップ関数にも接する。リムの内径(x = 0 での径)は 2·yc。
 - カップ: 円弧の接点 xt から x = Lc まで、関数の径(刻み STEP)。
 - スロート: ⌀2·Rt の円筒。x = Lc から X_BB まで(RefMP では x = 30.56〜34.6)。Lc を変えるとこの長さで吸収する(Lc < X_BB)。
-- バックボア: x = X_BB〜64、⌀2·Rt → ⌀6.5 の単純なテーパー。
+- バックボア: x = X_BB〜64、⌀2·Rt → ⌀6.5。吹込管と同じ log 型(s_bb、0 で単純なテーパー。backbore)。
 """
 
 
@@ -35,6 +35,7 @@ class Cup:
     ang0: float  # 始まりの傾き(度、負)
     beta: float  # 変曲点の位置(Lc に対する比)
     R: float = 1.5  # リムのフィレットの半径
+    s_bb: float = 0.0  # バックボアの log 型の形のパラメータ(0 で単純なテーパー、> 0 で中膨らみ)
 
     def with_(self, **kw) -> "Cup":
         return replace(self, **kw)
@@ -114,6 +115,22 @@ def fillet(c: Cup, abc=None) -> tuple[float, float]:
     return float(xt), yc
 
 
+def backbore(c: Cup, x):
+    """バックボアの径(x = X_BB〜MP_LEN)。吹込管と同じ log 型 D = d0 + (d1 − d0)·ln(1 + (e^s − 1)·u)/s、u = (x − X_BB)/(MP_LEN − X_BB)。
+    d0 = 2·Rt、d1 = D_EXIT。s = 0 は単純なテーパー。"""
+    u = np.clip((np.asarray(x, float) - X_BB) / (MP_LEN - X_BB), 0.0, 1.0)
+    w = u if abs(c.s_bb) < 1e-12 else np.log1p(np.expm1(c.s_bb) * u) / c.s_bb
+    return 2 * c.Rt + (D_EXIT - 2 * c.Rt) * w
+
+
+def bulge(c: Cup) -> tuple[float, float]:
+    """(h, x_h): 単純なテーパーからの径の差の最大値と、その位置。"""
+    x = np.linspace(X_BB, MP_LEN, 5901)
+    diff = backbore(c, x) - backbore(c.with_(s_bb=0.0), x)
+    i = int(np.argmax(np.abs(diff)))
+    return float(diff[i]), float(x[i])
+
+
 def mp_rows(c: Cup | None, refmp) -> list:
     """マウスピースの行 (df, db, 長さ, 注記)。c が None なら RefMP そのまま(注記だけ付け替え)。refmp は RefMP の行(x = 0〜64)。"""
     assert abs(sum(r[2] for r in refmp) - MP_LEN) < 1e-6
@@ -136,7 +153,10 @@ def mp_rows(c: Cup | None, refmp) -> list:
     d[-1] = 2 * c.Rt
     rows += [(float(d[i]), float(d[i + 1]), float(xs[i + 1] - xs[i]), "cup") for i in range(n)]
     rows.append((2 * c.Rt, 2 * c.Rt, X_BB - c.Lc, "throat"))
-    rows.append((2 * c.Rt, D_EXIT, MP_LEN - X_BB, "backbore"))
+    n = max(1, int(np.ceil((MP_LEN - X_BB) / STEP)))
+    xs = np.linspace(X_BB, MP_LEN, n + 1)
+    d = backbore(c, xs)
+    rows += [(float(d[i]), float(d[i + 1]), float(xs[i + 1] - xs[i]), "backbore") for i in range(n)]
     assert all(r[2] > 0 for r in rows) and abs(sum(r[2] for r in rows) - MP_LEN) < 1e-6
     return rows
 
