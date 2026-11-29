@@ -54,9 +54,19 @@ STEP = 2.0  # 吹込管・ベルの円錐の刻み (mm)
 N_SHOW = 16
 
 
+# モデルを変える前に、決めた長さで計算するための置き換え(bb_lengths.csv の id → 長さ)。モデルを変えて make_lengths.py を回したら空に戻す。
+# 2026-11-29: ローターのポートの定義で全長が 22.903 短くなったので、主管抜差の中管を +11.0 ずつ(28 → 39、43 → 54)。
+# 吹込管は上流が動くと形が変わるが、モデルを変えるまでは今の長さのまま。
+PLANNED = {"main_slide_inner": 39.0, "main_slide_inner2": 54.0}
+
+
 def lengths() -> dict[str, float]:
     with open(LENGTHS, encoding="utf-8") as f:
-        return {r["id"]: float(r["length_mm"]) for r in csv.DictReader(f)}
+        L = {r["id"]: float(r["length_mm"]) for r in csv.DictReader(f)}
+    for k, v in PLANNED.items():
+        print(f"planned: {k} {L[k]:.3f} -> {v:.3f}")
+        L[k] = v
+    return L
 
 
 def cyl(length, d=D_TUBE, label=""):
@@ -139,7 +149,7 @@ def main() -> None:
     res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head + fdet + tail_rh)}
 
     ref = json.loads((ROOT / "impedance/mouthpipe/result_peaks.json").read_text())["ref"]["peaks"]  # bell03 の計算(上流は RefHorn)
-    out = {"total_bb": total_bb, "total_cad": total_cad, "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
+    out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
     (HERE / "result_model.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F detour {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
     for key, nref in (("Bb", 6), ("F", 8)):
