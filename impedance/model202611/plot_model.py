@@ -29,7 +29,7 @@ def main() -> None:
         a = {e["n"]: e for e in res[key]}
         b = {e["n"]: e for e in ref[key]}
         r = REF_N[key]
-        ax[0, j].plot(n, [a[k]["dB"] for k in n], "o-", label="model202611 (log s = 1.75)")
+        ax[0, j].plot(n, [a[k]["dB"] for k in n], "o-", label="model202611 (cup base, log s = 1.75)")
         ax[0, j].plot(n, [b[k]["dB"] for k in n], "o--", color="0.6", ms=3, label="bell03 calc (RefHorn upstream)")
         ax[1, j].plot(n, [a[k]["cents"] - a[r]["cents"] for k in n], "o-", label=f"model202611 (f' {a[r]['cents']:+.1f})")
         ax[1, j].plot(n, [b[k]["cents"] - b[r]["cents"] for k in n], "o--", color="0.6", ms=3, label=f"bell03 calc (f' {b[r]['cents']:+.1f})")

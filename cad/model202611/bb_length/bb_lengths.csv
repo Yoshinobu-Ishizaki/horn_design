@@ -17,5 +17,5 @@ main_slide_inner,主管抜差: 中管 1,39.000,2069.964,main_slide.py INNER1_LEN
 main_bow,主管頭 U(直管5x2込み),74.561,2144.525,viewer_registry main_bow_centerline
 main_slide_inner2,主管抜差: 中管 2(末端まで),54.000,2198.525,main_slide.py INNER2_LEN
 mouthpipe_gap,吹込管: 中管 2 の末端から吹込管の太い端までの隙間,1.000,2199.525,mouthpipe.py GAP
-mouthpipe,吹込管(太い端 → 入口の端面),497.491,2697.016,viewer_registry mouthpipe_centerline(mouthpipe_try.py の作図)
-mouthpiece_out,マウスピースの飛び出し(入口の端面 → リム。差し込み 18 は吹込管に含む),46.000,2743.016,make_lengths.py MOUTHPIECE_OUT
+mouthpipe,吹込管(太い端 → 入口の端面),510.479,2710.004,viewer_registry mouthpipe_centerline(mouthpipe_try.py の作図)
+mouthpiece_out,マウスピースの飛び出し(入口の端面 → リム。差し込み 18 は吹込管に含む),46.000,2756.004,make_lengths.py MOUTHPIECE_OUT

@@ -1,7 +1,7 @@
 """model202611 の Bb 管・F 管の入力インピーダンスを、CAD の芯線の長さで組んだメンズールで計算する。
 
 構成(マウスピース側から。長さは cad/model202611/bb_length/bb_lengths.csv、先に make_lengths.py で今の CAD から作り直す):
-- マウスピース RefMP: kanutils のサンプルの x = 0〜64(飛び出し 46 + 差込 18)。出口 ⌀6.5。
+- マウスピース: impedance/mouthpiece のカップ関数の base(MOUTHPIECE。2026-11-29 に RefMP から)。x = 0〜64(飛び出し 46 + 差込 18)。出口 ⌀6.5。
 - 吹込管: CAD の芯線の長さ(太い端 → 入口の端面、差込 18 を含む)。内径は mouthpipe_try.bore(シャンク 8.4 → 7.86、
   マウスピースの出口から log 型 s = mouthpipe_try.LOG_S(2026-11-29 に 1.75 → 2.0) で 450 で ⌀12、その先 ⌀12)。差込の 18 mm はマウスピースが占めるので、出口から先だけを使う。
 - 抜差の隙間(吹込管の太い端と中管 2 の間、補助管 2 と中管 1 の間): 長さ 1 の ⌀12.8(外管の内径。中管の内径は 12.0、外径 12.8)。
@@ -41,6 +41,9 @@ _spec = importlib.util.spec_from_file_location("bell03_make_mensur", ROOT / "cad
 BM = importlib.util.module_from_spec(_spec)  # bell03 のメンズール。名前で import すると bell01 の make_mensur(compare_peaks 経由)と取り違える
 _spec.loader.exec_module(BM)
 import mouthpipe_try as MT  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "impedance/mouthpiece"))
+import cup as CUP  # noqa: E402
 from build123d import import_brep  # noqa: E402
 
 I = CP.I  # noqa: E741
@@ -50,6 +53,8 @@ OUT = HERE / "out"
 D_GAP = 12.8  # 抜差の外管の内径(隙間の径)
 D_TUBE = 12.0
 MP_ROWS = 41  # RefHorn のサンプルの行 0〜40 がマウスピース RefMP(x = 0〜64)
+# マウスピース(2026-11-29 から): impedance/mouthpiece のカップ関数の base(sweep_cup.BASE。振り幅の真ん中の中間型)。リムの内径 ⌀21.37、容積は README
+MOUTHPIECE = dict(Lc=28.0, Rc=17.6 / 2, Rt=4.5 / 2, ang0=-3.0, beta=0.52, R=2.0, s_bb=0.0)
 STEP = 2.0  # 吹込管・ベルの円錐の刻み (mm)
 N_SHOW = 16
 
@@ -91,12 +96,25 @@ def f_detour() -> list:
     return rows + cyl(1.0, D_GAP, "F slide gap") + cyl(right, label="F route right")
 
 
-def bb_rows(L: dict[str, float]) -> tuple[list, list]:
-    """(マウスピース〜第 4 の 2 階まで, 1番管の L 字管〜ベル)。F 迂回路はこの間に入る。"""
+def refmp_rows() -> list:
     up = I.read_refhorn()[:MP_ROWS]
     assert abs(sum(r[2] for r in up) - 64.0) < 1e-6
+    return [(df, db, r, "RefMP") for df, db, r, _ in up]
+
+
+def cup_rows() -> list:
+    """impedance/mouthpiece のカップ関数のマウスピース(振り幅の真ん中の base、バックボアは単純なテーパー)。長さ 64、出口 ⌀6.5。"""
+    c = CUP.Cup(**MOUTHPIECE)
+    rows = CUP.mp_rows(c)
+    assert abs(sum(r[2] for r in rows) - 64.0) < 1e-6
+    return rows
+
+
+def bb_rows(L: dict[str, float], mp: list | None = None) -> tuple[list, list]:
+    """(マウスピース〜第 4 の 2 階まで, 1番管の L 字管〜ベル)。F 迂回路はこの間に入る。mp: マウスピースの行(None なら RefMP。
+    impedance/mouthpiece の sweep は先頭の MP_ROWS 行を捨てて自分のマウスピースに置き換えるので、既定は RefMP のまま)。"""
     lmp = L["mouthpipe"]
-    rows = [(df, db, r, "RefMP") for df, db, r, _ in up]
+    rows = list(refmp_rows() if mp is None else mp)
     rows += profile(lambda s: MT.bore(s), MT.SHANK_LEN, lmp, "mouthpipe")  # 入口の端面からの長さで、差込の先から太い端まで
     rows += cyl(L["mouthpipe_gap"], D_GAP, "mouthpipe gap")
     for k in ("main_slide_inner2", "main_bow", "main_slide_inner"):
@@ -138,7 +156,8 @@ def run(name: str, rows) -> list[dict]:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     L = lengths()
-    head, tail = bb_rows(L)
+    mp = cup_rows()
+    head, tail = bb_rows(L, mp)
     fdet = f_detour()
     total_cad = sum(L.values())
     total_bb = sum(r[2] for r in head + tail)
@@ -149,7 +168,7 @@ def main() -> None:
     res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head + fdet + tail_rh)}
 
     ref = json.loads((ROOT / "impedance/mouthpipe/result_peaks.json").read_text())["ref"]["peaks"]  # bell03 の計算(上流は RefHorn)
-    out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
+    out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "mouthpiece": MOUTHPIECE, "rim_D": mp[0][0], "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
     (HERE / "result_model.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F detour {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
     for key, nref in (("Bb", 6), ("F", 8)):
