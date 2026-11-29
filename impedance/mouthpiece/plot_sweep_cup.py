@@ -1,4 +1,4 @@
-"""sweep_cup.py の結果を図にする: カップの形(cup_shape.png)、ピークの高さ(cup_db.png)、音程の変化(cup_cents.png)。
+"""sweep_cup.py の結果を図にする: カップの形(cup_shape.png、リムの近く cup_rim.png)、ピークの高さ(cup_db.png)、音程の変化(cup_cents.png)。
 
     uv run python impedance/mouthpiece/plot_sweep_cup.py
 """
@@ -39,26 +39,36 @@ def main() -> None:
     refmp = S.M.bb_rows(S.lengths())[0][: S.M.MP_ROWS]
 
     # 1. 形
-    fig, ax = plt.subplots(1, len(params), figsize=(4 * len(params), 4), sharey=True)
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8), sharey=True)
+    ax = ax.ravel()
     xr, dr = C.profile_xy(C.mp_rows(None, refmp))
     for a, p in zip(ax, params):
         a.plot(xr, dr, label="RefMP", **REF)
         for k, col, v in zip(keys_of(p), SHADES, S.LEVELS[p]):
             x, d = C.profile_xy(C.mp_rows(S.BASE.with_(**{p: v}), refmp))
-            a.plot(x, d, color=col, lw=1.6, label=f"{S.label(p, v)}  (V {res[k]['v_cup']:.2f} cm3)")
+            a.plot(x, d, color=col, lw=1.6, label=f"{S.label(p, v)}  (V {res[k]['v_cup']:.2f} cm3, rim D {res[k]['cup']['rim_D']:.2f})")
         a.set_title(p)
         a.set_xlim(0, 64)
+        a.set_xticks(range(0, 65, 8))
         a.set_ylim(0, 22)
         a.set_xlabel("x from rim [mm]")
         a.grid(True, lw=0.3)
         a.legend(fontsize=7, loc="upper right")
     ax[0].set_ylabel("bore diameter [mm]")
-    fig.suptitle("mouthpiece profile (cup function, one parameter at a time; V = volume x 2.44-30.56)")
+    ax[3].set_ylabel("bore diameter [mm]")
+    fig.suptitle("mouthpiece profile (cup function, one parameter at a time; V = volume x 0-34.6)")
     fig.tight_layout()
     fig.savefig(HERE / "cup_shape.png", dpi=110)
+    for a in ax:  # リムの近く
+        a.set_xlim(0, 8)
+        a.set_xticks(range(0, 9))
+        a.set_ylim(14, 24)
+        a.set_aspect("equal")
+    fig.suptitle("rim (x 0-8, equal aspect)")
+    fig.savefig(HERE / "cup_rim.png", dpi=110)
 
     # 2. ピークの高さ、3. 音程の変化(基準との差)
-    for what, fname, ylab in (("dB", "cup_db.png", "peak height [dB]"), ("cents", "cup_cents.png", "cents - base")):
+    for what, fname, ylab in (("dB", "cup_db.png", "peak height [dB, at D 21.74]"), ("cents", "cup_cents.png", "cents - base")):
         fig, ax = plt.subplots(len(params), 2, figsize=(12, 2.6 * len(params)), sharex="col")
         for i, p in enumerate(params):
             for j, horn in enumerate(("Bb", "F")):
@@ -85,7 +95,7 @@ def main() -> None:
                     a.set_xlabel("partial")
         fig.tight_layout()
         fig.savefig(HERE / fname, dpi=100)
-    print("-> cup_shape.png, cup_db.png, cup_cents.png")
+    print("-> cup_shape.png, cup_rim.png, cup_db.png, cup_cents.png")
 
 
 if __name__ == "__main__":

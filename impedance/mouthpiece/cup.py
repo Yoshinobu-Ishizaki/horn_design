@@ -1,29 +1,30 @@
-"""マウスピースのカップ関数(mensur/mouthpiece/cup_profile_notebook.jl の Python 版)と、カップを差し替えたマウスピースの行。
+"""マウスピースのカップ関数(mensur/mouthpiece/cup_profile_notebook.jl の Python 版)と、それで組んだマウスピースの行。
 
-カップ関数(x はカップの始まりから、半径):
+カップ関数(x はマウスピースの端面 x = 0 から、半径):
     f(x) = a·atan(b·(x − β·Lc)) + c
 条件: f(0) = Rc、f(Lc) = Rt、f'(0) = tan(ang0)。β を決めれば a, b, c が 3 条件から決まる(ノートブックと同じ連立方程式)。
 
-マウスピースは RefMP(kanutils のサンプルの x = 0〜64、出口 ⌀6.5)を基にし、カップの区間だけを関数で置き換える:
-- リム: RefMP の x = 0〜X_CUP の行。径はカップの始まりの径 2·Rc に合うように平行移動する。
-- カップ: x = X_CUP から長さ Lc、関数の径(刻み STEP)。
-- スロート: ⌀2·Rt の円筒。カップの終わりから X_BB まで(RefMP では x = 30.56〜34.6)。
-- バックボア: RefMP の x = X_BB〜64。⌀4.5 の始まりを ⌀2·Rt に合わせ、出口 ⌀6.5 は変えない(差を出口に向かって直線で 0 に)。
-Lc を変えるとスロートの円筒の長さが変わり、マウスピースの長さは変わらない(X_CUP + Lc < X_BB の範囲)。
+マウスピースの組み方(長さ MP_LEN = 64、出口 ⌀6.5):
+- リム: 端面の直線 x = 0 とカップ関数の交点 (0, Rc) の角を半径 R の円弧で丸める。円は x = 0(Y 軸)に接し(中心 (R, yc))、
+  カップ関数にも接する。リムの内径(x = 0 での径)は 2·yc。
+- カップ: 円弧の接点 xt から x = Lc まで、関数の径(刻み STEP)。
+- スロート: ⌀2·Rt の円筒。x = Lc から X_BB まで(RefMP では x = 30.56〜34.6)。Lc を変えるとこの長さで吸収する(Lc < X_BB)。
+- バックボア: x = X_BB〜64、⌀2·Rt → ⌀6.5 の単純なテーパー。
 """
+
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
 import numpy as np
-from scipy.optimize import fsolve
+from scipy.optimize import brentq, fsolve
 
-X_CUP = 2.44  # RefMP のリムの終わり(⌀17.11)= カップの始まり
 X_BB = 34.60  # RefMP のバックボアの始まり(⌀4.5)
 MP_LEN = 64.0
 D_EXIT = 6.5
 STEP = 0.5  # カップの刻み (mm)
+N_RIM = 24  # リムの円弧の分割数
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Cup:
     Rt: float  # スロートの半径
     ang0: float  # 始まりの傾き(度、負)
     beta: float  # 変曲点の位置(Lc に対する比)
+    R: float = 1.5  # リムのフィレットの半径
 
     def with_(self, **kw) -> "Cup":
         return replace(self, **kw)
@@ -93,32 +95,49 @@ def _cut(rows, x0, x1):
     return out
 
 
+def slope(c: Cup, x, abc):
+    a, b, _ = abc
+    return a * b / (1 + (b * (np.asarray(x, float) - c.beta * c.Lc)) ** 2)
+
+
+def fillet(c: Cup, abc=None) -> tuple[float, float]:
+    """(xt, yc): リムの円弧(中心 (R, yc)、x = 0 に接する)がカップ関数に接する点の x と、円の中心の高さ。"""
+    abc = abc if abc is not None else solve(c)
+
+    def g(x):  # 接点 x の法線を R 進んだ点の x 座標 − R
+        s = slope(c, x, abc)
+        return x - c.R * s / np.sqrt(1 + s * s) - c.R
+
+    xt = brentq(g, 0.0, c.Lc)
+    s = slope(c, xt, abc)
+    yc = float(radius(c, xt, abc) + c.R / np.sqrt(1 + s * s))
+    return float(xt), yc
+
+
 def mp_rows(c: Cup | None, refmp) -> list:
     """マウスピースの行 (df, db, 長さ, 注記)。c が None なら RefMP そのまま(注記だけ付け替え)。refmp は RefMP の行(x = 0〜64)。"""
     assert abs(sum(r[2] for r in refmp) - MP_LEN) < 1e-6
     if c is None:
         return _relabel(refmp, "RefMP")
-    if X_CUP + c.Lc >= X_BB:
-        raise ValueError(f"cup too deep for the throat cylinder: Lc {c.Lc} > {X_BB - X_CUP}")
-    rim = _cut(refmp, 0.0, X_CUP)
-    dd = 2 * c.Rc - rim[-1][1]
-    rows = [(df + dd, db + dd, r, "rim") for df, db, r, _ in rim]
+    if c.Lc >= X_BB:
+        raise ValueError(f"cup too deep for the throat cylinder: Lc {c.Lc} >= {X_BB}")
     abc = solve(c)
-    n = max(1, int(np.ceil(c.Lc / STEP)))
-    xs = np.linspace(0, c.Lc, n + 1)
+    xt, yc = fillet(c, abc)
+    # リム: 円弧を角度で等分(x = 0 では x 方向に接するので、角度で刻むと端面の近くが細かくなる)
+    s = slope(c, xt, abc)
+    phi_t = np.arctan2(-1.0, s)  # 中心から接点への向き((s, -1) の向き。左下の 1/4 円の中)
+    ph = np.linspace(np.pi, phi_t + 2 * np.pi if phi_t < 0 else phi_t, N_RIM + 1)
+    px, pr = c.R + c.R * np.cos(ph), yc + c.R * np.sin(ph)
+    px[0], px[-1], pr[-1] = 0.0, xt, radius(c, xt, abc)
+    rows = [(2 * float(pr[i]), 2 * float(pr[i + 1]), float(px[i + 1] - px[i]), "rim") for i in range(N_RIM)]
+    n = max(1, int(np.ceil((c.Lc - xt) / STEP)))
+    xs = np.linspace(xt, c.Lc, n + 1)
     d = 2 * radius(c, xs, abc)
-    d[0], d[-1] = 2 * c.Rc, 2 * c.Rt
+    d[-1] = 2 * c.Rt
     rows += [(float(d[i]), float(d[i + 1]), float(xs[i + 1] - xs[i]), "cup") for i in range(n)]
-    rows.append((2 * c.Rt, 2 * c.Rt, X_BB - X_CUP - c.Lc, "throat"))
-    bb = _cut(refmp, X_BB, MP_LEN)
-    d0 = bb[0][0]
-    x = 0.0
-    span = MP_LEN - X_BB
-    for df, db, r, _ in bb:
-        w0, w1 = 1 - x / span, 1 - (x + r) / span
-        rows.append((df + (2 * c.Rt - d0) * w0, db + (2 * c.Rt - d0) * w1, r, "backbore"))
-        x += r
-    assert abs(sum(r[2] for r in rows) - MP_LEN) < 1e-6 and abs(rows[-1][1] - D_EXIT) < 1e-6
+    rows.append((2 * c.Rt, 2 * c.Rt, X_BB - c.Lc, "throat"))
+    rows.append((2 * c.Rt, D_EXIT, MP_LEN - X_BB, "backbore"))
+    assert all(r[2] > 0 for r in rows) and abs(sum(r[2] for r in rows) - MP_LEN) < 1e-6
     return rows
 
 
