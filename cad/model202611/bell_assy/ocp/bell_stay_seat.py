@@ -8,8 +8,15 @@
    円弧の半径 R = ((H/2)² + (W/2)²) / W(18.9)。下の尖点を基準点に置き、+v へ伸ばす。
 4. 座(2026-11-29): ブランクをベルの外面に wrap(claude_cad_surface_map の section。縦 36・横 28 の長さを保つ)で貼り、
    その輪郭で切り取ったベルの外面のコピーに、外側へ SEAT_T(0.4)の厚みを付ける。
-5. C1・C2(2026-11-29): C1 = 座の表面(外側、ベルから SEAT_T の面)とベル芯線の平面の交線。C2 = ベル芯線の平面と
-   1番管(壁)の交線のうち、ベルに近い側(C1 に最も近い線。外面)。C2 は y の範囲が C1 と同じになるようにトリム。
+5. C1・C2(2026-11-29): C1 = 座の表面(外側、ベルから SEAT_T の面)とベル芯線の平面の交線
+   (スクリュー側の端を C1_TRIM_LOW(10)短く、2026-11-30)。C2 = ベル芯線の平面と
+   1番管(壁)の交線のうち、ベルに近い側(C1 に最も近い線。外面)。C2 の上は C1 の上の端の y、下はベルスクリューの
+   細い端の端面の平面(設計の y 137、2026-11-30)でトリム。P1・P2 は FROM_TIP の点から線に沿って組立の -Y へ DY(5)ずらす。
+6. 中間曲線(2026-11-29): C1・C2 は上の端(V の先)で近づき、下へ V 字に開く。P1 = C1 の V の先から P1_FROM_TIP(10)、
+   P2 = C2 の V の先から P2_FROM_TIP(5)。吹込管の支柱(mouthpipe_stay の u_curve)と同じく、7 次ベジェを両端 G2
+   (線の接線と曲率ベクトル)で、V の先を回る U にする。目的は長さ L/L0 + U_SHAPE_W·L³∫(dκ/ds)² ds、条件は中の点が
+   ベル・1番管・座の外。ベル平面の中に収まる(中の制御点 2 つは平面の中の 2 座標、端の長さ 4 つと合わせて 8 変数)。
+   外の判定は、ベル・1番管・座とベル平面の交線の点列と、平面の中の外向きの法線(壁の内側を is_inside で決めた)。
 
 - 全体(吹込管の支柱 mouthpipe_stay まで)を出したうえで足す。
 
@@ -33,6 +40,13 @@ SEAT_H = 36.0  # 高さ(上下の尖点間、+v 方向)
 SEAT_W = 28.0  # 幅(u 方向。30 → 28 2026-11-29)
 SCREW_GAP = 4.0  # 基準点をベルスクリューの細い端の端面(y 137)から離す距離(ベルの軸の向き、+Y 設計。3 → 4 2026-11-29)
 SEAT_T = 0.4  # 座の厚み(ベルの外面から外側へ)
+P1_FROM_TIP = 10.0  # P1: C1(座の上)の V の先(上の端)から道のり
+P2_FROM_TIP = 5.0  # P2: C2(1番管の上)の V の先の端から道のり
+C1_TRIM_LOW = 10.0  # C1 のベルスクリュー側(y の低い方)の端を道のりで短くする量(2026-11-30)
+P1_DY = 5.0  # P1 を、FROM_TIP の点から組立の -Y へずらす量(線に沿って y が P1_DY 下がる点。最小 R を大きくする、2026-11-30)
+P2_DY = 5.0  # P2 も同じく -Y へ(2026-11-30)
+U_SHAPE_W = 0.001  # 中間曲線の目的の滑らかさの項の重み(吹込管の支柱と同じ)
+CLEAR_MIN = 0.0  # 中間曲線の中の点とベル・1番管・座の外面との最小の離れ(ベル平面の中で)
 SIDE = +1  # 基準点: ベル芯線の平面との 2 つの交点のうち、組立の x が大きい方(+1)/小さい方(-1)
 ARC_R = ((SEAT_H / 2) ** 2 + (SEAT_W / 2) ** 2) / SEAT_W  # 18.3
 
@@ -110,12 +124,167 @@ def hook(M, branch, others):
           f"{bell.distance_to(Vector(*(P + SEAT_H / 2 * v - SEAT_W / 2 * u))):.3f}")
     seat = build_seat(bface, P, n, v, u)
     c1, c2 = c1_c2(M, seat, bell, branch)
-    return (branch, p0 + [seat, w, c1, c2], n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2"],
-            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff"])
+    uc = seat_u_curve(M, c1, c2, seat, bell, branch)
+    return (branch, p0 + [seat, w, c1, c2, uc],
+            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay_ucurve"],
+            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#ffff00"])
+
+
+def tip_frame(e, s_from_tip, tip_at_start, dy=0.0):
+    """線 e の V の先から道のり s の点を、さらに線に沿って組立の y が dy 下がるところまで動かした点、
+    U へ入る向き(V の先へ)、曲率ベクトル。"""
+    from mouthpipe_stay import edge_frame
+
+    at = lambda s: edge_frame(e, s if tip_at_start else e.length - s)  # noqa: E731
+    s = s_from_tip
+    if dy:
+        y0 = at(s)[0][1]
+        lo, hi = s, e.length
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if at(mid)[0][1] > y0 - dy else (lo, mid)
+        s = 0.5 * (lo + hi)
+    p, T, k, N = at(s)
+    return p, (-T if tip_at_start else T), k * N, s
+
+
+def seat_u_curve(M, c1, c2, seat, bell, branch):
+    """P1(C1 上)→ P2(C2 上)を、V の先を回る平面の 7 次ベジェ(両端 G2)でつなぐ。"""
+    from build123d import Edge, Vector
+    from scipy.optimize import minimize
+    from scipy.spatial import cKDTree
+
+    from mouthpipe_stay import bell_plane, bez, bez_curv, section_edges
+    from shape_cache import memo_value
+
+    o, nb = bell_plane(M)
+    ends = lambda e: (np.array(list(e.start_point())), np.array(list(e.end_point())))  # noqa: E731
+    a = ends(c1)
+    b = ends(c2)
+    dmin = min((np.linalg.norm(x - y), i, j) for i, x in enumerate(a) for j, y in enumerate(b))
+    t1s, t2s = dmin[1] == 0, dmin[2] == 0  # V の先が始点か
+    pa, Ta, Ka, s1 = tip_frame(c1, P1_FROM_TIP, t1s, P1_DY)
+    pb, Tb_in, Kb, s2 = tip_frame(c2, P2_FROM_TIP, t2s, P2_DY)
+    Tb = -Tb_in  # U から出る向き(V の先から離れる)
+    proj = lambda v: v - (v @ nb) * nb  # noqa: E731
+    Ta, Tb, Ka, Kb = proj(Ta), proj(Tb), proj(Ka), proj(Kb)
+    Ta, Tb = Ta / np.linalg.norm(Ta), Tb / np.linalg.norm(Tb)
+    e1 = (pb - pa) / np.linalg.norm(pb - pa)
+    e1 = proj(e1)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(nb, e1)
+    # 外の判定の点列: ベル・1番管・座とベル平面の交線(P1・P2 のまわり)
+    box_c, R = 0.5 * (pa + pb), 60.0
+    cloud, normals = [], []
+    for sh in (bell, branch, seat):
+        for e in section_edges(sh, o, nb):
+            bb = e.bounding_box()
+            if (bb.max.X < box_c[0] - R or bb.min.X > box_c[0] + R or bb.max.Y < box_c[1] - R or bb.min.Y > box_c[1] + R):
+                continue
+            nsmp = max(int(e.length / 0.25), 8)
+            sg = None  # 外向きの側は線ごとに 1 回だけ決める(壁の内側の反対。法線は接線 × 平面の法線で線に沿って連続)
+            for t in np.linspace(0, 1, nsmp + 1):
+                q = np.array(list(e.position_at(t)))
+                if np.linalg.norm(q - box_c) > R:
+                    continue
+                tg = np.array(list(e.tangent_at(t)))
+                nn = np.cross(nb, tg)
+                nn /= np.linalg.norm(nn)
+                if sg is None:
+                    sg = -1.0 if sh.is_inside(Vector(*(q + 0.1 * nn))) else 1.0
+                cloud.append(q)
+                normals.append(sg * nn)
+    cloud, normals = np.array(cloud), np.array(normals)
+    tree = cKDTree(cloud)
+    print(f"seat U curve: clearance cloud {len(cloud)} points (bell, branch 1, seat x bell plane within {R:g})", flush=True)
+
+    def clear(pts):
+        _, jj = tree.query(pts)
+        return np.einsum("ij,ij->i", pts - cloud[jj], normals[jj]) - CLEAR_MIN
+
+    n = 7
+    t = np.linspace(0, 1, 801)
+    tc = np.linspace(0.03, 0.97, 95)
+    L0 = float(np.linalg.norm(pb - pa))
+
+    def cps(x):
+        a0, b0, a1, b1 = x[:4]
+        P1 = pa + a0 * Ta
+        P2 = P1 + b0 * Ta + n / (n - 1) * a0 * a0 * Ka
+        P6 = pb - a1 * Tb
+        P5 = P6 - b1 * Tb + n / (n - 1) * a1 * a1 * Kb
+        q3 = pa + x[4] * e1 + x[5] * e2
+        q4 = pa + x[6] * e1 + x[7] * e2
+        return np.array([pa, P1, P2, q3, q4, P5, P6, pb])
+
+    def metrics(cp):
+        k, sp = bez_curv(cp, t)
+        ds = sp / (len(t) - 1)
+        dm = 0.5 * (ds[1:] + ds[:-1])
+        L = float(dm.sum())
+        return k, L, float(np.sum((np.diff(k) / dm) ** 2 * dm))
+
+    def obj(x):
+        _, L, J = metrics(cps(x))
+        return L / L0 + U_SHAPE_W * J * L**3
+
+    def solve():
+        g = 0.5 * L0
+        q3 = pa + g * Ta + 0.3 * (pb - pa)
+        q4 = pb - g * Tb + 0.3 * (pa - pb)
+        x0 = np.r_[g / 3, g / 3, g / 3, g / 3, (q3 - pa) @ e1, (q3 - pa) @ e2, (q4 - pa) @ e1, (q4 - pa) @ e2]
+        cons = [{"type": "ineq", "fun": lambda x: clear(bez(cps(x), tc))}]
+        bnds = [(0.3, 60)] * 4 + [(None, None)] * 4
+        r = minimize(obj, x0, method="SLSQP", bounds=bnds, constraints=cons, options=dict(maxiter=1000, ftol=1e-12))
+        return r.x.tolist(), bool(r.success), str(r.message)
+
+    key = [np.round(np.r_[pa, Ta, Ka, pb, Tb, Kb], 9).tolist(), len(cloud), U_SHAPE_W, CLEAR_MIN, n]
+    x, ok, msg = memo_value("seat_u_curve", key, __file__, solve)
+    cp = cps(np.array(x))
+    k, L, J = metrics(cp)
+    uc = Edge.make_bezier(*[Vector(*p) for p in cp])
+    off = max(abs((q - o) @ nb) for q in cp)
+    print(f"seat U curve: deg-7 Bezier, {'ok' if ok else 'NOT CONVERGED: ' + msg}; P1 {np.round(pa, 3).tolist()} "
+          f"({P1_FROM_TIP:g} + -Y {P1_DY:g} = {s1:.3f} from the V tip of C1), P2 {np.round(pb, 3).tolist()} "
+          f"({P2_FROM_TIP:g} + -Y {P2_DY:g} = {s2:.3f} from the V tip of C2); "
+          f"length {L:.3f} (|P1 P2| {L0:.3f}), max curvature {k.max():.5f} (R {1 / k.max():.3f}) at t {t[k.argmax()]:.3f}, "
+          f"end curvature {k[0]:.5f} / {k[-1]:.5f} (lines {np.linalg.norm(Ka):.5f} / {np.linalg.norm(Kb):.5f}), "
+          f"L^3 int(dk/ds)^2 ds {J * L**3:.3f}; control points off the bell plane {off:.1e}; "
+          f"min clearance (model) {clear(bez(cp, tc)).min() + CLEAR_MIN:.4f}")
+    from build123d import Vertex
+
+    ti = np.linspace(0.02, 0.98, 49)
+    pts = bez(cp, ti)
+    for nm, sh in (("bell", bell), ("branch 1", branch), ("seat", seat)):
+        dd = np.array([sh.distance_to(Vertex(*q)) for q in pts])
+        ins = sum(bool(sh.is_inside(Vector(*q))) for q in pts)
+        print(f"  U curve (t 0.02..0.98) to {nm}: min {dd.min():.3f} at t {ti[dd.argmin()]:.2f}, points inside {ins}")
+    return uc
+
+
+def trim_low_end(e, d):
+    """エッジ e の y の低い方(ベルスクリューの側)の端を、道のりで d 短くする。"""
+    from build123d import Edge
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.GCPnts import GCPnts_AbscissaPoint
+
+    if d <= 0:
+        return e
+    ad = BRepAdaptor_Curve(e.wrapped)
+    u0, u1 = ad.FirstParameter(), ad.LastParameter()
+    curve = BRep_Tool.Curve_s(e.wrapped, u0, u1)
+    if e.start_point().Y < e.end_point().Y:
+        u0 = GCPnts_AbscissaPoint(ad, float(d), u0).Parameter()
+    else:
+        u1 = GCPnts_AbscissaPoint(ad, -float(d), u1).Parameter()
+    return Edge(BRepBuilderAPI_MakeEdge(curve, u0, u1).Edge())
 
 
 def c1_c2(M, seat, bell, branch):
-    """C1: 座の外側の面 × ベル芯線の平面。C2: 1番管 × ベル芯線の平面のうち C1 に近い線を、C1 の y の範囲にトリム。"""
+    """C1: 座の外側の面 × ベル芯線の平面(スクリュー側の端を C1_TRIM_LOW 短く)。C2: 1番管 × ベル芯線の平面のうち C1 に近い線を、上は C1 の上の端の y、
+    下はベルスクリューの細い端の端面の平面でトリム。"""
     from build123d import Box, Pos, Vector, Wire
 
     from mouthpipe_stay import bell_plane, section_edges
@@ -125,16 +294,27 @@ def c1_c2(M, seat, bell, branch):
     e1 = [e for e in e1 if abs(bell.distance_to(e.center()) - SEAT_T) < 0.05 and e.length > 1]
     if len(e1) != 1:
         raise ValueError(f"C1: {len(e1)} edges on the seat outer face")
-    c1 = e1[0]
+    c1 = trim_low_end(e1[0], C1_TRIM_LOW)
     bb1 = c1.bounding_box()
     y0, y1 = bb1.min.Y, bb1.max.Y
     e2 = [e for f in branch.faces() for e in section_edges(f, o, nb)]
+    # C2 の上(V の先)は C1 の上の端の y、下はベルスクリューの細い端の端面の平面(設計の y = Y_SPLIT + ABOVE、2026-11-30)
+    import bellscrew_thread as BT
+    from build123d import Align, Plane
+
+    Mi = np.asarray(M, float)
+    ys = BT.Y_SPLIT + BT.ABOVE
+    q = Mi[:3, :3] @ np.array([0.0, ys, 0.0]) + Mi[:3, 3]
+    ny = Mi[:3, :3] @ np.array([0.0, 1.0, 0.0])
     big = 2000.0
-    win = Pos(0, (y0 + y1) / 2, 0) * Box(big, y1 - y0, big)
+    yb = y0 - 100.0
+    win = Pos(0, (yb + y1) / 2, 0) * Box(big, y1 - yb, big)
+    half = Plane(origin=tuple(q), z_dir=tuple(ny)) * Box(big, big, big, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    win = win & half
     cut = []
     for e in e2:
         b = e.bounding_box()
-        if b.max.Y < y0 or b.min.Y > y1:
+        if b.max.Y < yb or b.min.Y > y1:
             continue
         cut += [x for x in (e & win).edges() if x.length > 1e-6]
     if not cut:
@@ -158,7 +338,8 @@ def c1_c2(M, seat, bell, branch):
     print(f"seat C2: branch 1 x bell plane, {len(groups)} lines in the y range, nearest to C1 (distances "
           f"{np.round(dist, 3).tolist()}): {len(g)} edge(s), len {c2.length:.3f}, y {bb2.min.Y:.3f}..{bb2.max.Y:.3f}, "
           f"x {bb2.min.X:.3f}..{bb2.max.X:.3f}; C1-C2 min distance {c1.distance_to(c2):.3f}, "
-          f"C2 to bell {bell.distance_to(c2):.3f}")
+          f"C2 to bell {bell.distance_to(c2):.3f}; lower end trimmed by the bellscrew small-end plane (design y {ys:g}), "
+          f"end off the plane {[round(float((np.array(list(v)) - q) @ ny), 6) for v in (c2.start_point(), c2.end_point())]}")
     return c1, c2
 
 
