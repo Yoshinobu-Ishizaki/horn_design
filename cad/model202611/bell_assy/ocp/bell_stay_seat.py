@@ -9,7 +9,7 @@
 4. 座(2026-11-29): ブランクをベルの外面に wrap(claude_cad_surface_map の section。縦 36・横 28 の長さを保つ)で貼り、
    その輪郭で切り取ったベルの外面のコピーに、外側へ SEAT_T(0.4)の厚みを付ける。
 5. C1・C2(2026-11-29): C1 = 座の表面(外側、ベルから SEAT_T の面)とベル芯線の平面の交線
-   (スクリュー側の端を C1_TRIM_LOW(10)短く、2026-11-30)。C2 = ベル芯線の平面と
+   (スクリュー側の端は P1 から C1_LEG(9.5)、2026-11-30)。C2 = ベル芯線の平面と
    1番管(壁)の交線のうち、ベルに近い側(C1 に最も近い線。外面)。C2 の上は C1 の上の端の y、下はベルスクリューの
    細い端の端面の平面(設計の y 137、2026-11-30)でトリム。P1・P2 は FROM_TIP の点から線に沿って組立の -Y へ DY(5)ずらす。
 6. 中間曲線(2026-11-29): C1・C2 は上の端(V の先)で近づき、下へ V 字に開く。P1 = C1 の V の先から P1_FROM_TIP(10)、
@@ -50,9 +50,9 @@ STAY_D = 4.0  # 支柱の直径(2026-11-30)
 TIP_T = 0.5  # 両端の先端の厚さ(座・1番管の表面から)
 TIP_DEG = 30.0  # 両端の斜めカットの角度(脚の向きに対して)
 FIT_TOL = 1e-3  # 3 本の線を 1 本のスプラインに近似するときの許容差
-C1_TRIM_LOW = 10.0  # C1 のベルスクリュー側(y の低い方)の端を道のりで短くする量(2026-11-30)
-P1_DY = 5.0  # P1 を、FROM_TIP の点から組立の -Y へずらす量(線に沿って y が P1_DY 下がる点。最小 R を大きくする、2026-11-30)
-P2_DY = 5.0  # P2 も同じく -Y へ(2026-11-30)
+C1_LEG = 9.5  # C1 の脚: P1 からスクリュー側の端までの道のり。端は P1 と一緒に動く(C1_TRIM_LOW 10 の代わり、2026-11-30)
+P1_DY = 12.0  # P1 を、FROM_TIP の点から組立の -Y へずらす量(線に沿って y が P1_DY 下がる点。最小 R を大きくする、2026-11-30)
+P2_DY = 12.0  # P2 も同じく -Y へ(2026-11-30)
 U_SHAPE_W = 0.001  # 中間曲線の目的の滑らかさの項の重み(吹込管の支柱と同じ)
 CLEAR_MIN = 0.0  # 中間曲線の中の点とベル・1番管・座の外面との最小の離れ(ベル平面の中で)
 SIDE = +1  # 基準点: ベル芯線の平面との 2 つの交点のうち、組立の x が大きい方(+1)/小さい方(-1)
@@ -132,7 +132,20 @@ def hook(M, branch, others):
           f"{bell.distance_to(Vector(*(P + SEAT_H / 2 * v - SEAT_W / 2 * u))):.3f}")
     seat = build_seat(bface, P, n, v, u)
     c1, c2 = c1_c2(M, seat, bell, branch)
-    uc = seat_u_curve(M, c1, c2, seat, bell, branch)
+    import os
+
+    if os.environ.get("SEAT_SCAN"):  # P1_DY,P2_DY の組を試して最小 R だけ出す(表示しない)
+        g = globals()
+        for pair in os.environ["SEAT_SCAN"].split(";"):
+            g["P1_DY"], g["P2_DY"] = map(float, pair.split(","))
+            print(f"SCAN P1_DY {g['P1_DY']:g} P2_DY {g['P2_DY']:g}", flush=True)
+            seat_u_curve(M, c1, c2, seat, bell, branch)
+        raise SystemExit(0)
+    uc, s1 = seat_u_curve(M, c1, c2, seat, bell, branch)
+    L1 = c1.length
+    c1 = trim_low_end(c1, L1 - s1 - C1_LEG)
+    print(f"seat C1: screw-side end trimmed to P1 + {C1_LEG:g}: length {L1:.3f} -> {c1.length:.3f}, "
+          f"end {np.round(list(min(c1.start_point(), c1.end_point(), key=lambda v: v.Y)), 3).tolist()}")
     path = stay_path(c1, uc, c2)
     rod = build_stay(path, uc, seat, bell, branch)
     return (branch, p0 + [seat, w, c1, c2, rod, path],
@@ -397,7 +410,7 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
         dd = np.array([sh.distance_to(Vertex(*q)) for q in pts])
         ins = sum(bool(sh.is_inside(Vector(*q))) for q in pts)
         print(f"  U curve (t 0.02..0.98) to {nm}: min {dd.min():.3f} at t {ti[dd.argmin()]:.2f}, points inside {ins}")
-    return uc
+    return uc, s1
 
 
 def trim_low_end(e, d):
@@ -421,7 +434,7 @@ def trim_low_end(e, d):
 
 
 def c1_c2(M, seat, bell, branch):
-    """C1: 座の外側の面 × ベル芯線の平面(スクリュー側の端を C1_TRIM_LOW 短く)。C2: 1番管 × ベル芯線の平面のうち C1 に近い線を、上は C1 の上の端の y、
+    """C1: 座の外側の面 × ベル芯線の平面(トリムしない)。C2: 1番管 × ベル芯線の平面のうち C1 に近い線を、上は C1 の上の端の y、
     下はベルスクリューの細い端の端面の平面でトリム。"""
     from build123d import Box, Pos, Vector, Wire
 
@@ -432,7 +445,7 @@ def c1_c2(M, seat, bell, branch):
     e1 = [e for e in e1 if abs(bell.distance_to(e.center()) - SEAT_T) < 0.05 and e.length > 1]
     if len(e1) != 1:
         raise ValueError(f"C1: {len(e1)} edges on the seat outer face")
-    c1 = trim_low_end(e1[0], C1_TRIM_LOW)
+    c1 = e1[0]  # スクリュー側の端は P1 が決まってから C1_LEG でトリム(hook)
     bb1 = c1.bounding_box()
     y0, y1 = bb1.min.Y, bb1.max.Y
     e2 = [e for f in branch.faces() for e in section_edges(f, o, nb)]
