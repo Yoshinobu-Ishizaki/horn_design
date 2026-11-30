@@ -2,18 +2,18 @@
 
 1. 基準点: ベルスクリューの細い端の端面(上端 y = Y_SPLIT + ABOVE = 137、設計の座標)から SCREW_GAP(4)離れた
    y = 141 の平面と、ベルの外面との交線(円)と、ベル芯線の平面(設計の z = 0)との交点(最初は端面の上 y 137)。交点は軸の両側に 2 つあり、SIDE(+1: 組立で x の大きい方)を使う。
-2. その点でのベルの外面の接平面。上(+v)は組立の +Y を接平面へ投影した向き、横(u)は n × v(n は外向きの法線)。
-3. ブランク: 支柱座(cad/braces/ocp/brace_plate_blank.py)の笹葉形を大きくした形。高さ SEAT_H(36、上下の尖点間)、
-   幅 SEAT_W(28)、中心線(v 方向)に対して左右対称な 2 本の円弧だけ(尖点の丸みはなし)。
+2. その点でのベルの外面の接平面。上(+v)はベル芯線の平面と接平面の交線の向き(+Y の側。2026-12-01 から。以前は +Y を接平面へ投影)、横(u)は n × v(n は外向きの法線)。
+3. ブランク: 支柱座(cad/braces/ocp/brace_plate_blank.py)の笹葉形を大きくした形。高さ SEAT_H(19.6、上下の尖点間)、
+   幅 SEAT_W(15.244、28 × 19.6/36)、中心線(v 方向)に対して左右対称な 2 本の円弧だけ(尖点の丸みはなし)。
    円弧の半径 R = ((H/2)² + (W/2)²) / W(18.9)。下の尖点を基準点に置き、+v へ伸ばす。
 4. 座(2026-11-29): ブランクをベルの外面に wrap(claude_cad_surface_map の section。縦 36・横 28 の長さを保つ)で貼り、
    その輪郭で切り取ったベルの外面のコピーに、外側へ SEAT_T(0.4)の厚みを付ける。
 5. C1・C2(2026-11-29): C1 = 座の表面(外側、ベルから SEAT_T の面)とベル芯線の平面の交線
-   (スクリュー側の端は P1 から C1_LEG(9.5)、2026-11-30)。C2 = ベル芯線の平面と
+   (スクリュー側の端は P1 から C1_LEG(4.5)、2026-12-01)。C2 = ベル芯線の平面と
    1番管(壁)の交線のうち、ベルに近い側(C1 に最も近い線。外面)。C2 の上は C1 の上の端の y、下はベルスクリューの
    細い端の端面の平面(設計の y 137、2026-11-30)でトリム。P1・P2 は FROM_TIP の点から線に沿って組立の -Y へ DY(5)ずらす。
-6. 中間曲線(2026-11-29): C1・C2 は上の端(V の先)で近づき、下へ V 字に開く。P1 = C1 の V の先から P1_FROM_TIP(10)、
-   P2 = C2 の V の先から P2_FROM_TIP(5)。吹込管の支柱(mouthpipe_stay の u_curve)と同じく、7 次ベジェを両端 G2
+6. 中間曲線(2026-11-29): C1・C2 は上の端(V の先)で近づき、下へ V 字に開く。P1 = C1 のスクリュー側の端から P1_FROM_LOW(11.792)、
+   P2 = C2 のスクリュー側の端から P2_FROM_LOW(20.769)(2026-12-01。以前は V の先からの道のり + -Y のずらし)。吹込管の支柱(mouthpipe_stay の u_curve)と同じく、7 次ベジェを両端 G2
    (線の接線と曲率ベクトル)で、V の先を回る U にする。目的は長さ L/L0 + U_SHAPE_W·L³∫(dκ/ds)² ds、条件は中の点が
    ベル・1番管・座の外。ベル平面の中に収まる(中の制御点 2 つは平面の中の 2 座標、端の長さ 4 つと合わせて 8 変数)。
    外の判定は、ベル・1番管・座とベル平面の交線の点列と、平面の中の外向きの法線(壁の内側を is_inside で決めた)。
@@ -40,19 +40,17 @@ import model_paths  # noqa: E402
 
 ROOT = model_paths.add()
 
-SEAT_H = 36.0  # 高さ(上下の尖点間、+v 方向)
-SEAT_W = 28.0  # 幅(u 方向。30 → 28 2026-11-29)
+SEAT_H = 19.6  # 高さ(上下の尖点間、+v 方向。36 → 19.6 2026-12-01: 芯が乗らない部分を P1 の上と脚の下で同程度に)
+SEAT_W = 28.0 * SEAT_H / 36.0  # 幅(u 方向。30 → 28 2026-11-29、2026-12-01 から高さと同じ比で縮める: 15.244)
 SCREW_GAP = 4.0  # 基準点をベルスクリューの細い端の端面(y 137)から離す距離(ベルの軸の向き、+Y 設計。3 → 4 2026-11-29)
 SEAT_T = 0.4  # 座の厚み(ベルの外面から外側へ)
-P1_FROM_TIP = 10.0  # P1: C1(座の上)の V の先(上の端)から道のり
-P2_FROM_TIP = 5.0  # P2: C2(1番管の上)の V の先の端から道のり
+P1_FROM_LOW = 11.792  # P1: C1(座の上)のスクリュー側の端(座の下の尖点)から道のり(2026-12-01、12/12 の位置: 35.031 − 23.239)
+P2_FROM_LOW = 20.769  # P2: C2(1番管の上)のスクリュー側の端(ベルスクリューの細い端の平面)から道のり(2026-12-01、12/12 の位置)
 STAY_D = 4.0  # 支柱の直径(2026-11-30)
 TIP_T = 0.5  # 両端の先端の厚さ(座・1番管の表面から)
 TIP_DEG = 30.0  # 両端の斜めカットの角度(脚の向きに対して)
 FIT_TOL = 1e-3  # 3 本の線を 1 本のスプラインに近似するときの許容差
-C1_LEG = 9.5  # C1 の脚: P1 からスクリュー側の端までの道のり。端は P1 と一緒に動く(C1_TRIM_LOW 10 の代わり、2026-11-30)
-P1_DY = 12.0  # P1 を、FROM_TIP の点から組立の -Y へずらす量(線に沿って y が P1_DY 下がる点。最小 R を大きくする、2026-11-30)
-P2_DY = 12.0  # P2 も同じく -Y へ(2026-11-30)
+C1_LEG = 4.5  # C1 の脚: P1 からスクリュー側の端までの道のり。端は P1 と一緒に動く(C1_TRIM_LOW 10 の代わり、2026-11-30。9.5 → 4.5 2026-12-01)
 U_SHAPE_W = 0.001  # 中間曲線の目的の滑らかさの項の重み(吹込管の支柱と同じ)
 CLEAR_MIN = 0.0  # 中間曲線の中の点とベル・1番管・座の外面との最小の離れ(ベル平面の中で)
 SIDE = +1  # 基準点: ベル芯線の平面との 2 つの交点のうち、組立の x が大きい方(+1)/小さい方(-1)
@@ -89,9 +87,15 @@ def seat_frame(M, bell):
     ax = Mi[:3, :3] @ np.array([0.0, y1, 0.0]) + Mi[:3, 3]
     if np.dot(n, P - ax) < 0:
         n = -n
-    Y = np.array([0.0, 1.0, 0.0])
-    v = Y - np.dot(Y, n) * n
-    v /= np.linalg.norm(v)
+    # 上 v はベル芯線の平面の中(断面の線の接線)に取り、ブランクを平面に対して対称に置く(2026-12-01。
+    # 以前は +Y を接平面へ投影した向きで、平面から約 5° 傾いていた)
+    from mouthpipe_stay import bell_plane
+
+    nb = bell_plane(M)[1]
+    n = n - np.dot(n, nb) * nb
+    n /= np.linalg.norm(n)
+    v = np.cross(nb, n)
+    v = v if v[1] > 0 else -v
     u = np.cross(n, v)
     return P, n, v, u, other, best.distance_to(Vector(*P)), y1, best
 
@@ -132,19 +136,11 @@ def hook(M, branch, others):
           f"{bell.distance_to(Vector(*(P + SEAT_H / 2 * v - SEAT_W / 2 * u))):.3f}")
     seat = build_seat(bface, P, n, v, u)
     c1, c2 = c1_c2(M, seat, bell, branch)
-    import os
-
-    if os.environ.get("SEAT_SCAN"):  # P1_DY,P2_DY の組を試して最小 R だけ出す(表示しない)
-        g = globals()
-        for pair in os.environ["SEAT_SCAN"].split(";"):
-            g["P1_DY"], g["P2_DY"] = map(float, pair.split(","))
-            print(f"SCAN P1_DY {g['P1_DY']:g} P2_DY {g['P2_DY']:g}", flush=True)
-            seat_u_curve(M, c1, c2, seat, bell, branch)
-        raise SystemExit(0)
     uc, s1 = seat_u_curve(M, c1, c2, seat, bell, branch)
     L1 = c1.length
     c1 = trim_low_end(c1, L1 - s1 - C1_LEG)
-    print(f"seat C1: screw-side end trimmed to P1 + {C1_LEG:g}: length {L1:.3f} -> {c1.length:.3f}, "
+    print(f"seat C1: screw-side end trimmed to P1 + {C1_LEG:g}: length {L1:.3f} -> {c1.length:.3f}; not under the core: "
+          f"above P1 {L1 - P1_FROM_LOW:.3f}, below the leg {P1_FROM_LOW - C1_LEG:.3f}, "
           f"end {np.round(list(min(c1.start_point(), c1.end_point(), key=lambda v: v.Y)), 3).tolist()}")
     path = stay_path(c1, uc, c2)
     rod = build_stay(path, uc, seat, bell, branch)
@@ -299,6 +295,18 @@ def tip_frame(e, s_from_tip, tip_at_start, dy=0.0):
     return p, (-T if tip_at_start else T), k * N, s
 
 
+def low_frame(e, s_from_low):
+    """線 e の y の低い端(スクリュー側)から道のり s の点、U へ入る向き(低い端から離れる向き)、曲率ベクトル、V の先からの道のり。"""
+    from build123d import Edge
+
+    from mouthpipe_stay import edge_frame
+
+    e = e if isinstance(e, Edge) else e.edges()[0]
+    low_at_start = e.start_point().Y < e.end_point().Y
+    p, T, k, N = edge_frame(e, s_from_low if low_at_start else e.length - s_from_low)
+    return p, (T if low_at_start else -T), k * N, e.length - s_from_low
+
+
 def seat_u_curve(M, c1, c2, seat, bell, branch):
     """P1(C1 上)→ P2(C2 上)を、V の先を回る平面の 7 次ベジェ(両端 G2)でつなぐ。"""
     from build123d import Edge, Vector
@@ -314,8 +322,9 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
     b = ends(c2)
     dmin = min((np.linalg.norm(x - y), i, j) for i, x in enumerate(a) for j, y in enumerate(b))
     t1s, t2s = dmin[1] == 0, dmin[2] == 0  # V の先が始点か
-    pa, Ta, Ka, s1 = tip_frame(c1, P1_FROM_TIP, t1s, P1_DY)
-    pb, Tb_in, Kb, s2 = tip_frame(c2, P2_FROM_TIP, t2s, P2_DY)
+    print(f"  V tip detection: C1 tip at {'start' if t1s else 'end'}, C2 tip at {'start' if t2s else 'end'} (min end distance {dmin[0]:.3f})")
+    pa, Ta, Ka, s1 = low_frame(c1, P1_FROM_LOW)
+    pb, Tb_in, Kb, s2 = low_frame(c2, P2_FROM_LOW)
     Tb = -Tb_in  # U から出る向き(V の先から離れる)
     proj = lambda v: v - (v @ nb) * nb  # noqa: E731
     Ta, Tb, Ka, Kb = proj(Ta), proj(Tb), proj(Ka), proj(Kb)
@@ -396,8 +405,8 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
     uc = Edge.make_bezier(*[Vector(*p) for p in cp])
     off = max(abs((q - o) @ nb) for q in cp)
     print(f"seat U curve: deg-7 Bezier, {'ok' if ok else 'NOT CONVERGED: ' + msg}; P1 {np.round(pa, 3).tolist()} "
-          f"({P1_FROM_TIP:g} + -Y {P1_DY:g} = {s1:.3f} from the V tip of C1), P2 {np.round(pb, 3).tolist()} "
-          f"({P2_FROM_TIP:g} + -Y {P2_DY:g} = {s2:.3f} from the V tip of C2); "
+          f"({P1_FROM_LOW:g} from the screw-side end of C1, {s1:.3f} from the V tip), P2 {np.round(pb, 3).tolist()} "
+          f"({P2_FROM_LOW:g} from the screw-side end of C2, {s2:.3f} from the V tip); "
           f"length {L:.3f} (|P1 P2| {L0:.3f}), max curvature {k.max():.5f} (R {1 / k.max():.3f}) at t {t[k.argmax()]:.3f}, "
           f"end curvature {k[0]:.5f} / {k[-1]:.5f} (lines {np.linalg.norm(Ka):.5f} / {np.linalg.norm(Kb):.5f}), "
           f"L^3 int(dk/ds)^2 ds {J * L**3:.3f}; control points off the bell plane {off:.1e}; "
