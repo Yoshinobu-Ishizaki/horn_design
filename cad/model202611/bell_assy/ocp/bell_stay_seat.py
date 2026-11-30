@@ -17,6 +17,10 @@
    (線の接線と曲率ベクトル)で、V の先を回る U にする。目的は長さ L/L0 + U_SHAPE_W·L³∫(dκ/ds)² ds、条件は中の点が
    ベル・1番管・座の外。ベル平面の中に収まる(中の制御点 2 つは平面の中の 2 座標、端の長さ 4 つと合わせて 8 変数)。
    外の判定は、ベル・1番管・座とベル平面の交線の点列と、平面の中の外向きの法線(壁の内側を is_inside で決めた)。
+7. 支柱(2026-11-30): C1 のスクリュー側の端 → P1 → 中間曲線 → P2 → C2 のスクリュー側の端の 3 本を、1 本の B スプライン
+   (GeomAPI_PointsToBSpline、C2、許容差 FIT_TOL)に近似した芯線に沿って、直径 STAY_D(4)の円を掃引
+   (BRepOffsetAPI_MakePipe、discrete trihedron)。座・1番管・ベルで切り、中間曲線の中点を含むかけらを残す。
+   両端は、表面(座・1番管)の外向きの法線へ TIP_T(0.5)の点を通り、脚の向きに対して TIP_DEG(30°)の平面で切る。
 
 - 全体(吹込管の支柱 mouthpipe_stay まで)を出したうえで足す。
 
@@ -42,6 +46,10 @@ SCREW_GAP = 4.0  # 基準点をベルスクリューの細い端の端面(y 137)
 SEAT_T = 0.4  # 座の厚み(ベルの外面から外側へ)
 P1_FROM_TIP = 10.0  # P1: C1(座の上)の V の先(上の端)から道のり
 P2_FROM_TIP = 5.0  # P2: C2(1番管の上)の V の先の端から道のり
+STAY_D = 4.0  # 支柱の直径(2026-11-30)
+TIP_T = 0.5  # 両端の先端の厚さ(座・1番管の表面から)
+TIP_DEG = 30.0  # 両端の斜めカットの角度(脚の向きに対して)
+FIT_TOL = 1e-3  # 3 本の線を 1 本のスプラインに近似するときの許容差
 C1_TRIM_LOW = 10.0  # C1 のベルスクリュー側(y の低い方)の端を道のりで短くする量(2026-11-30)
 P1_DY = 5.0  # P1 を、FROM_TIP の点から組立の -Y へずらす量(線に沿って y が P1_DY 下がる点。最小 R を大きくする、2026-11-30)
 P2_DY = 5.0  # P2 も同じく -Y へ(2026-11-30)
@@ -125,9 +133,139 @@ def hook(M, branch, others):
     seat = build_seat(bface, P, n, v, u)
     c1, c2 = c1_c2(M, seat, bell, branch)
     uc = seat_u_curve(M, c1, c2, seat, bell, branch)
-    return (branch, p0 + [seat, w, c1, c2, uc],
-            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay_ucurve"],
-            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#ffff00"])
+    path = stay_path(c1, uc, c2)
+    rod = build_stay(path, uc, seat, bell, branch)
+    return (branch, p0 + [seat, w, c1, c2, rod, path],
+            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay", "seat_stay_centerline"],
+            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#d4b060", "#ffff00"])
+
+
+def stay_path(c1, uc, c2):
+    """C1 のスクリュー側の端 → P1(C1)→ 中間曲線 → P2 → C2 のスクリュー側の端(平面)を、1 本の B スプラインに近似する。"""
+    from build123d import Edge, Vector, Wire
+    from OCP.GeomAbs import GeomAbs_C2
+    from OCP.GeomAPI import GeomAPI_PointsToBSpline
+    from OCP.gp import gp_Pnt
+    from OCP.collections import Array1_gp_Pnt
+
+    from mouthpipe_stay import edge_frame
+
+    def leg(c, P, low_first):
+        """線 c(1 本のエッジ)の y の低い端と点 P の間。low_first なら低い端 → P、そうでなければ P → 低い端の点列。"""
+        e = c if isinstance(c, Edge) else c.edges()[0]
+        from scipy.optimize import minimize_scalar
+
+        sg = np.linspace(0, e.length, 2001)
+        k = int(np.argmin([np.linalg.norm(edge_frame(e, x)[0] - P) for x in sg]))
+        r = minimize_scalar(lambda x: np.linalg.norm(edge_frame(e, x)[0] - P),
+                            bounds=(sg[max(k - 1, 0)], sg[min(k + 1, len(sg) - 1)]), method="bounded", options={"xatol": 1e-10})
+        s_p = float(r.x)
+        s_lo = 0.0 if e.start_point().Y < e.end_point().Y else e.length
+        ss = np.linspace(s_lo, s_p, max(int(abs(s_p - s_lo) / 0.25), 4) + 1)
+        pts = [edge_frame(e, x)[0] for x in ss]
+        return pts if low_first else pts[::-1]
+
+    P1 = np.array(list(uc.start_point()))
+    P2 = np.array(list(uc.end_point()))
+    a = leg(c1, P1, True)
+    m = [np.array(list(uc.position_at(t))) for t in np.linspace(0, 1, max(int(uc.length / 0.25), 8) + 1)]
+    b = leg(c2, P2, False)
+    pts = a[:-1] + m + b[1:]
+    arr = Array1_gp_Pnt(1, len(pts))
+    for i, q in enumerate(pts):
+        arr.SetValue(i + 1, gp_Pnt(*map(float, q)))
+    fit = GeomAPI_PointsToBSpline(arr, 3, 8, GeomAbs_C2, FIT_TOL)
+    path = Edge(__import__("OCP.BRepBuilderAPI", fromlist=["x"]).BRepBuilderAPI_MakeEdge(fit.Curve()).Edge())
+    ref = Wire([Edge.make_spline([Vector(*q) for q in a]), uc, Edge.make_spline([Vector(*q) for q in b])])
+    dev = max(ref.distance_to(path.position_at(t)) for t in np.linspace(0, 1, 401))
+    dev2 = max(path.distance_to(Vector(*q)) for q in pts)
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepLProp import BRepLProp_CLProps
+
+    ad = BRepAdaptor_Curve(path.wrapped)
+    us = np.linspace(ad.FirstParameter(), ad.LastParameter(), 4001)
+    kk = np.array([BRepLProp_CLProps(ad, float(u), 2, 1e-9).Curvature() for u in us])
+    print(f"stay path: C1 leg {len(a)} pts + U curve + C2 leg {len(b)} pts -> one B-spline (deg {fit.Curve().Degree()}, "
+          f"{fit.Curve().NbPoles()} poles, C2, tol {FIT_TOL:g}); length {path.length:.3f} "
+          f"(legs {Wire([Edge.make_spline([Vector(*q) for q in a])]).length:.3f} + {uc.length:.3f} + "
+          f"{Wire([Edge.make_spline([Vector(*q) for q in b])]).length:.3f}); deviation from the 3 curves {max(dev, dev2):.5f}; "
+          f"max curvature {kk.max():.5f} (R {1 / kk.max():.3f}); start {np.round(pts[0], 3).tolist()} end {np.round(pts[-1], 3).tolist()}")
+    return path
+
+
+def build_stay(path, uc, seat, bell, branch):
+    """芯線に沿って直径 STAY_D の円を掃引し、座・1番管(とベル)で切って外側を残し、両端を TIP_DEG で斜めに切る。"""
+    from build123d import Circle, Plane, PositionMode, Polyline, Solid, Vector, Wire, extrude, make_face
+
+    from mouthpipe_stay import section_edges
+    from shape_cache import cached
+
+    um = uc.position_at(0.5)
+    cutters = [seat, branch, bell]
+
+    def outward(sh, q):
+        f = min(sh.faces(), key=lambda f: f.distance_to(Vector(*q)))
+        nn = np.array(list(f.normal_at(Vector(*q))))
+        return -nn if sh.is_inside(Vector(*(q + 0.05 * nn))) else nn
+
+    th = np.deg2rad(TIP_DEG)
+
+    def tip_cut(shape, A0, tl, nout, label):
+        nout = nout - (nout @ tl) * tl
+        nout = nout / np.linalg.norm(nout)
+        side = np.cross(tl, nout)
+        u1 = (STAY_D / 2 - TIP_T) / np.tan(th) + 2.0
+        to3 = lambda uu, hh: Vector(*(A0 + uu * tl + hh * nout - 5.0 * side))  # noqa: E731
+        poly = Polyline(to3(-2.0, TIP_T - 2.0 * np.tan(th)), to3(u1, TIP_T + u1 * np.tan(th)), to3(u1, 6.0), to3(-2.0, 6.0),
+                        close=True)
+        v0 = shape.volume
+        out = shape - extrude(make_face(poly), amount=10.0, dir=Vector(*side))
+        out = out if isinstance(out, Solid) else max(out.solids(), key=lambda x: x.volume)
+        print(f"seat stay tip ({label}): cut {TIP_DEG:g} deg to the leg through {np.round(A0 + TIP_T * nout, 3).tolist()} "
+              f"({TIP_T:g} above the surface), reaches the rod top {(STAY_D / 2 - TIP_T) / np.tan(th):.3f} from the end; "
+              f"volume {v0:.2f} -> {out.volume:.2f}, valid {out.is_valid}")
+        return out
+
+    def build():
+        from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipe
+        from OCP.GeomFill import GeomFill_Trihedron
+
+        sec = (Plane(origin=path.start_point(), z_dir=path.tangent_at(0.0)) * Circle(STAY_D / 2)).face()
+        mp = BRepOffsetAPI_MakePipe(Wire([path]).wrapped, sec.wrapped, GeomFill_Trihedron.GeomFill_IsDiscreteTrihedron, False)
+        mp.Build()
+        sh = mp.Shape()
+        rod = Solid.cast(sh) if isinstance(Solid.cast(sh), Solid) else Solid(sh)
+        print(f"  seat stay rod: swept volume {rod.volume:.2f} (pi r^2 L {np.pi * STAY_D**2 / 4 * path.length:.2f}), "
+              f"valid {rod.is_valid}", flush=True)
+        out = rod
+        for c in cutters:
+            out = out - c
+        keep = [x for x in out.solids() if x.is_inside(um)]
+        print(f"  seat stay rod: {len(out.solids())} pieces after the cuts (seat, branch 1, bell), {len(keep)} with the U-curve midpoint")
+        if len(keep) != 1:
+            raise ValueError("seat stay: the outer piece is not unique")
+        out = keep[0]
+        if not out.is_valid:
+            out = out.fix()
+        A0 = np.array(list(path.start_point()))
+        out = tip_cut(out, A0, np.array(list(path.tangent_at(0.0))), outward(seat, A0), "seat side")
+        A1 = np.array(list(path.end_point()))
+        out = tip_cut(out, A1, -np.array(list(path.tangent_at(1.0))), outward(branch, A1), "branch 1 side")
+        return out
+
+    pts = np.array([list(path.position_at(t)) for t in np.linspace(0, 1, 21)])
+    key = [np.round(pts, 6).tolist(), STAY_D, TIP_T, TIP_DEG, [round(c.volume, 6) for c in cutters], "pipe discrete, tips"]
+    stay = cached("bell_seat_stay", key, __file__, build)
+    gaps = []
+    for x in np.arange(0.25, path.length, 0.5):
+        pq = path.position_at(x, position_mode=PositionMode.LENGTH)
+        tq = path.tangent_at(x, position_mode=PositionMode.LENGTH)
+        if not section_edges(stay, list(pq), list(tq)):
+            gaps.append(round(float(x), 2))
+    print(f"seat stay: D {STAY_D:g} along the {path.length:.3f} centerline, cut by the seat, branch 1 and the bell, tips {TIP_DEG:g} deg / "
+          f"{TIP_T:g}; valid {stay.is_valid}, volume {stay.volume:.2f}; cross-sections every 0.5: {len(gaps)} empty"
+          + (f" at {gaps[:20]}" if gaps else ""))
+    return stay
 
 
 def tip_frame(e, s_from_tip, tip_at_start, dy=0.0):
