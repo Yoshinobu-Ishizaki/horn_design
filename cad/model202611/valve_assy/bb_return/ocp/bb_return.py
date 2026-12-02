@@ -28,6 +28,7 @@ R_MIN = 20.0  # 経路の最小曲げ半径の下限(芯線をなるべく短く
 GAP_REQ = 0.3  # 軸と他の部品の頂点の距離から出した隙間の下限(サンプリング誤差の余裕)
 START_NAME = "valve4_knuckle_F1_315_45deg_plusx"
 END_NAME = "valve1_tube_F2_45"
+ST_V1 = 5.0  # 第 1 植込側(終点 B 側)の直線部の長さ(4 → 5 2026-12-02)。B 側が短い辺なので、chevron の直線の下限 st_min として渡す
 
 
 def exit_of(name, far_from):
@@ -107,7 +108,9 @@ def hook(M, branch, others):
     A, tA = np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z])
     P_e, n_e = exit_of(END_NAME, (35.0, 0.0))
     B, tB = P_e, -n_e
-    Q, sA, sB, (d, a, b) = CH.solve(A, tA, B, tB)
+    Q, sA, sB, (d, a, b) = CH.solve(A, tA, B, tB, st_min=ST_V1)
+    if sB > sA:
+        raise ValueError("bb_return: the valve-1 side is not the shorter leg, so st_min does not fix its straight")
     w, kap, clen = CH.wire(A, tA, B, tB, Q, d, a, b)
     print(f"start {A.round(3).tolist()} dir {tA.round(3).tolist()}; end {END_NAME} {B.round(3).tolist()} travel {tB.round(3).tolist()}; apex Q {Q.round(3).tolist()} (A side {sA:.3f}, B side {sB:.3f})")
     print(f"chevron: straight {sA - d:.3f} + symmetric quintic Bezier {clen:.3f} (d {d:.3f}, a {a:.3f}, b {b:.3f}) + straight {sB - d:.3f} = {w.length:.3f}; "
