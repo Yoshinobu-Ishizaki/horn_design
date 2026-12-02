@@ -18,9 +18,9 @@
     body_assy/              管体組立: ベルに沿う管
         branch2/            1番管の L 字管・(外した)2番管
         main_aux_tube/      主管補助管 1・2
-        main_slide/         主管抜差・主管頭
+        main_slide/         主管抜差・主管頭・その桂と外管
         mouthpipe/          吹込管
-        f_slide/            F管抜差(仮)
+        f_slide/            F管抜差(仮)・頭の桂
         mouthpiece/         マウスピースの差し込み(形は cad/mouthpiece)
     bell_assy/              朝顔1番管組立: ベル(+ 1番管)に付く部品(ベルスクリューの支柱座など)
 共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes、mouthpiece)は cad/ の直下のまま。
