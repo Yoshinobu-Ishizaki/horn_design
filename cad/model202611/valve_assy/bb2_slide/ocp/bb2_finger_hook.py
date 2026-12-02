@@ -2,7 +2,7 @@
 
 - 指掛け座と指掛けリングは F第2抜差と同じ(f2_slide/ocp/f2_finger_hook.py の plate・ring)。
 - 座とリングの間に棒: 軸は -Y(頭の頂点から外へ)、頭管の芯線の面(z = 頭管の z の中央)の上、x は頭の中心。
-  両端の直径 ROD_D_END = 3、中央で ROD_D_MID = 5 の、直線で太る 2 つの円錐(XY 断面でほぼ菱形)。長さ ROD_L = 30(暫定)。
+  両端の直径 ROD_D_END = 3、中央で ROD_D_MID = 5 の、直線で太る 2 つの円錐(XY 断面でほぼ菱形)。長さ ROD_L = 35(30 → 35、2026-12-03)。
   座の側の端面は座の頂点(座の -Y の端)に接し、リングは -Y 側から棒の先の端面に接するまで寄せる。
 
     python3 cad/valves/ocp/warm.py run cad/model202611/valve_assy/bb2_slide/ocp/bb2_finger_hook.py
@@ -21,7 +21,7 @@ import model_paths  # noqa: E402
 
 ROOT = model_paths.add()
 
-ROD_L = 30.0  # 暫定
+ROD_L = 35.0  # 30(暫定)→ 35(2026-12-03)
 ROD_D_END, ROD_D_MID = 3.0, 5.0
 
 
