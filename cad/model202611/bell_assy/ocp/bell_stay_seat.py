@@ -114,11 +114,27 @@ def blank(P, v, u):
 
 
 def hook(M, branch, others):
+    """座・C1・C2・支柱・芯線を足す。M・ベル・ベルスクリュー・1番管の形(指紋)とソースが同じなら、計算も検証もせずにキャッシュから読む(2026-12-02)。"""
     import mouthpipe_stay as MPS
+    from shape_cache import cached, fingerprint
 
     branch, p0, n0, c0 = MPS.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
     screw = dict(others)["bellscrew"]
+    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in (bell, screw, branch)]
+    built = []
+    shapes = cached("bell_stay_seat_step", key, __file__, lambda: built.append(1) or build(M, branch, bell, screw))
+    if not built:
+        seat, rod, path = shapes[0], shapes[4], shapes[5]
+        print(f"stay seat: from the cache (inputs unchanged); seat volume {seat.volume:.3f}, seat stay valid {rod.is_valid}, "
+              f"volume {rod.volume:.2f}, centerline {path.length:.3f}")
+    return (branch, p0 + list(shapes),
+            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay", "seat_stay_centerline"],
+            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#d4b060", "#ffff00"])
+
+
+def build(M, branch, bell, screw):
+    """座・ブランクの輪郭・C1・C2・支柱・芯線(手順 1〜7)。検証もここで(作り直すときだけ)。"""
     P, n, v, u, other, dface, y1, bface = seat_frame(M, bell)
     from build123d import Vector
 
@@ -144,9 +160,7 @@ def hook(M, branch, others):
           f"end {np.round(list(min(c1.start_point(), c1.end_point(), key=lambda v: v.Y)), 3).tolist()}")
     path = stay_path(c1, uc, c2)
     rod = build_stay(path, uc, seat, bell, branch)
-    return (branch, p0 + [seat, w, c1, c2, rod, path],
-            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay", "seat_stay_centerline"],
-            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#d4b060", "#ffff00"])
+    return [seat, w, c1, c2, rod, path]
 
 
 def stay_path(c1, uc, c2):

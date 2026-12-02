@@ -208,7 +208,14 @@ def hook(M, branch, others):
 
     branch, p0, n0, c0 = BSS.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
-    plate = build_plate(M, bell)
+    # 頂点 A の探索(交線の 4001 点)や辺の長さの報告を毎回しないよう、M・ベルの形(指紋)とソースが同じなら板ごと読む(2026-12-02)
+    from shape_cache import cached, fingerprint
+
+    built = []
+    plate = cached("bell_body_plate_step", [np.round(np.asarray(M, float), 9).tolist(), fingerprint(bell)], __file__,
+                   lambda: built.append(1) or build_plate(M, bell))
+    if not built:
+        print(f"body plate: from the cache (inputs unchanged); valid {plate.is_valid}, volume {plate.volume:.3f}")
     return branch, p0 + [plate], n0 + ["bell_body_plate"], c0 + ["#c8a050"]
 
 

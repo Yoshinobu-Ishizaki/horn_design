@@ -195,10 +195,27 @@ def bell_plane(M):
     return M[:3, 3].copy(), n / np.linalg.norm(n)
 
 
+STAY_INPUTS = ["mouthpipe_sleeve", "mouthpipe_receiver_ferrule", "mouthpipe_wall", "mouthpipe_centerline"]
+
+
 def hook(M, branch, others):
+    """支柱と芯線を足す。M・ベル・吹込管の形(指紋)とソースが同じなら、計算も検証もせずにキャッシュから読む(2026-12-02)。"""
     import mouthpipe_plate as MPL
+    from shape_cache import cached, fingerprint
+
     branch, p0, n0, c0 = MPL.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
+    d = dict(zip(n0, p0))
+    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in [bell] + [d[k] for k in STAY_INPUTS]]
+    built = []
+    stay, path = cached("mouthpipe_stay_step", key, __file__, lambda: built.append(1) or build(M, d, bell))
+    if not built:
+        print(f"mouthpipe stay: from the cache (inputs unchanged); valid {stay.is_valid}, volume {stay.volume:.2f}, centerline {path.length:.3f}")
+    return (branch, p0 + [stay, path], n0 + ["mouthpipe_stay", "stay_centerline"], c0 + ["#d4b060", "#ffff00"])
+
+
+def build(M, d, bell):
+    """支柱(手順 1〜5)と芯線。d は上流の部品の {名前: 形}。断面の検査もここで(作り直すときだけ)。"""
     face = bell.faces()[BELL_FACE]
     bb = face.bounding_box()
     o, n = bell_plane(M)
@@ -211,7 +228,7 @@ def hook(M, branch, others):
               f"start {np.round(list(e.start_point()), 2).tolist()} end {np.round(list(e.end_point()), 2).tolist()}")
     if not edges:
         raise ValueError("bell face does not meet the bell centerline plane")
-    ys = dict(zip(n0, p0))["mouthpipe_sleeve"].bounding_box().center().Y
+    ys = d["mouthpipe_sleeve"].bounding_box().center().Y
 
     def x_at(e):
         pts = np.array([list(e.position_at(u)) for u in np.linspace(0, 1, 4001)])
@@ -226,7 +243,7 @@ def hook(M, branch, others):
 
     full = _E.make_spline([full.position_at(t) for t in np.linspace(0, 1, 401)])
     # 補強管の x の範囲と y ≥ 0 でトリム(補強管の中心の y に最も近い点を含む連続した区間)
-    sb = dict(zip(n0, p0))["mouthpipe_sleeve"].bounding_box()
+    sb = d["mouthpipe_sleeve"].bounding_box()
     u = np.linspace(0, 1, 20001)
     pp = np.array([list(full.position_at(t)) for t in u])
     px, py = pp[:, 0], pp[:, 1]
@@ -254,7 +271,6 @@ def hook(M, branch, others):
     print(f"stay step 1: +X section line of bell face {BELL_FACE}: edge {int(np.argmax(xs))}, length {line.length:.3f}, "
           f"{np.round(list(line.start_point()), 3).tolist()} -> {np.round(list(line.end_point()), 3).tolist()}")
     # 2. 補強管の外面と、吹込管平面を軸まわりに回した平面の交線
-    d = dict(zip(n0, p0))
     w = d["mouthpipe_centerline"]
     q, tv = w.position_at(1.0), w.tangent_at(1.0)
     t = np.array([tv.X, tv.Y, tv.Z]) / tv.length  # 補強管の軸、管の外へ(見る人へ)向く
@@ -441,7 +457,7 @@ def hook(M, branch, others):
     print(f"  stay cross-sections every 0.5 along the centerline: {len(gaps)} empty" + (f" at {gaps[:20]}" if gaps else ""))
     print(f"stay step 4: centerline {seg1.length:.3f} + {ucurve.length:.3f} + {seg3.length:.3f} = {path.length:.3f}, "
           f"D {STAY_D:g}, cut by the sleeve, the mouthpipe and the bell walls; outer piece valid {stay.is_valid}, volume {stay.volume:.2f}")
-    return (branch, p0 + [stay, path], n0 + ["mouthpipe_stay", "stay_centerline"], c0 + ["#d4b060", "#ffff00"])
+    return stay, path
 
 
 def main() -> None:
