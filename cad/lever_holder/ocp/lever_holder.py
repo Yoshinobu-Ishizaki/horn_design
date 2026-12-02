@@ -4,8 +4,8 @@
 - 足: 厚さ LEG_T = 3 が N_LEG = 4 本、間 GAP = 18 が 3 つ。奥行き = 18·3 + 3·4 = 66(x = 0〜66)。
 - 高さ HEIGHT = 11(y = 0 が足の下端、y = 11 が天井の上面)。天井の厚さ TOP_T = 3(仮。指定がないため)。
 - 幅 WIDTH = 8(Z に押し出す、z = 0〜8)。
-- 壁(足)の頂点の半円(2026-12-03): 4 枚の壁それぞれの上に、R TOP_R = 4 の半円(幅 8 いっぱい)を足す。半円の中心は天井の上面
-  (y = 11、z = 4)、厚さは壁と同じ 3(X)。上端は y = 15。
+- 壁(足)の頂点の半円(2026-12-03): 4 枚の壁それぞれの先(足の下端 y = 0)に、R TOP_R = 4 の半円(幅 8 いっぱい)を下向きに足す。
+  半円の中心は (y = 0、z = 4)、厚さは壁と同じ 3(X)。下端は y = -4。(最初は天井の上に足したが、向きが逆だった)
 
     uv run python cad/lever_holder/ocp/lever_holder.py
 """
@@ -15,16 +15,16 @@ from __future__ import annotations
 LEG_T, N_LEG, GAP = 3.0, 4, 18.0
 HEIGHT, TOP_T = 11.0, 3.0  # TOP_T は仮
 WIDTH = 8.0
-TOP_R = 4.0  # 壁の頂点の半円
+TOP_R = 4.0  # 壁(足)の先の半円
 DEPTH = N_LEG * LEG_T + (N_LEG - 1) * GAP
 
 
 def half_disc():
-    """頂点の半円: 中心が原点、y ≥ 0 の半円(半径 TOP_R、YZ 面)を X に LEG_T 押し出す。"""
+    """足の先の半円: 中心が原点、y ≤ 0 の半円(半径 TOP_R、YZ 面)を X に LEG_T 押し出す。"""
     from build123d import Align, Box, Cylinder, Pos, Rot
 
     disc = Rot(0, 90, 0) * Cylinder(TOP_R, LEG_T, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 軸 X、x = 0〜LEG_T
-    return disc & Pos(0, 0, -TOP_R) * Box(LEG_T, TOP_R, 2 * TOP_R, align=(Align.MIN, Align.MIN, Align.MIN))
+    return disc & Pos(0, -TOP_R, -TOP_R) * Box(LEG_T, TOP_R, 2 * TOP_R, align=(Align.MIN, Align.MIN, Align.MIN))
 
 
 def lever_holder():
@@ -34,7 +34,7 @@ def lever_holder():
     out = Pos(0, HEIGHT - TOP_T, 0) * Box(DEPTH, TOP_T, WIDTH, align=a)  # 天井
     for i in range(N_LEG):
         out = out + Pos(i * (LEG_T + GAP), 0, 0) * Box(LEG_T, HEIGHT - TOP_T, WIDTH, align=a)  # 足
-        out = out + Pos(i * (LEG_T + GAP), HEIGHT, WIDTH / 2) * half_disc()  # 頂点の半円
+        out = out + Pos(i * (LEG_T + GAP), 0, WIDTH / 2) * half_disc()  # 足の先の半円(下向き)
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
