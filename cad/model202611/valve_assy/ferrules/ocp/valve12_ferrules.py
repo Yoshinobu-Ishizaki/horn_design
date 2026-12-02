@@ -20,7 +20,7 @@ f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall �
 主管抜差・F管抜差の頭の桂と外管は管体組立のレベル(body_assy/f_slide/ocp/f_slide_fit.py・body_assy/main_slide/ocp/main_slide_fit.py)。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
-表示は管体組立(bell_body_plate の hook までの部品)に足す。F第2・Bb第2 の指掛け(bb2_slide/ocp/bb2_finger_hook.finger_parts)もここで足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
+表示は管体組立(bell_body_plate の hook までの部品)に足す。F第2・Bb第2 の指掛け(bb2_slide/ocp/bb2_finger_hook.finger_parts)と、F 階の第 1・2、第 2・3 の桂のレバーベース(cad/lever_base、LEVER_ON)もここで足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
 """
 
 from __future__ import annotations
@@ -71,6 +71,7 @@ KNUCKLE_ENDS = {
     "ferrule_v3_fr": ("valve3_tube_F1_135", "f_route_wall", V3_CENTRE),
 }
 COLOR = "#d4b060"
+LEVER_ON = ["ferrule_v12_F", "ferrule_v23_F"]  # レバーベースを付ける桂
 
 
 def joints(parts):
@@ -163,6 +164,11 @@ def hook(M, branch, others, check=True):
     import bb2_finger_hook as BFH
 
     fh = BFH.finger_parts(dict(others))
+    # レバーベース(2026-12-03): F 階の第 1・2、第 2・3 の桂に。単品の X(板の厚さ)を組立の Z、管軸を X に向け、板は +Y
+    import lever_base as LB
+
+    for k in LEVER_ON:
+        fh.append((f"lever_base_{k.removeprefix('ferrule_')}", LB.placed(js[k][0])))
     for n, x in fh:
         print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
     return (branch, p0 + [s for _, s in fs] + [x for _, x in fh], n0 + [n for n, _ in fs] + [n for n, _ in fh],

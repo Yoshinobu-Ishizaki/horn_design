@@ -121,6 +121,16 @@ def hole():
     return Pos(*hole_centre()) * Rot(0, 90, 0) * Cylinder(HOLE_D / 2, 4 * BAR_T)
 
 
+def placed(p, tube_dir=(-1.0, 0.0, 0.0), thick_dir=(0.0, 0.0, 1.0)):
+    """組立に置いたレバーベース。p: 管(桂)の中心の点。tube_dir: 単品の Z(管軸)を向ける向き、thick_dir: 単品の X(板の厚さ)を向ける向き。
+    幅の中央(単品の z = WIDTH/2)を p に合わせる。板(単品の +Y)は thick_dir × ... の右手系で決まる(既定は +Y)。"""
+    import numpy as np
+    from build123d import Location, Plane, Vector
+
+    o = np.array(p, dtype=float) - WIDTH / 2 * np.array(tube_dir, dtype=float)
+    return Location(Plane(origin=Vector(*o), x_dir=Vector(*thick_dir), z_dir=Vector(*tube_dir))) * lever_base()
+
+
 def main():
     from ocp_vscode import Camera
 
