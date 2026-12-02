@@ -1,12 +1,17 @@
-"""植込組立の桂: 第 1・第 2、第 2・第 3 植込をつなぐ枝管の継ぎ目に、L8 の桂(cad/tubes/ocp/ferrule.py)をはめる。
+"""植込組立の桂: 植込みどうし・植込みと管の継ぎ目に、L8 の桂(cad/tubes/ocp/ferrule.py)をはめる。
 
-第 1・第 2: 第 2 の 135° 枝管(+X)と第 1 の 45° 枝管(-X)の端面が突き合う所(x = 17.5、y = 10)。
-第 2・第 3: 第 2 の 45° 枝管(-X)と第 3 の 135° 枝管(+X)の端面が突き合う所(x = -17.5、y = 10)。
-  1 階(F 階)z = 17、2 階(B 階)z = 34。管軸は X。
-桂(外径 13.6 / 内径 12.8 = 枝管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせる(x = 継ぎ目 ± 4)。
+決まった位置の継ぎ目(植込みの枝管どうし。管軸 X、y = 10):
+  第 1・第 2: 第 2 の 135° 枝管(+X)と第 1 の 45° 枝管(-X)の端面(x = 17.5)。F 階 z = 17・B 階 z = 34。
+  第 2・第 3: 第 2 の 45° 枝管(-X)と第 3 の 135° 枝管(+X)の端面(x = -17.5)。F 階・B 階。
+  第 4・第 1: 第 4 の F1_135_45deg と第 1 の 135° 枝管(L2_135)の端面(x = 52.5)。F 階だけ(2026-12-02)。
+上流の管の芯線の端から取る継ぎ目(2026-12-02):
+  bb_return と第 1 の tube_F2_45: bb_return_centerline の終点。
+  bb_return と U(v4_f1_315_U): bb_return_centerline の始点。
+  U と第 4 の F1_315_45deg_plusx: v4_f1_315_U_centerline の始点。
+桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
-表示は管体組立(bell_body_plate の hook までの部品)に足す。--check は表示せず、枝管・近くの部品との距離と重なりを出す。
+表示は管体組立(bell_body_plate の hook までの部品)に足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
 """
 
 from __future__ import annotations
@@ -22,58 +27,60 @@ ROOT = model_paths.add()
 sys.path.insert(0, str(ROOT / "cad/bellscrew/ocp"))
 
 FERRULE_L = 8
-JOINT_Y = 10.0
-PAIRS = {"v12": 17.5, "v23": -17.5}  # 継ぎ目 → x(第 3 / 第 2 / 第 1 = x -35 / 0 / 35 の中間)
-FLOORS = {"F": 17.0, "B": 34.0}  # 階 → 継ぎ目の z
-# (継ぎ目, 階) → 継ぎ目で突き合う 2 本の枝管(valve_row の名前)
-KNUCKLES = {("v12", "F"): ("valve2_knuckle_L2_135", "valve1_knuckle_L2_45"),
-            ("v12", "B"): ("valve2_knuckle_L1_135", "valve1_knuckle_L1_45"),
-            ("v23", "F"): ("valve2_knuckle_L2_45", "valve3_knuckle_L2_135"),
-            ("v23", "B"): ("valve2_knuckle_L1_45", "valve3_knuckle_L1_135")}
+X = (1.0, 0.0, 0.0)
+# 決まった位置の継ぎ目: 名前 → (点, 管軸, 突き合う 2 本の管)
+FIXED = {
+    "ferrule_v12_F": ((17.5, 10.0, 17.0), X, ("valve2_knuckle_L2_135", "valve1_knuckle_L2_45")),
+    "ferrule_v12_B": ((17.5, 10.0, 34.0), X, ("valve2_knuckle_L1_135", "valve1_knuckle_L1_45")),
+    "ferrule_v23_F": ((-17.5, 10.0, 17.0), X, ("valve2_knuckle_L2_45", "valve3_knuckle_L2_135")),
+    "ferrule_v23_B": ((-17.5, 10.0, 34.0), X, ("valve2_knuckle_L1_45", "valve3_knuckle_L1_135")),
+    "ferrule_v14_F": ((52.5, 10.0, 17.0), X, ("valve4_knuckle_F1_135_45deg", "valve1_knuckle_L2_135")),
+}
+# 芯線の端から取る継ぎ目: 名前 → (芯線, 端 0/1, 突き合う 2 本の管)
+ON_LINES = {
+    "ferrule_bbr_v1": ("bb_return_centerline", 1.0, ("bb_return_wall", "valve1_tube_F2_45")),
+    "ferrule_bbr_u": ("bb_return_centerline", 0.0, ("bb_return_wall", "v4_f1_315_U_wall")),
+    "ferrule_u_v4": ("v4_f1_315_U_centerline", 0.0, ("v4_f1_315_U_wall", "valve4_knuckle_F1_315_45deg_plusx")),
+}
 COLOR = "#d4b060"
 
 
-def ferrules():
-    """(名前, 形) の並び。桂の管軸 Z(片端が原点)を X に向け、幅の中央を継ぎ目に置く。"""
-    from build123d import Pos, Rot
+def joints(parts):
+    """名前 → (点, 単位の管軸, 突き合う 2 本の管)。parts は上流の部品の {名前: 形}(芯線の端を取る)。"""
+    import numpy as np
+
+    out = {k: (np.array(p), np.array(t), pr) for k, (p, t, pr) in FIXED.items()}
+    for k, (line, at, pr) in ON_LINES.items():
+        w = parts[line]
+        q, t = w.position_at(at), w.tangent_at(at)
+        out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
+    return out
+
+
+def ferrules(js):
+    """(名前, 形) の並び。桂の管軸 Z(片端が原点)を継ぎ目の管軸に向け、幅の中央を継ぎ目に置く。"""
+    from build123d import Location, Plane, Vector
 
     from ferrule import ferrule
 
     f = ferrule(FERRULE_L)  # 飾り線は両側(z = 2, 6)で、中央に対して対称
-    out = []
-    for pair, x in PAIRS.items():
-        for floor, z in FLOORS.items():
-            out.append((f"ferrule_{pair}_{floor}", Pos(x - FERRULE_L / 2, JOINT_Y, z) * Rot(0, 90, 0) * f))
-    return out
+    return [(k, Location(Plane(origin=Vector(*(p - FERRULE_L / 2 * t)), z_dir=Vector(*t))) * f) for k, (p, t, _) in js.items()]
 
 
-def neighbours():
-    """距離を測る相手: 植込みの列(ケース・枝管)、第 4 の枝管、抜差。ベルは遠いので測らない。"""
-    import all_slides as A
-    from valve_row import build_row_cached
-
-    out = []
-    for v, (case, ks, nms) in build_row_cached().items():
-        out += [(f"{v}_case", case)] + list(zip(nms, ks))
-    out += list(zip(A.V4_NAMES, A.valve4_knuckles()))
-    for tag, p in A.collect().items():
-        out += [(f"{tag}_{k}", s) for k, s in p.items()]
-    return out
-
-
-def check(fs, others):
-    """枝管との距離・重なり(はまっていれば 0)と、ほかの部品との最小距離(外形の箱が 10 mm 以内のものだけ測る)。"""
+def check(fs, js, others):
+    """はまる 2 本の管との距離・重なり(はまっていれば 0)と、ほかの部品との最小距離(外形の箱が 10 mm 以内のものだけ測る)。"""
     named = dict(others)
     for name, f in fs:
-        key = tuple(name.split("_")[1:])
         bb = f.bounding_box()
-        print(f"{name}: x=[{bb.min.X:.3f}, {bb.max.X:.3f}] centre ({bb.center().X:.3f}, {bb.center().Y:.3f}, "
-              f"{bb.center().Z:.3f}) valid={f.is_valid} volume={f.volume:.4f}")
-        for k in KNUCKLES[key]:
+        c = bb.center()
+        print(f"{name}: centre ({c.X:.3f}, {c.Y:.3f}, {c.Z:.3f}) axis {[round(float(v), 4) for v in js[name][1]]} "
+              f"valid={f.is_valid} volume={f.volume:.4f}")
+        pair = js[name][2]
+        for k in pair:
             print(f"  {k}: distance {f.distance_to(named[k]):.4f}, overlap {(f & named[k]).volume:.2e}")
         near = []
-        for n, s in others:
-            if n in KNUCKLES[key]:
+        for n, s in list(others) + [x for x in fs if x[0] != name]:
+            if n in pair or not hasattr(s, "bounding_box") or "centerline" in n:
                 continue
             sb = s.bounding_box()
             gap = max(max(sb.min.X - bb.max.X, bb.min.X - sb.max.X), max(sb.min.Y - bb.max.Y, bb.min.Y - sb.max.Y),
@@ -82,24 +89,21 @@ def check(fs, others):
                 near.append((f.distance_to(s), n))
         for d, n in sorted(near)[:5]:
             print(f"  {n}: {d:.4f}")
-    d = dict(fs)
-    for pair in PAIRS:
-        print(f"ferrule {pair} F <-> B: {d[f'ferrule_{pair}_F'].distance_to(d[f'ferrule_{pair}_B']):.4f}")
 
 
 def hook(M, branch, others):
     import bell_body_plate as BBP
 
     branch, p0, n0, c0 = BBP.hook(M, branch, others)
-    fs = ferrules()
+    js = joints(dict(zip(n0, p0)))
+    fs = ferrules(js)
+    if "--check" in sys.argv:  # 表示せず、距離だけ
+        check(fs, js, list(others) + list(zip(n0, p0)))
+        raise SystemExit(0)
     return branch, p0 + [s for _, s in fs], n0 + [n for n, _ in fs], c0 + [COLOR] * len(fs)
 
 
 def main() -> None:
-    if "--check" in sys.argv:  # 表示せず、距離だけ
-        sys.path.insert(0, str(ROOT / "cad/valves/ocp"))
-        check(ferrules(), neighbours())
-        return
     import assy_with_valves as AW
 
     AW.main(hook=hook)
