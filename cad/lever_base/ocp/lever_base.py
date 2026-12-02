@@ -7,6 +7,9 @@
   外形の円の中心 (0, e)・半径 Ro は、中央で 6.8 + 3、端の放射線上で 6.8 + 1 になる条件から決める。
 - 板: 厚さ BAR_T = 3(X 方向)の長方形で、C の中央から +Y へ放射方向にまっすぐ。長さ BAR_L = 24 は C の外形の頂点(y = 9.8)から測る。
   板の長方形は C の中まで下げて(y = BAR_ROOT)C と一体にする。
+- 笹葉のカット(2026-12-03): X 方向から見て(YZ 面)、C の部分を、C の頂点 y = 9.8 から先端に向かって細くなる笹葉形に切る。
+  左右の輪郭は幅 8 の側面(z = 0, 8)に y = 9.8 で接する円弧、先端は R LEAF_TIP_R = 1(円弧に接する)。先端の R の下端を C の先端の y
+  (内側の円弧の端 6.8·cos 80° = 1.181)にそろえる。円弧の半径は、先端の R の中心との距離が R - 1 になる条件から決める。板の部分は幅 8 のまま。
 
     uv run python cad/lever_base/ocp/lever_base.py
 """
@@ -21,6 +24,7 @@ C_T_MID, C_T_END = 3.0, 0.5
 BAR_T, BAR_L = 3.0, 24.0
 WIDTH = 8.0
 BAR_ROOT = TUBE_D / 2 + 1.0  # 板の長方形の下端(C の中)
+LEAF_TIP_R = 1.0  # X 方向から見た笹葉の先端の丸み
 
 
 def outer_circle(ri=TUBE_D / 2, t_mid=C_T_MID, t_end=C_T_END, angle=C_ANGLE):
@@ -57,12 +61,48 @@ def section_faces():
     return c, bar
 
 
+def leaf_side(r=LEAF_TIP_R):
+    """X 方向から見た(YZ 面の)残す形の面と、円弧の半径。局所座標 (u, v) = (4 - z, y)(幅の中央が u = 0)、X 方向に押し出す前の面。"""
+    from build123d import Face, Line, Plane, ThreePointArc, Wire
+
+    b = WIDTH / 2
+    top = TUBE_D / 2 + C_T_MID  # 円弧が側面に接する y(C の頂点)
+    v_tip = TUBE_D / 2 * math.cos(math.radians(C_ANGLE / 2))  # C の先端の y
+    f = (0.0, v_tip + r)  # 先端の R の中心
+    R = ((b) ** 2 + (top - f[1]) ** 2 - r * r) / (2 * (b - r))  # (b - R)² + (top - f_v)² = (R - r)²
+    c = (b - R, top)  # 右(u > 0)の円弧の中心
+    d = (f[0] - c[0], f[1] - c[1])
+    n = math.hypot(*d)
+    t = (c[0] + R * d[0] / n, c[1] + R * d[1] / n)  # 円弧と先端の R の接点
+
+    def mid(cc, p, q, rad):
+        m = ((p[0] + q[0]) / 2 - cc[0], (p[1] + q[1]) / 2 - cc[1])
+        k = rad / math.hypot(*m)
+        return (cc[0] + m[0] * k, cc[1] + m[1] * k)
+
+    hi = TUBE_D / 2 + C_T_MID + BAR_L + 1.0
+    tl, cl = (-t[0], t[1]), (-c[0], c[1])
+    w = Wire([
+        Line((b, hi), (-b, hi)), Line((-b, hi), (-b, top)),
+        ThreePointArc((-b, top), mid(cl, (-b, top), tl, R), tl),
+        ThreePointArc(tl, (0.0, v_tip), t),
+        ThreePointArc(t, mid(c, t, (b, top), R), (b, top)),
+        Line((b, top), (b, hi)),
+    ])
+    pl = Plane(origin=(0, 0, b), x_dir=(0, 0, -1), z_dir=(1, 0, 0))  # 局所 x → -Z(u = 4 - z)、局所 y → +Y
+    return pl.location * Face(w), R
+
+
 def lever_base():
-    """C と板を、どちらも +Z へ WIDTH だけ押し出して 1 つにする(C の面は時計回りで法線が -Z なので、向きを指定する)。"""
+    """C と板を、どちらも +Z へ WIDTH だけ押し出して 1 つにし(C の面は時計回りで法線が -Z なので、向きを指定する)、
+    X 方向から見た笹葉形(leaf_side)で切る。"""
     from build123d import extrude
 
     c, bar = section_faces()
     out = extrude(c, WIDTH, dir=(0, 0, 1)) + extrude(bar, WIDTH, dir=(0, 0, 1))
+    side, _ = leaf_side()
+    keep = extrude(side, TUBE_D, both=True)
+    out = out & keep
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
@@ -86,6 +126,9 @@ def main():
         b = -2 * e * u[1]
         rho = (-b + math.sqrt(b * b - 4 * (e * e - ro * ro))) / 2
         print(f"  thickness at {deg:>2} deg from the middle: {rho - ri:.4f}")
+    _, leaf_r = leaf_side()
+    print(f"leaf cut seen from X: side arcs R {leaf_r:.4f} tangent to z = 0, {WIDTH:g} at y = {TUBE_D / 2 + C_T_MID:g}, tip R {LEAF_TIP_R:g} "
+          f"at y = {TUBE_D / 2 * math.cos(math.radians(C_ANGLE / 2)):.4f}")
     s = lb & Plane.XY.offset(WIDTH / 2)  # 幅の中央の断面
     print(f"solids {len(lb.solids())}, section faces {len(s.faces())}, area {s.area:.4f}; part valid {lb.is_valid}, volume {lb.volume:.4f}, "
           f"bbox x {bb.min.X:.3f}..{bb.max.X:.3f}, y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}; tip half-angle {math.degrees(a):g}")
