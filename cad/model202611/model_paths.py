@@ -15,6 +15,7 @@
         bb34/               第 3〜第 4 の U・直管・L 字管
         bb_return/          Bb の戻り(Bb抜差組立: 中管・U・山形管)
         ferrules/           植込みどうしの継ぎ目の桂
+        f2_slide/           F第2抜差組立(頭の補強板)
     body_assy/              管体組立: ベルに沿う管
         branch2/            1番管の L 字管・(外した)2番管
         main_aux_tube/      主管補助管 1・2
@@ -46,6 +47,7 @@ PARTS = {
     "mouthpiece": MODEL / "body_assy/mouthpiece",
     "bell_assy": MODEL / "bell_assy",
     "ferrules": MODEL / "valve_assy/ferrules",
+    "f2_slide": MODEL / "valve_assy/f2_slide",
 }
 COMMON = ["cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
 
