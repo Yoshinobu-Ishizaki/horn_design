@@ -1,0 +1,44 @@
+"""レバーホルダ(単品、2026-12-03)。いずれレバーベース(cad/lever_base)の上に乗せる。
+
+奥行きの方向(X)から見た断面(XY): U を逆さまにした形が 3 つつながった、くし形。
+- 足: 厚さ LEG_T = 3 が N_LEG = 4 本、間 GAP = 18 が 3 つ。奥行き = 18·3 + 3·4 = 66(x = 0〜66)。
+- 高さ HEIGHT = 11(y = 0 が足の下端、y = 11 が天井の上面)。天井の厚さ TOP_T = 3(仮。指定がないため)。
+- 幅 WIDTH = 8(Z に押し出す、z = 0〜8)。
+
+    uv run python cad/lever_holder/ocp/lever_holder.py
+"""
+
+from __future__ import annotations
+
+LEG_T, N_LEG, GAP = 3.0, 4, 18.0
+HEIGHT, TOP_T = 11.0, 3.0  # TOP_T は仮
+WIDTH = 8.0
+DEPTH = N_LEG * LEG_T + (N_LEG - 1) * GAP
+
+
+def lever_holder():
+    from build123d import Align, Box, Pos
+
+    a = (Align.MIN, Align.MIN, Align.MIN)
+    out = Pos(0, HEIGHT - TOP_T, 0) * Box(DEPTH, TOP_T, WIDTH, align=a)  # 天井
+    for i in range(N_LEG):
+        out = out + Pos(i * (LEG_T + GAP), 0, 0) * Box(LEG_T, HEIGHT - TOP_T, WIDTH, align=a)  # 足
+    return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def main():
+    from ocp_vscode import Camera
+
+    from bope_claude_cad.viewer import show
+
+    h = lever_holder()
+    bb = h.bounding_box()
+    expected = (DEPTH * TOP_T + N_LEG * LEG_T * (HEIGHT - TOP_T)) * WIDTH
+    print(f"lever holder: depth {DEPTH:g} (= {GAP:g}x{N_LEG - 1} + {LEG_T:g}x{N_LEG}), height {HEIGHT:g}, width {WIDTH:g}, top {TOP_T:g} (provisional); "
+          f"solids {len(h.solids())}, valid {h.is_valid}, volume {h.volume:.4f} (expected {expected:.4f}), "
+          f"bbox x {bb.min.X:.3f}..{bb.max.X:.3f}, y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}")
+    show(h, names=["lever_holder"], colors=["#d4b060"], reset_camera=Camera.KEEP)
+
+
+if __name__ == "__main__":
+    main()

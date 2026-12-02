@@ -25,7 +25,7 @@
         f_slide/            F管抜差(仮)・頭の桂
         mouthpiece/         マウスピースの差し込み(形は cad/mouthpiece)
     bell_assy/              朝顔1番管組立: ベル(+ 1番管)に付く部品(ベルスクリューの支柱座など)
-共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes、mouthpiece、lever_base)は cad/ の直下のまま。
+共通の部品(植込み cad/valves、ベル cad/bell03、bellscrew、bows、tubes、mouthpiece、lever_base、lever_holder)は cad/ の直下のまま。
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ PARTS = {
     "f2_slide": MODEL / "valve_assy/f2_slide",
     "bb2_slide": MODEL / "valve_assy/bb2_slide",
 }
-COMMON = ["cad/lever_base/ocp", "cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
+COMMON = ["cad/lever_base/ocp", "cad/lever_holder/ocp", "cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
 
 
 def part(name: str) -> Path:
