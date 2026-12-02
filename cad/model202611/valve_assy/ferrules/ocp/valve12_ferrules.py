@@ -169,12 +169,13 @@ def hook(M, branch, others, check=True):
 
     for k in LEVER_ON:
         fh.append((f"lever_base_{k.removeprefix('ferrule_')}", LB.placed(js[k][0])))
-    # レバーホルダ(2026-12-03): 2 つのレバーベースの上。孔の中心を合わせ、天井の外側の面を板の上面(孔の軸 +Z の側)に載せる(足は上)
+    # レバーホルダ(2026-12-03): 2 つのレバーベースに。孔の中心を合わせ、天井の外側の面を板の -Z の面(z = 15.5。単品のレバーベースの
+    # -X の面)に載せる。足は -Z へ(最初は +Z の面に載せたが、向きが逆だった)
     import lever_holder as LH
 
     holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
-    seat = [c + LB.BAR_T / 2 * a for c, a in holes]
-    fh.append(("lever_holder", LH.placed(seat[0], seat[1], holes[0][1])))
+    seat = [c - LB.BAR_T / 2 * a for c, a in holes]
+    fh.append(("lever_holder", LH.placed(seat[0], seat[1], -holes[0][1])))
     print(f"lever holder: hole centres on the lever bases {[c.round(4).tolist() for c in seat]}")
     for n, x in fh:
         print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
