@@ -10,6 +10,8 @@
 - 笹葉のカット(2026-12-03): X 方向から見て(YZ 面)、C の部分を、C の頂点 y = 9.8 から先端に向かって細くなる笹葉形に切る。
   左右の輪郭は幅 8 の側面(z = 0, 8)に y = 9.8 で接する円弧、先端は R LEAF_TIP_R = 1(円弧に接する)。先端の R の下端を C の先端の y
   (内側の円弧の端 6.8·cos 80° = 1.181)にそろえる。円弧の半径は、先端の R の中心との距離が R - 1 になる条件から決める。板の部分は幅 8 のまま。
+- 孔(2026-12-03): 板の先(C と反対の端)から HOLE_FROM_END = 4 の位置を中心に φ HOLE_D = 4 の通し孔。軸は X(板の厚さ方向)、z は幅の中央。
+  実際は M4 のねじだが、簡略表示で円筒の孔にする。
 
     uv run python cad/lever_base/ocp/lever_base.py
 """
@@ -25,6 +27,7 @@ BAR_T, BAR_L = 3.0, 24.0
 WIDTH = 8.0
 BAR_ROOT = TUBE_D / 2 + 1.0  # 板の長方形の下端(C の中)
 LEAF_TIP_R = 1.0  # X 方向から見た笹葉の先端の丸み
+HOLE_D, HOLE_FROM_END = 4.0, 4.0  # 板の先の孔(M4 の簡略表示)
 
 
 def outer_circle(ri=TUBE_D / 2, t_mid=C_T_MID, t_end=C_T_END, angle=C_ANGLE):
@@ -103,7 +106,19 @@ def lever_base():
     side, _ = leaf_side()
     keep = extrude(side, TUBE_D, both=True)
     out = out & keep
+    out = out - hole()
     return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def hole_centre():
+    return (0.0, TUBE_D / 2 + C_T_MID + BAR_L - HOLE_FROM_END, WIDTH / 2)
+
+
+def hole():
+    """板の先の孔(軸 X の円筒)。"""
+    from build123d import Cylinder, Pos, Rot
+
+    return Pos(*hole_centre()) * Rot(0, 90, 0) * Cylinder(HOLE_D / 2, 4 * BAR_T)
 
 
 def main():
@@ -129,6 +144,7 @@ def main():
     _, leaf_r = leaf_side()
     print(f"leaf cut seen from X: side arcs R {leaf_r:.4f} tangent to z = 0, {WIDTH:g} at y = {TUBE_D / 2 + C_T_MID:g}, tip R {LEAF_TIP_R:g} "
           f"at y = {TUBE_D / 2 * math.cos(math.radians(C_ANGLE / 2)):.4f}")
+    print(f"hole: D {HOLE_D:g} (M4 simplified), centre {hole_centre()}, axis X; edge to the bar end {HOLE_FROM_END - HOLE_D / 2:g}, to the sides {WIDTH / 2 - HOLE_D / 2:g}")
     s = lb & Plane.XY.offset(WIDTH / 2)  # 幅の中央の断面
     print(f"solids {len(lb.solids())}, section faces {len(s.faces())}, area {s.area:.4f}; part valid {lb.is_valid}, volume {lb.volume:.4f}, "
           f"bbox x {bb.min.X:.3f}..{bb.max.X:.3f}, y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}; tip half-angle {math.degrees(a):g}")
