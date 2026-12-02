@@ -1,8 +1,11 @@
 """F第2抜差組立: 頭管(f2bow、R10 の半円 + 直管 5)の頭に補強板を貼る(2026-12-02)。
 
-- ブランク: 幅 PLATE_W = 8・長さ PLATE_L = 24 の笹葉形(両端がとがった、2 本の円弧で囲む形。円弧の半径 = (12² + 4²) / (2·4) = 20)。
-- 位置: 頭の外側のいちばん先(U の外周の頂点。スライド座標の -Y の端、管の表面)。長さは管軸に沿って、頂点から左右均等に 12 ずつ。
-- マップ: surface_map の wrap(section)。長手(長さ 24)を管軸方向(頂点の接線 = X)に、幅 8 を管の周方向に、どちらも長さを保って貼る。
+- ブランク(2026-12-03 改): 幅 PLATE_W = 10・長さ PLATE_L = 36 の笹葉形。中央の FLAT_L = 12 は幅が一定の長方形。
+  その先は、長方形の長辺に接する円弧で細くなり、先端を R TIP_R = 2 で丸める(円弧と先端の R は接する。先端の R の外側の端が全長 36)。
+  円弧の半径 R は、先端の R の中心 (a - r, 0) と円弧の中心 (f, b - R) の距離が R - r になる条件から
+  R = ((a - r - f)² + b² - r²) / (2(b - r)) = 121/6 ≈ 20.167(a = 18、b = 5、f = 6、r = 2)。
+- 位置: 頭の外側のいちばん先(U の外周の頂点。スライド座標の -Y の端、管の表面)。長さは管軸に沿って、頂点から左右均等に 18 ずつ。
+- マップ: surface_map の wrap(section)。長手(長さ 36)を管軸方向(頂点の接線 = X)に、幅 10 を管の周方向に、どちらも長さを保って貼る。
 - 厚さ PLATE_T = 0.4、管の外側へ。
 
     python3 cad/valves/ocp/warm.py run cad/model202611/valve_assy/f2_slide/ocp/f2_bow_plate.py
@@ -20,17 +23,36 @@ import model_paths  # noqa: E402
 
 ROOT = model_paths.add()
 
-PLATE_L, PLATE_W, PLATE_T = 24.0, 8.0, 0.4
+PLATE_L, PLATE_W, PLATE_T = 36.0, 10.0, 0.4
+FLAT_L = 12.0  # 中央の、幅が一定の長方形の長さ
+TIP_R = 2.0  # 先端の丸み
 COLOR = "#d4b060"
 
 
-def leaf(length=PLATE_L, width=PLATE_W):
-    """笹葉形の輪郭(XY 平面、中心が原点、長さは X)。"""
-    from build123d import Face, ThreePointArc, Wire
+def leaf(length=PLATE_L, width=PLATE_W, flat=FLAT_L, r=TIP_R):
+    """笹葉形の輪郭(XY 平面、中心が原点、長さは X)。中央 flat は幅一定、その先は長辺に接する円弧、先端は R r。"""
+    import math
 
-    a, b = length / 2, width / 2
-    w = Wire([ThreePointArc((-a, 0), (0, b), (a, 0)), ThreePointArc((a, 0), (0, -b), (-a, 0))])
-    return Face(w)
+    from build123d import Face, Line, ThreePointArc, Wire
+
+    a, b, f = length / 2, width / 2, flat / 2
+    R = ((a - r - f) ** 2 + b * b - r * r) / (2 * (b - r))  # 円弧の半径
+    out = []
+    for sx in (1, -1):  # +X の先端、-X の先端(x を反転)
+        c = (f, b - R)  # 上側の円弧の中心(+X 側)
+        u = ((a - r - c[0]), -c[1])
+        n = math.hypot(*u)
+        t = (c[0] + R * u[0] / n, c[1] + R * u[1] / n)  # 円弧と先端の R の接点
+        def arc_mid(c, p, q, rad):  # 中心 c、半径 rad の円の、p と q の間の点
+            m = ((p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1])
+            k = rad / math.hypot(*m)
+            return (c[0] + m[0] * k, c[1] + m[1] * k)
+        pts = [(f, b), arc_mid(c, (f, b), t, R), t, (a, 0.0), (t[0], -t[1]), arc_mid((c[0], -c[1]), (t[0], -t[1]), (f, -b), R), (f, -b)]
+        out.append([(sx * x, y if sx == 1 else -y) for x, y in pts])
+    p, q = out
+    edges = [ThreePointArc(p[0], p[1], p[2]), ThreePointArc(p[2], p[3], p[4]), ThreePointArc(p[4], p[5], p[6]), Line(p[6], q[0]),
+             ThreePointArc(q[0], q[1], q[2]), ThreePointArc(q[2], q[3], q[4]), ThreePointArc(q[4], q[5], q[6]), Line(q[6], p[0])]
+    return Face(Wire(edges))
 
 
 def plate(bow):
@@ -64,7 +86,7 @@ def main():
     bow = parts["bow"]
     p, rep, top = plate(bow)
     print(f"plate: top {[round(v, 3) for v in top]}, valid {p.is_valid}, volume {p.volume:.4f}, "
-          f"distance to the bow {p.distance_to(bow):.4f}, overlap {(p & bow).volume:.2e}")
+          f"distance to the bow {p.distance_to(bow):.4f}, overlap {getattr(p & bow, "volume", 0.0):.2e}")  # 重なりがないと & は None
     for k in ("long_axis", "widths", "width_worst", "area_ratio", "warnings"):
         if k in rep:
             print(f"  {k}: {rep[k]}")
