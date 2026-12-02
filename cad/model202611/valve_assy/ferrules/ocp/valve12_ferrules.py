@@ -8,6 +8,9 @@
   bb_return と第 1 の tube_F2_45: bb_return_centerline の終点。
   bb_return と U(v4_f1_315_U): bb_return_centerline の始点。
   U と第 4 の F1_315_45deg_plusx: v4_f1_315_U_centerline の始点。
+  第 3 の L1_45 と bb34 の U: bb34_U_centerline の始点。U と直管: その終点。直管と L 字管: bb34_L_centerline の始点。
+第 4 の枝管の外側の端面から取る継ぎ目(2026-12-02。端面は第 4 の中心 (70, 0) から遠い方):
+  F1_225 と主管補助管 1、F2_225 と bb34 の L 字管、F2_45 と F ループの管(f_route_r)、F2_315 と 1番管の L 字管。
 桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
@@ -41,12 +44,23 @@ ON_LINES = {
     "ferrule_bbr_v1": ("bb_return_centerline", 1.0, ("bb_return_wall", "valve1_tube_F2_45")),
     "ferrule_bbr_u": ("bb_return_centerline", 0.0, ("bb_return_wall", "v4_f1_315_U_wall")),
     "ferrule_u_v4": ("v4_f1_315_U_centerline", 0.0, ("v4_f1_315_U_wall", "valve4_knuckle_F1_315_45deg_plusx")),
+    "ferrule_v3_u34": ("bb34_U_centerline", 0.0, ("valve3_knuckle_L1_45", "bb34_U_wall")),
+    "ferrule_u34_st": ("bb34_U_centerline", 1.0, ("bb34_U_wall", "bb34_straight_wall")),
+    "ferrule_st_l34": ("bb34_L_centerline", 0.0, ("bb34_straight_wall", "bb34_L_wall")),
+}
+# 第 4 の枝管の外側の端面: 名前 → (枝管, つながる管)
+V4_CENTRE = (70.0, 0.0)
+KNUCKLE_ENDS = {
+    "ferrule_v4_f1_225": ("valve4_knuckle_F1_225_twisted", "main_aux1_wall"),
+    "ferrule_v4_f2_225": ("valve4_knuckle_F2_225_twisted", "bb34_L_wall"),
+    "ferrule_v4_f2_45": ("valve4_knuckle_F2_45_twisted", "f_route_r_wall"),
+    "ferrule_v4_f2_315": ("valve4_knuckle_F2_315_twisted_mirror", "branch1_L_wall"),
 }
 COLOR = "#d4b060"
 
 
 def joints(parts):
-    """名前 → (点, 単位の管軸, 突き合う 2 本の管)。parts は上流の部品の {名前: 形}(芯線の端を取る)。"""
+    """名前 → (点, 単位の管軸, 突き合う 2 本の管)。parts は組立の部品の {名前: 形}(芯線・枝管の端を取る)。"""
     import numpy as np
 
     out = {k: (np.array(p), np.array(t), pr) for k, (p, t, pr) in FIXED.items()}
@@ -54,6 +68,12 @@ def joints(parts):
         w = parts[line]
         q, t = w.position_at(at), w.tangent_at(at)
         out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
+    ring = np.pi / 4 * (12.8**2 - 12.0**2)  # 端面(円環)の面積
+    for k, (kn, to) in KNUCKLE_ENDS.items():
+        fs = [f for f in parts[kn].faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5]
+        f = max(fs, key=lambda f: np.hypot(f.center().X - V4_CENTRE[0], f.center().Y - V4_CENTRE[1]))
+        c, n = f.center(), f.normal_at(f.center())
+        out[k] = (np.array([c.X, c.Y, c.Z]), np.array([n.X, n.Y, n.Z]), (kn, to))
     return out
 
 
@@ -95,7 +115,7 @@ def hook(M, branch, others):
     import bell_body_plate as BBP
 
     branch, p0, n0, c0 = BBP.hook(M, branch, others)
-    js = joints(dict(zip(n0, p0)))
+    js = joints(dict(list(others) + list(zip(n0, p0))))
     fs = ferrules(js)
     if "--check" in sys.argv:  # 表示せず、距離だけ
         check(fs, js, list(others) + list(zip(n0, p0)))
