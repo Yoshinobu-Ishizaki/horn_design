@@ -20,7 +20,7 @@ f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall �
 主管抜差・F管抜差の頭の桂と外管は管体組立のレベル(body_assy/f_slide/ocp/f_slide_fit.py・body_assy/main_slide/ocp/main_slide_fit.py)。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
-表示は管体組立(bell_body_plate の hook までの部品)に足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
+表示は管体組立(bell_body_plate の hook までの部品)に足す。F第2・Bb第2 の指掛け(bb2_slide/ocp/bb2_finger_hook.finger_parts)もここで足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
 """
 
 from __future__ import annotations
@@ -159,7 +159,14 @@ def hook(M, branch, others, check=True):
     if check and "--check" in sys.argv:  # 表示せず、距離だけ
         check(fs, js, list(others) + list(zip(n0, p0)))
         raise SystemExit(0)
-    return branch, p0 + [s for _, s in fs], n0 + [n for n, _ in fs], c0 + [COLOR] * len(fs)
+    # F第2・Bb第2 の指掛け(2026-12-03): 植込組立のレベルの部品。頭管(F2_bow・Bb2_bow)から作る
+    import bb2_finger_hook as BFH
+
+    fh = BFH.finger_parts(dict(others))
+    for n, x in fh:
+        print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
+    return (branch, p0 + [s for _, s in fs] + [x for _, x in fh], n0 + [n for n, _ in fs] + [n for n, _ in fh],
+            c0 + [COLOR] * (len(fs) + len(fh)))
 
 
 def main() -> None:

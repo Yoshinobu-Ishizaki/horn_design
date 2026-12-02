@@ -37,6 +37,32 @@ def rod(bow, seat, length=ROD_L):
     return Pos(xc, y0, zc) * Rot(90, 0, 0) * r, (xc, y0, zc)  # 軸 Z → -Y
 
 
+FINGER_NAMES = ["F2_finger_seat", "F2_finger_ring", "Bb2_finger_seat", "Bb2_finger_rod", "Bb2_finger_ring"]
+
+
+def finger_parts(named):
+    """モデル全体の組立用(2026-12-03): 組立の頭管 F2_bow・Bb2_bow(抜いた表示でも頭管と一緒に動く)から、
+    F第2の指掛け座・リング、Bb第2の指掛け座・棒・リングを作る。戻り値: (名前, 形) の並び。キャッシュは頭管の指紋と 2 つのファイルの中身で引く。"""
+    import hashlib
+
+    from shape_cache import cached, fingerprint
+
+    import f2_finger_hook as FH
+
+    def build():
+        fb, bb = named["F2_bow"], named["Bb2_bow"]
+        fseat, _, _ = FH.plate(fb)
+        fring, _, _ = FH.ring(fb, fseat)
+        seat, _, _ = FH.plate(bb)
+        rd, _ = rod(bb, seat)
+        rg, _, _ = FH.ring(bb, rd)
+        return [fseat, fring, seat, rd, rg]
+
+    src = hashlib.sha1(Path(FH.__file__).read_bytes() + Path(__file__).read_bytes()).hexdigest()[:12]
+    shapes = cached("finger_hooks", [fingerprint(named["F2_bow"]), fingerprint(named["Bb2_bow"]), src], __file__, build)
+    return list(zip(FINGER_NAMES, shapes))
+
+
 def main():
     from ocp_vscode import Camera
 
