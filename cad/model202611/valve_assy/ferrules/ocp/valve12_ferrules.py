@@ -169,7 +169,7 @@ def hook(M, branch, others, check=True):
 
     for k in LEVER_ON:
         fh.append((f"lever_base_{k.removeprefix('ferrule_')}", LB.placed(js[k][0])))
-    # レバーホルダ(2026-12-03): 2 つのレバーベースの上。孔の中心を合わせ、溝の底を板の上面(孔の軸 +Z の側)に載せる
+    # レバーホルダ(2026-12-03): 2 つのレバーベースの上。孔の中心を合わせ、天井の外側の面を板の上面(孔の軸 +Z の側)に載せる(足は上)
     import lever_holder as LH
 
     holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
