@@ -11,6 +11,8 @@
   第 3 の L1_45 と bb34 の U: bb34_U_centerline の始点。U と直管: その終点。直管と L 字管: bb34_L_centerline の始点。
 第 4 の枝管の外側の端面から取る継ぎ目(2026-12-02。端面は第 4 の中心 (70, 0) から遠い方):
   F1_225 と主管補助管 1、F2_225 と bb34 の L 字管、F2_45 と F ループの管(f_route_r)、F2_315 と 1番管の L 字管。
+  1番管の L 字管は 1番管のメンズールで、端の外径(12.979)が桂の内径 12.8 より太い。この桂だけ、内径をその外径に広げる
+  (WIDE_BORE。端面の外周の半径を測って使う。枝管側には 0.09 のすき間が残る。2026-12-02 ユーザー指示)。
 桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
@@ -50,6 +52,7 @@ ON_LINES = {
 }
 # 第 4 の枝管の外側の端面: 名前 → (枝管, つながる管)
 V4_CENTRE = (70.0, 0.0)
+WIDE_BORE = {"ferrule_v4_f2_315": "branch1_L_wall"}  # 桂 → 内径を合わせる太い方の管
 KNUCKLE_ENDS = {
     "ferrule_v4_f1_225": ("valve4_knuckle_F1_225_twisted", "main_aux1_wall"),
     "ferrule_v4_f2_225": ("valve4_knuckle_F2_225_twisted", "bb34_L_wall"),
@@ -77,14 +80,33 @@ def joints(parts):
     return out
 
 
-def ferrules(js):
-    """(名前, 形) の並び。桂の管軸 Z(片端が原点)を継ぎ目の管軸に向け、幅の中央を継ぎ目に置く。"""
-    from build123d import Location, Plane, Vector
+def end_radius(tube, p):
+    """管 tube の、点 p にある端面(平面)の外周の半径。"""
+    import numpy as np
+    from build123d import Vector
 
-    from ferrule import ferrule
+    f = min((f for f in tube.faces() if f.geom_type.name == "PLANE"), key=lambda f: f.distance_to(Vector(*p)))
+    return max(float(np.linalg.norm(np.array(list(f.outer_wire().position_at(u))) - p)) for u in np.linspace(0, 1, 73))
+
+
+def ferrules(js, parts=None):
+    """(名前, 形) の並び。桂の管軸 Z(片端が原点)を継ぎ目の管軸に向け、幅の中央を継ぎ目に置く。
+    WIDE_BORE の桂は、内径を太い方の管の端の外径に広げる(parts から測る)。"""
+    from build123d import Align, Cylinder, Location, Plane, Vector
+
+    from ferrule import ID, ferrule
 
     f = ferrule(FERRULE_L)  # 飾り線は両側(z = 2, 6)で、中央に対して対称
-    return [(k, Location(Plane(origin=Vector(*(p - FERRULE_L / 2 * t)), z_dir=Vector(*t))) * f) for k, (p, t, _) in js.items()]
+    out = []
+    for k, (p, t, _) in js.items():
+        g = f
+        if k in WIDE_BORE and parts is not None:
+            r = end_radius(parts[WIDE_BORE[k]], p)
+            if r > ID / 2:
+                g = f - Cylinder(r, FERRULE_L, align=(Align.CENTER, Align.CENTER, Align.MIN))
+                print(f"{k}: bore widened to {2 * r:.3f} (end of {WIDE_BORE[k]}; ferrule ID {ID:g})")
+        out.append((k, Location(Plane(origin=Vector(*(p - FERRULE_L / 2 * t)), z_dir=Vector(*t))) * g))
+    return out
 
 
 def check(fs, js, others):
@@ -115,8 +137,9 @@ def hook(M, branch, others):
     import bell_body_plate as BBP
 
     branch, p0, n0, c0 = BBP.hook(M, branch, others)
-    js = joints(dict(list(others) + list(zip(n0, p0))))
-    fs = ferrules(js)
+    parts = dict(list(others) + list(zip(n0, p0)))
+    js = joints(parts)
+    fs = ferrules(js, parts)
     if "--check" in sys.argv:  # 表示せず、距離だけ
         check(fs, js, list(others) + list(zip(n0, p0)))
         raise SystemExit(0)
