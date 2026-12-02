@@ -25,7 +25,7 @@ F_LENGTH = S.BB_LENGTH + 930.9
 Z_F = 17.0  # 1 階
 JOINT_FERRULE_L = 8.0  # 頭と中管をつなぐ桂(両側飾り)
 STOPPER_L = 10.0  # 中管の途中のストッパの桂
-OUTER_LEN = 32.0  # 外管の長さ(Bb 第 2 抜差と同じ。ユーザー指示)
+OUTER_LEN = 32.0  # 外管の長さの既定。F 第 2 は Bb 第 2 の外管の長さ(35)を渡す(2026-12-03、valve2_f2_slide.bb2_outer_len)
 
 
 def required_extra(cents):
@@ -41,22 +41,22 @@ def solve(cents, d_nominal, bow_len, step=0.5):
     return dl, l_exact, l_round, half - S.G_GAP - l_round
 
 
-def slide_parts(x_c, bow_slide, L, d):
-    """x_c: 植込みの x。bow_slide: スライド座標の頭管(継ぎ目 y=0、本体 -Y、直管の軸 x=±10)。"""
+def slide_parts(x_c, bow_slide, L, d, outer_len=OUTER_LEN):
+    """x_c: 植込みの x。bow_slide: スライド座標の頭管(継ぎ目 y=0、本体 -Y、直管の軸 x=±10)。outer_len: 外管の長さ。"""
     y_tip = S.Y_STUB - S.G_GAP  # d=0 での中管の先端
-    y_c = S.Y_STUB + S.S_IN - OUTER_LEN  # 外管のつばの面
+    y_c = S.Y_STUB + S.S_IN - outer_len  # 外管のつばの面
     y_j = y_tip - L - d  # 継ぎ目
     half = JOINT_FERRULE_L / 2
     parts = {}
     for nm, dx in (("L", -S.PITCH / 2), ("R", +S.PITCH / 2)):
         x = x_c + dx
-        parts[f"outer_tube_{nm}"] = Pos(x, y_c, Z_F) * Rot(-90, 0, 0) * outer_tube(OUTER_LEN)
+        parts[f"outer_tube_{nm}"] = Pos(x, y_c, Z_F) * Rot(-90, 0, 0) * outer_tube(outer_len)
         parts[f"inner_tube_{nm}"] = Pos(x, y_j, Z_F) * Rot(-90, 0, 0) * inner_tube(L)
         parts[f"ferrule_{nm}"] = Pos(x, y_j - half, Z_F) * Rot(-90, 0, 0) * ferrule(JOINT_FERRULE_L)
         # ストッパ: 枝管側の端面が、d だけ抜いた分だけ、つばの面から離れる(d=0 でつばに突き当たる)
         parts[f"stopper_{nm}"] = Pos(x, y_c - STOPPER_L - d, Z_F) * Rot(-90, 0, 0) * ferrule(STOPPER_L)
     parts["bow"] = Pos(x_c, y_j, Z_F) * bow_slide
-    return parts, dict(y_c=y_c, y_j=y_j, y_tip=y_tip)
+    return parts, dict(y_c=y_c, y_j=y_j, y_tip=y_tip, outer_len=outer_len)
 
 
 # ---- F 第 1・第 3 抜差(ストッパなし。外管・中管は Bb 第 1・第 3 と同じ 53・54)--------------------------

@@ -1,5 +1,8 @@
-"""第 2 植込の F 階(z=17)に、F 第 2 抜差を配置する。頭管(f2bow)と外管は Bb 第 2 抜差と同じ。抜き量の目安 10 mm、Open F に対して 100 セント下げる。
+"""第 2 植込の F 階(z=17)に、F 第 2 抜差を配置する。Open F に対して 100 セント下げる。
 頭と中管をつなぐ桂 L8(両側飾り)、中管の途中にストッパの桂 L10(d=0 で中管の先端と枝管の出口が 1 mm)。
+2026-12-03: 外管の長さを Bb 第 2 抜差の外管と同じにした(bb2_outer_len。Bb 第 2 の中管の長さから決まる、今は 35)。
+抜き量はちょうど D_NOMINAL = 10: 中管 L は 0.5 mm 単位に丸め、余りは頭管(f2bow と同じ R10 の半円)の直管の長さ s で吸収する
+(ΔL = DETOUR + 2(G + d + L) + π·10 + 2s)。s は頭と中管の桂(頭管側 4)より長いこと。
   python3 cad/valves/ocp/warm.py run cad/valves/ocp/valve2_f2_slide.py [--check]
 """
 
@@ -17,12 +20,44 @@ D_NOMINAL = 10.0
 VALVE = "valve2"
 
 
+BOW_R = 10.0  # 頭管の半円の半径(f2bow と同じ)
+BOW_ON = F.JOINT_FERRULE_L / 2  # 頭と中管の桂の、頭管側にかかる長さ
+
+
+def bb2_outer_len():
+    """Bb 第 2 抜差の外管の長さ(bb_slide.slide_parts と同じ式: S_IN + G + L - 桂の中管側)。"""
+    _, _, L, _ = V2.design()
+    return S.S_IN + S.G_GAP + L - (V2.FERRULE_L - S.FERRULE_ON_BOW)
+
+
+def design():
+    """(ΔL、中管 L、抜き量 d = D_NOMINAL、頭管の直管 s、頭管の芯線の長さ)。L は f2bow のままで d = D_NOMINAL を満たす値を 0.5 mm 単位に丸める。"""
+    import math
+
+    dl, _, L, _ = F.solve(CENTS, D_NOMINAL, V2.BOW_LEN)
+    bow_len = dl - S.DETOUR_FIXED - 2 * (S.G_GAP + D_NOMINAL + L)
+    s = (bow_len - math.pi * BOW_R) / 2
+    if s < BOW_ON:
+        raise ValueError(f"bow straight {s:.3f} < ferrule on the bow {BOW_ON:g}")
+    return dl, L, D_NOMINAL, s, bow_len
+
+
+def bow_slide(s):
+    """スライド座標の頭管(継ぎ目 y=0、本体 -Y、直管の軸 x=±10)。f2bow の直管を s にしたもの。"""
+    import bows
+    from build123d import Rot, Vector, sweep
+
+    wire, _, _ = bows.centerline((-BOW_R, 0.0), 90.0, [("L", s), ("A", BOW_R, -180.0), ("L", s)])  # f2bow と同じ始点・向き(+Y)
+    prof = bows._annulus(Vector(-BOW_R, 0, 0), Vector(0, 1, 0))
+    return Rot(0, 0, 180) * sweep(prof, path=wire)
+
+
 def build():
     from valve_row import VALVES
 
-    dl, l_exact, L, d = F.solve(CENTS, D_NOMINAL, V2.BOW_LEN)
-    parts, info = F.slide_parts(VALVES[VALVE], V2.bow_slide(), L, d)
-    return parts, info, (dl, l_exact, L, d)
+    dl, L, d, s, bow_len = design()
+    parts, info = F.slide_parts(VALVES[VALVE], bow_slide(s), L, d, outer_len=bb2_outer_len())
+    return parts, info, (dl, s, L, d)
 
 
 def main():
@@ -31,10 +66,11 @@ def main():
     from bope_claude_cad.viewer import show
     from valve_row import build_row_cached
 
-    parts, info, (dl, l_exact, L, d) = build()
-    print(f"Open F 全長 {F.F_LENGTH:g} mm の {CENTS:g} セント: ΔL = {dl:.3f} mm、頭管 {V2.BOW_LEN:.3f}")
-    print(f"d={D_NOMINAL:g} で満たす L = {l_exact:.3f} → 0.5 mm 単位で L = {L:.1f}、ちょうどの抜き量 d = {d:.3f} mm(d={D_NOMINAL:g} のときは {S.cents_of(L, D_NOMINAL, V2.BOW_LEN) and 1200 * __import__('math').log2(1 + S.extra(L, D_NOMINAL, V2.BOW_LEN) / F.F_LENGTH):.2f} セント)")
-    print(f"外管 {F.OUTER_LEN:g}(つば y={info['y_c']:.2f})、中管 {L:g}、継ぎ目 y={info['y_j']:.3f}、ストッパ y=[{info['y_c'] - F.STOPPER_L - d:.2f},{info['y_c'] - d:.2f}]")
+    parts, info, (dl, s, L, d) = build()
+    bow_len = __import__("math").pi * BOW_R + 2 * s
+    print(f"Open F 全長 {F.F_LENGTH:g} mm の {CENTS:g} セント: ΔL = {dl:.3f} mm。中管 L = {L:.1f}、抜き量 d = {d:g}、頭管の直管 s = {s:.4f}(芯線 {bow_len:.4f})")
+    print(f"  迂回で増える長さ = {S.DETOUR_FIXED:.3f} + 2·({S.G_GAP:g} + {d:g} + {L:.1f}) + {bow_len:.4f} = {S.extra(L, d, bow_len):.4f} (= ΔL {dl:.4f})")
+    print(f"外管 {info['outer_len']:g}(Bb 第 2 と同じ。つば y={info['y_c']:.2f})、中管 {L:g}、継ぎ目 y={info['y_j']:.3f}、ストッパ y=[{info['y_c'] - F.STOPPER_L - d:.2f},{info['y_c'] - d:.2f}]")
     row = build_row_cached()
     case, ks, names = row[VALVE]
     bb2 = V2.build()[0]
