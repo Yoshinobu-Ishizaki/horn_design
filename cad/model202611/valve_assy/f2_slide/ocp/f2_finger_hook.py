@@ -83,7 +83,7 @@ def plate(bow):
 
 
 def ring(bow, seat, tol=1e-4):
-    """指掛けリング。戻り値: (リング, 中心, 指掛け座との距離)。頭管の芯線の面に置き、-Y 側から指掛け座に接するまで寄せる。"""
+    """指掛けリング。戻り値: (リング, 中心, seat との距離)。頭管の芯線の面に置き、-Y 側から seat(指掛け座。Bb第2 では棒)に接するまで寄せる。"""
     from build123d import Pos, Torus
 
     R, r = RING_ID / 2 + RING_D / 2, RING_D / 2
