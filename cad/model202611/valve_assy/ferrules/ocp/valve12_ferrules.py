@@ -17,6 +17,8 @@
 f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall の edges_36・44・68 = 管の区切りの円):
   edge36 = ベル平面の直線(芯線の 5 本目の辺)の始点、edge44 = その終点(U の始まり)、edge68 = 最後の直線(内管 2 側)の始点。
 桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
+抜差頭(U 字管)と中管の継ぎ目(2026-12-02): 主管頭(main_bow)・F管抜差頭(f_slide_bow)の芯線の両端。L10 の片側飾りの桂
+(飾り線は端から 3)を、飾りの側を U 字管へ向け、U 字管に BOW_INSERT = 4 はめる(中管の側に 6)。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
 表示は管体組立(bell_body_plate の hook までの部品)に足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
@@ -59,6 +61,14 @@ ON_EDGES = {
     "ferrule_fr_r_44": ("f_route_r_centerline", 4, 1.0, ("f_route_r_wall",)),
     "ferrule_fr_r_68": ("f_route_r_centerline", -1, 0.0, ("f_route_r_wall",)),
 }
+# 抜差頭(U 字管)の芯線の端: 名前 → (芯線, 端 0/1, (U 字管, 中管))。桂は L10・片側飾りで、飾りの側が U 字管
+BOW_L, BOW_INSERT = 10, 4.0
+BOW_ENDS = {
+    "ferrule_mbow_1": ("main_bow_centerline", 0.0, ("main_bow_wall", "main_slide_inner_tube")),
+    "ferrule_mbow_2": ("main_bow_centerline", 1.0, ("main_bow_wall", "main_slide_inner_tube2")),
+    "ferrule_fbow_1": ("f_slide_bow_centerline", 0.0, ("f_slide_bow_wall", "f_slide_inner_tube1")),
+    "ferrule_fbow_2": ("f_slide_bow_centerline", 1.0, ("f_slide_bow_wall", "f_slide_inner_tube2")),
+}
 # 植込みの枝管(管)の外側の端面: 名前 → (枝管, つながる管, 植込みの中心 xy。端面はそこから遠い方)
 V4_CENTRE, V3_CENTRE = (70.0, 0.0), (-35.0, 0.0)
 WIDE_BORE = {"ferrule_v4_f2_315": "branch1_L_wall"}  # 桂 → 内径を合わせる太い方の管
@@ -85,6 +95,11 @@ def joints(parts):
         e = parts[line].edges()[i]
         q, t = e.position_at(at), e.tangent_at(at)
         out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
+    for k, (line, at, pr) in BOW_ENDS.items():  # 管軸は U 字管の側から中管の側へ(桂の原点 = 飾りの側を U 字管へ)
+        w = parts[line]
+        q, t = w.position_at(at), w.tangent_at(at)
+        t = np.array([t.X, t.Y, t.Z]) / t.length
+        out[k] = (np.array([q.X, q.Y, q.Z]), -t if at == 0.0 else t, pr)
     ring = np.pi / 4 * (12.8**2 - 12.0**2)  # 端面(円環)の面積
     for k, (kn, to, ctr) in KNUCKLE_ENDS.items():
         fs = [f for f in parts[kn].faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5]
@@ -111,15 +126,16 @@ def ferrules(js, parts=None):
     from ferrule import ID, ferrule
 
     f = ferrule(FERRULE_L)  # 飾り線は両側(z = 2, 6)で、中央に対して対称
+    fb = ferrule(BOW_L)  # 片側飾り(z = 3)。原点側の端を U 字管へ
     out = []
     for k, (p, t, _) in js.items():
-        g = f
+        g, s = (fb, BOW_INSERT) if k in BOW_ENDS else (f, FERRULE_L / 2)
         if k in WIDE_BORE and parts is not None:
             r = end_radius(parts[WIDE_BORE[k]], p)
             if r > ID / 2:
                 g = f - Cylinder(r, FERRULE_L, align=(Align.CENTER, Align.CENTER, Align.MIN))
                 print(f"{k}: bore widened to {2 * r:.3f} (end of {WIDE_BORE[k]}; ferrule ID {ID:g})")
-        out.append((k, Location(Plane(origin=Vector(*(p - FERRULE_L / 2 * t)), z_dir=Vector(*t))) * g))
+        out.append((k, Location(Plane(origin=Vector(*(p - s * t)), z_dir=Vector(*t))) * g))
     return out
 
 
