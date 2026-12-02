@@ -13,6 +13,9 @@
   F1_225 と主管補助管 1、F2_225 と bb34 の L 字管、F2_45 と F ループの管(f_route_r)、F2_315 と 1番管の L 字管。
   1番管の L 字管は 1番管のメンズールで、端の外径(12.979)が桂の内径 12.8 より太い。この桂だけ、内径をその外径に広げる
   (WIDE_BORE。端面の外周の半径を測って使う。枝管側には 0.09 のすき間が残る。2026-12-02 ユーザー指示)。
+  第 3 の 1 階の tube_F1_135(まっすぐな管)と f_route の管: 端面は第 3 の中心 (-35, 0) から遠い方(2026-12-02)。
+f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall の edges_36・44・68 = 管の区切りの円):
+  edge36 = ベル平面の直線(芯線の 5 本目の辺)の始点、edge44 = その終点(U の始まり)、edge68 = 最後の直線(内管 2 側)の始点。
 桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
@@ -50,14 +53,21 @@ ON_LINES = {
     "ferrule_u34_st": ("bb34_U_centerline", 1.0, ("bb34_U_wall", "bb34_straight_wall")),
     "ferrule_st_l34": ("bb34_L_centerline", 0.0, ("bb34_straight_wall", "bb34_L_wall")),
 }
-# 第 4 の枝管の外側の端面: 名前 → (枝管, つながる管)
-V4_CENTRE = (70.0, 0.0)
+# 芯線の辺の端から取る継ぎ目: 名前 → (芯線, 辺の番号, 端 0/1, はまる管)
+ON_EDGES = {
+    "ferrule_fr_r_36": ("f_route_r_centerline", 4, 0.0, ("f_route_r_wall",)),
+    "ferrule_fr_r_44": ("f_route_r_centerline", 4, 1.0, ("f_route_r_wall",)),
+    "ferrule_fr_r_68": ("f_route_r_centerline", -1, 0.0, ("f_route_r_wall",)),
+}
+# 植込みの枝管(管)の外側の端面: 名前 → (枝管, つながる管, 植込みの中心 xy。端面はそこから遠い方)
+V4_CENTRE, V3_CENTRE = (70.0, 0.0), (-35.0, 0.0)
 WIDE_BORE = {"ferrule_v4_f2_315": "branch1_L_wall"}  # 桂 → 内径を合わせる太い方の管
 KNUCKLE_ENDS = {
-    "ferrule_v4_f1_225": ("valve4_knuckle_F1_225_twisted", "main_aux1_wall"),
-    "ferrule_v4_f2_225": ("valve4_knuckle_F2_225_twisted", "bb34_L_wall"),
-    "ferrule_v4_f2_45": ("valve4_knuckle_F2_45_twisted", "f_route_r_wall"),
-    "ferrule_v4_f2_315": ("valve4_knuckle_F2_315_twisted_mirror", "branch1_L_wall"),
+    "ferrule_v4_f1_225": ("valve4_knuckle_F1_225_twisted", "main_aux1_wall", V4_CENTRE),
+    "ferrule_v4_f2_225": ("valve4_knuckle_F2_225_twisted", "bb34_L_wall", V4_CENTRE),
+    "ferrule_v4_f2_45": ("valve4_knuckle_F2_45_twisted", "f_route_r_wall", V4_CENTRE),
+    "ferrule_v4_f2_315": ("valve4_knuckle_F2_315_twisted_mirror", "branch1_L_wall", V4_CENTRE),
+    "ferrule_v3_fr": ("valve3_tube_F1_135", "f_route_wall", V3_CENTRE),
 }
 COLOR = "#d4b060"
 
@@ -71,10 +81,14 @@ def joints(parts):
         w = parts[line]
         q, t = w.position_at(at), w.tangent_at(at)
         out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
+    for k, (line, i, at, pr) in ON_EDGES.items():
+        e = parts[line].edges()[i]
+        q, t = e.position_at(at), e.tangent_at(at)
+        out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
     ring = np.pi / 4 * (12.8**2 - 12.0**2)  # 端面(円環)の面積
-    for k, (kn, to) in KNUCKLE_ENDS.items():
+    for k, (kn, to, ctr) in KNUCKLE_ENDS.items():
         fs = [f for f in parts[kn].faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5]
-        f = max(fs, key=lambda f: np.hypot(f.center().X - V4_CENTRE[0], f.center().Y - V4_CENTRE[1]))
+        f = max(fs, key=lambda f: np.hypot(f.center().X - ctr[0], f.center().Y - ctr[1]))
         c, n = f.center(), f.normal_at(f.center())
         out[k] = (np.array([c.X, c.Y, c.Z]), np.array([n.X, n.Y, n.Z]), (kn, to))
     return out
