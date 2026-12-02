@@ -5,6 +5,14 @@
   開いた側(右端 x = 6)はまっすぐ閉じる(このあと続きの形をつなぐ)。
 - 全体を水平(+X)から TILT = 10° 傾ける(原点まわりに反時計回り)。
 - R の中心(原点)に φ HOLE_D = 5 の通し孔(軸 Z)(2026-12-03)。
+- 腕(2026-12-03): U の上の辺(傾けたあと、ビューアの edge5。向き 10°)の端の角(edge4、(5.214, 4.981))から、+Y へ ARM_DROP = 60
+  下ろす S 字のカーブ(x は始点と同じ)。上の辺に G2 でつなぎ(曲率 0)、下の端では向きが +Y。
+  カーブは 5 次ベジェ: 始点側の 3 点を上の辺の延長線上(間隔 ARM_A = 6、曲げを早く始める)、Q3 は自由(始点からの位置 ARM_Q3)、
+  Q4 は終点から -Y へ ARM_B。ARM_B・ARM_Q3 は、左へ曲がる山と右へ曲がる山の曲率がそろい(S に見える)、その最大が最小になるよう探した値:
+  曲げ半径は左・右とも 17.43、変曲点は始点から y + 40.3、右へのふくらみ 16.88(y + 18.9)、終点の曲率 -0.057。
+  (最初は終点も曲率 0 の対称な作り方で a = 19.5・b = 5.5、最小 R 9.80 → 曲げが遅く S に見えにくいので変えた)
+  腕の幅 ARM_W = 6(3 → 4 → 6): カーブから進む向きの右側(U の内側の側)へ ARM_W ずらした線(OCC のオフセット)との間。
+  始点では U の右端の辺の上側 ARM_W につながる。下の端はまっすぐ切る。
 
     uv run python cad/lever/ocp/lever2.py
 """
@@ -15,6 +23,9 @@ THICK = 3.0
 U_R, U_STRAIGHT = 4.0, 6.0  # R: 3 → 4、直線: 3 → 6(2026-12-03)
 TILT = 10.0
 HOLE_D = 5.0  # R の中心の孔
+ARM_DROP, ARM_W = 60.0, 6.0  # 腕: +Y へ下ろす量、幅(3 → 4 → 6)
+ARM_A, ARM_B = 6.0, 23.158  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)
+ARM_Q3 = (38.450, 23.557)  # Q3 の、始点からの位置
 
 
 def section():
@@ -25,10 +36,38 @@ def section():
     return Face(Wire([CenterArc((0, 0), r, 90, 180), Line((0, -r), (s, -r)), Line((s, -r), (s, r)), Line((s, r), (0, r))])) - Circle(HOLE_D / 2)
 
 
+def arm_curve():
+    """腕の上の輪郭(傾けたあとの座標、XY): 5 次ベジェの制御点の並び。"""
+    import math
+
+    import numpy as np
+
+    th = math.radians(TILT)
+    t0 = np.array([math.cos(th), math.sin(th)])
+    p0 = U_STRAIGHT * t0 + U_R * np.array([-math.sin(th), math.cos(th)])  # 上の辺の端の角
+    p5 = p0 + np.array([0.0, ARM_DROP])
+    t5 = np.array([0.0, 1.0])
+    return [p0, p0 + ARM_A * t0, p0 + 2 * ARM_A * t0, p0 + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
+
+
+def arm_face():
+    """腕の断面(XY)。上の輪郭のベジェと、それを進む向きの右側へ ARM_W ずらした線(OCC のオフセット)の間。"""
+    from build123d import Bezier, Face, Line, Side, Wire
+
+    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)  # 始点側 → 終点側の向き
+    a, b = top.position_at(0), top.position_at(1)
+    pa, pb = inner.position_at(0), inner.position_at(1)
+    edges = [top, Line(b, pb)] + list(reversed(inner.edges())) + [Line(pa, a)]
+    return Face(Wire(edges))
+
+
 def lever2():
     from build123d import Rot, extrude
 
-    return Rot(0, 0, TILT) * extrude(section(), THICK, dir=(0, 0, 1))
+    u = Rot(0, 0, TILT) * extrude(section(), THICK, dir=(0, 0, 1))
+    out = u + extrude(arm_face(), THICK, dir=(0, 0, 1))
+    return out.solids()[0] if len(out.solids()) == 1 else out
 
 
 def main():
@@ -40,7 +79,27 @@ def main():
 
     lv = lever2()
     bb = lv.bounding_box()
-    expected = (math.pi * U_R**2 / 2 + 2 * U_R * U_STRAIGHT - math.pi * (HOLE_D / 2) ** 2) * THICK
+    import numpy as np
+    from build123d import Bezier
+
+    q = arm_curve()
+    top = Bezier(*[tuple(p) for p in q])
+    us = np.linspace(0, 1, 401)
+    from math import comb
+
+    def der(k):
+        D = np.array(q)
+        for _ in range(k):
+            D = (len(D) - 1) * (D[1:] - D[:-1])
+        m = len(D) - 1
+        return np.array([sum(comb(m, i) * t**i * (1 - t) ** (m - i) * D[i] for i in range(m + 1)) for t in us])
+
+    d1, d2 = der(1), der(2)
+    k = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / np.linalg.norm(d1, axis=1) ** 3
+    print(f"arm: start {np.round(q[0], 4).tolist()}, end {np.round(q[-1], 4).tolist()}, top curve length {top.length:.3f}, "
+          f"curvature start {k[0]:.2e} end {k[-1]:.2e}, max |k| {abs(k).max():.5f} (min R {1 / abs(k).max():.3f}), width {ARM_W:g}")
+    arm = arm_face()
+    expected = (math.pi * U_R**2 / 2 + 2 * U_R * U_STRAIGHT - math.pi * (HOLE_D / 2) ** 2 + arm.area) * THICK
     print(f"lever2: U R {U_R:g}, straight {U_STRAIGHT:g}, tilt {TILT:g} deg, thickness {THICK:g}; valid {lv.is_valid}, volume {lv.volume:.4f} (expected {expected:.4f}), "
           f"bbox x {bb.min.X:.3f}..{bb.max.X:.3f}, y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}")
     show(lv, names=["lever2"], colors=["#d4b060"], reset_camera=Camera.KEEP)
