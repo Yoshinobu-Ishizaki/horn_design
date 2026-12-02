@@ -9,6 +9,7 @@
 - 孔(2026-12-03): 半円の中心(y = 0、z = 4)に軸 X の φ HOLE_D = 3 の孔を、4 枚の壁すべてに通す(1 本の円筒で抜く)。
 - 取付けの孔(2026-12-03): 1 番目と 3 番目の溝(幅 18)の底(天井の板、y = 8〜11)に、軸 Y の φ MOUNT_D = 4.5 の通し孔。
   位置は奥行きの中央(x = 33)から ±MOUNT_OFFSET = 17.5(x = 15.5、50.5)、z は幅の中央。間隔 35 は 2 つのレバーベースの間隔と同じ。
+- 組立(placed): 溝の底をレバーベースの板の上面に、取付けの孔の中心をレバーベースの孔の中心に合わせる(植込組立、2026-12-03)。
 
     uv run python cad/lever_holder/ocp/lever_holder.py
 """
@@ -48,6 +49,23 @@ def lever_holder():
 
 def mount_xs():
     return [DEPTH / 2 - MOUNT_OFFSET, DEPTH / 2 + MOUNT_OFFSET]
+
+
+def placed(c1, c2, up):
+    """組立に置いたレバーホルダ。c1・c2: 取付けの孔(x 小・大の順)の中心を合わせる点(相手の座面の上)、up: 相手からホルダへ向かう向き。
+    溝の底(天井の下面、単品の y = HEIGHT - TOP_T)を座面に、孔の中心を c1・c2 に合わせる。単品の X = c1 → c2、Y = up(天井が上、足は相手の側へ下りる)、Z = X × Y。"""
+    import numpy as np
+    from build123d import Location, Plane, Vector
+
+    c1, c2, up = (np.array(v, dtype=float) for v in (c1, c2, up))
+    x = (c2 - c1) / np.linalg.norm(c2 - c1)
+    y = up / np.linalg.norm(up)
+    z = np.cross(x, y)
+    xs = mount_xs()
+    if abs(np.linalg.norm(c2 - c1) - (xs[1] - xs[0])) > 1e-6:
+        print(f"warning: hole pitch {np.linalg.norm(c2 - c1):.4f} != {xs[1] - xs[0]:g}")
+    o = c1 - xs[0] * x - (HEIGHT - TOP_T) * y - WIDTH / 2 * z
+    return Location(Plane(origin=Vector(*o), x_dir=Vector(*x), z_dir=Vector(*z))) * lever_holder()
 
 
 def main():

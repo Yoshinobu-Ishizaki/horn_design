@@ -20,7 +20,7 @@ f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall �
 主管抜差・F管抜差の頭の桂と外管は管体組立のレベル(body_assy/f_slide/ocp/f_slide_fit.py・body_assy/main_slide/ocp/main_slide_fit.py)。
 
     uv run python cad/model202611/valve_assy/ferrules/ocp/valve12_ferrules.py [--check]
-表示は管体組立(bell_body_plate の hook までの部品)に足す。F第2・Bb第2 の指掛け(bb2_slide/ocp/bb2_finger_hook.finger_parts)と、F 階の第 1・2、第 2・3 の桂のレバーベース(cad/lever_base、LEVER_ON)もここで足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
+表示は管体組立(bell_body_plate の hook までの部品)に足す。F第2・Bb第2 の指掛け(bb2_slide/ocp/bb2_finger_hook.finger_parts)と、F 階の第 1・2、第 2・3 の桂のレバーベース(cad/lever_base、LEVER_ON)と、その上のレバーホルダ(cad/lever_holder)もここで足す。--check は表示せず、はまる 2 本の管・近くの部品との距離と重なりを出す。
 """
 
 from __future__ import annotations
@@ -169,6 +169,13 @@ def hook(M, branch, others, check=True):
 
     for k in LEVER_ON:
         fh.append((f"lever_base_{k.removeprefix('ferrule_')}", LB.placed(js[k][0])))
+    # レバーホルダ(2026-12-03): 2 つのレバーベースの上。孔の中心を合わせ、溝の底を板の上面(孔の軸 +Z の側)に載せる
+    import lever_holder as LH
+
+    holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
+    seat = [c + LB.BAR_T / 2 * a for c, a in holes]
+    fh.append(("lever_holder", LH.placed(seat[0], seat[1], holes[0][1])))
+    print(f"lever holder: hole centres on the lever bases {[c.round(4).tolist() for c in seat]}")
     for n, x in fh:
         print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
     return (branch, p0 + [s for _, s in fs] + [x for _, x in fh], n0 + [n for n, _ in fs] + [n for n, _ in fh],

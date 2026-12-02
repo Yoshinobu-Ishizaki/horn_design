@@ -131,6 +131,17 @@ def placed(p, tube_dir=(-1.0, 0.0, 0.0), thick_dir=(0.0, 0.0, 1.0)):
     return Location(Plane(origin=Vector(*o), x_dir=Vector(*thick_dir), z_dir=Vector(*tube_dir))) * lever_base()
 
 
+def placed_hole(p, tube_dir=(-1.0, 0.0, 0.0), thick_dir=(0.0, 0.0, 1.0)):
+    """placed() と同じ置き方での、孔の中心(板の厚さの中央)と孔の軸(= thick_dir)。"""
+    import numpy as np
+
+    t, x = np.array(tube_dir, dtype=float), np.array(thick_dir, dtype=float)
+    y = np.cross(t, x)  # 単品の Y(板の向き)
+    hc = hole_centre()
+    o = np.array(p, dtype=float) - WIDTH / 2 * t
+    return o + hc[0] * x + hc[1] * y + hc[2] * t, x
+
+
 def main():
     from ocp_vscode import Camera
 
