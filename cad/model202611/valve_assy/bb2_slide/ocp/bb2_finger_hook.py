@@ -6,7 +6,8 @@
   座の側の端面は座の頂点(座の -Y の端)に接し、リングは -Y 側から棒の先の端面に接するまで寄せる。
 
     python3 cad/valves/ocp/warm.py run cad/model202611/valve_assy/bb2_slide/ocp/bb2_finger_hook.py
-表示は Bb第2抜差(cad/valves/ocp/valve2_bb2_slide.py の部品)と第 2 植込みに、指掛け座・棒・指掛けリングを足す。
+表示は Bb第2抜差(cad/valves/ocp/valve2_bb2_slide.py の部品)と第 2 植込みに、指掛け座・棒・指掛けリングを足し、
+F第2抜差(指掛け座・指掛けリングつき、f2_finger_hook.build)も一緒に出す。
 """
 
 from __future__ import annotations
@@ -59,9 +60,11 @@ def main():
           f"y {gb.min.Y:.3f}..{gb.max.Y:.3f}")
     row = build_row_cached()
     case, ks, names = row[V2.VALVE]
-    show(case, *ks, *parts.values(), seat, rd, rg,
-         names=[f"{V2.VALVE}_case"] + names + [f"slide2_{k}" for k in parts] + ["slide2_finger_seat", "slide2_finger_rod", "slide2_finger_ring"],
-         colors=[None] * (1 + len(ks) + len(parts)) + [FH.COLOR] * 3, reset_camera=Camera.KEEP)
+    fparts, fseat, fring = FH.build()  # F第2抜差も一緒に出す(2026-12-03)
+    show(case, *ks, *parts.values(), seat, rd, rg, *fparts.values(), fseat, fring,
+         names=[f"{V2.VALVE}_case"] + names + [f"slide2_{k}" for k in parts] + ["slide2_finger_seat", "slide2_finger_rod", "slide2_finger_ring"]
+         + [f"fslide2_{k}" for k in fparts] + ["fslide2_finger_seat", "fslide2_finger_ring"],
+         colors=[None] * (1 + len(ks) + len(parts)) + [FH.COLOR] * 3 + [None] * len(fparts) + [FH.COLOR] * 2, reset_camera=Camera.KEEP)
 
 
 if __name__ == "__main__":

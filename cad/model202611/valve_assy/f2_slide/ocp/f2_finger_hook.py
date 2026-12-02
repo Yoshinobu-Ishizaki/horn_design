@@ -99,12 +99,9 @@ def ring(bow, seat, tol=1e-4):
     return t, (xc, yc, zc), d
 
 
-def main():
-    from ocp_vscode import Camera
-
+def build():
+    """F第2抜差の部品と、指掛け座・指掛けリング。戻り値: (抜差の部品 dict, 座, リング)。"""
     import valve2_f2_slide as V2F
-    from bope_claude_cad.viewer import show
-    from valve_row import build_row_cached
 
     parts, info, _ = V2F.build()
     bow = parts["bow"]
@@ -120,6 +117,17 @@ def main():
           f"to the bow {rg.distance_to(bow):.3f}, valid {rg.is_valid}, y {rb.min.Y:.3f}..{rb.max.Y:.3f}")
     pb = p.bounding_box()
     print(f"  plate bbox x {pb.min.X:.3f}..{pb.max.X:.3f} (span {pb.max.X - pb.min.X:.3f}), y {pb.min.Y:.3f}..{pb.max.Y:.3f}, z {pb.min.Z:.3f}..{pb.max.Z:.3f}")
+    return parts, p, rg
+
+
+def main():
+    from ocp_vscode import Camera
+
+    import valve2_f2_slide as V2F
+    from bope_claude_cad.viewer import show
+    from valve_row import build_row_cached
+
+    parts, p, rg = build()
     row = build_row_cached()
     case, ks, names = row[V2F.VALVE]
     show(case, *ks, *parts.values(), p, rg,
