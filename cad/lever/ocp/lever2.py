@@ -11,6 +11,9 @@
   Q4 は終点から -Y へ ARM_B。ARM_B・ARM_Q3 は、左へ曲がる山と右へ曲がる山の曲率がそろい(S に見える)、その最大が最小になるよう探した値:
   曲げ半径は左・右とも 17.43、変曲点は始点から y + 40.3、右へのふくらみ 16.88(y + 18.9)、終点の曲率 -0.057。
   (最初は終点も曲率 0 の対称な作り方で a = 19.5・b = 5.5、最小 R 9.80 → 曲げが遅く S に見えにくいので変えた)
+  付け根の直線(2026-12-03): 角から t0 の向きに ARM_STRAIGHT = 5 まっすぐ進んでから(腕の下の面が指板の上の面に 5 接する)、S 字が始まる。
+  終点は前と同じ(角の x、+Y へ 60)。ARM_B・ARM_Q3(ベジェの始点から)は同じ決め方で探し直した: 曲げ半径は左・右とも 15.97、
+  右へのふくらみ 20.68(角から)、終点の曲率 -0.063。(直線なしのときは R 17.43、ふくらみ 16.87)
   腕の幅 ARM_W = 6(3 → 4 → 6): カーブから進む向きの右側(U の内側の側)へ ARM_W ずらした線(OCC のオフセット)との間。
   始点では U の右端の辺の上側 ARM_W につながる。
 - 腕の +Y 側の先端(2026-12-03): 幅 6 の端(y = 64.981、向き +Y に垂直)に、半径 TIP_R = 3 の半円を +Y へ足す(中心は端の中点)。
@@ -25,8 +28,9 @@ U_R, U_STRAIGHT = 4.0, 6.0  # R: 3 → 4、直線: 3 → 6(2026-12-03)
 TILT = 10.0
 HOLE_D = 5.0  # R の中心の孔
 ARM_DROP, ARM_W = 60.0, 6.0  # 腕: +Y へ下ろす量、幅(3 → 4 → 6)
-ARM_A, ARM_B = 6.0, 23.158  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)
-ARM_Q3 = (38.450, 23.557)  # Q3 の、始点からの位置
+ARM_STRAIGHT = 5.0  # 腕の付け根の直線(指板と接する長さ、2026-12-03)
+ARM_A, ARM_B = 6.0, 23.5415  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)
+ARM_Q3 = (38.4508, 25.8042)  # Q3 の、ベジェの始点からの位置
 TIP_R = 3.0  # 腕の先端の半円
 
 
@@ -39,7 +43,7 @@ def section():
 
 
 def arm_curve():
-    """腕の上の輪郭(傾けたあとの座標、XY): 5 次ベジェの制御点の並び。"""
+    """腕の上の輪郭のカーブ(傾けたあとの座標、XY): 5 次ベジェの制御点の並び。始点は角 p0 から t0 へ ARM_STRAIGHT 進んだ点。"""
     import math
 
     import numpy as np
@@ -47,15 +51,21 @@ def arm_curve():
     th = math.radians(TILT)
     t0 = np.array([math.cos(th), math.sin(th)])
     p0 = U_STRAIGHT * t0 + U_R * np.array([-math.sin(th), math.cos(th)])  # 上の辺の端の角
-    p5 = p0 + np.array([0.0, ARM_DROP])
+    p5 = p0 + np.array([0.0, ARM_DROP])  # 終点(x は角 p0 と同じ)
     t5 = np.array([0.0, 1.0])
-    return [p0, p0 + ARM_A * t0, p0 + 2 * ARM_A * t0, p0 + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
+    ps = p0 + ARM_STRAIGHT * t0  # 直線の終わり = カーブの始まり
+    return [ps, ps + ARM_A * t0, ps + 2 * ARM_A * t0, ps + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
 
 
 def arm_face():
-    """腕の断面(XY)。上の輪郭のベジェと、それを進む向きの右側へ ARM_W ずらした線(OCC のオフセット)の間。"""
+    """腕の断面(XY)。付け根の直線(長さ ARM_STRAIGHT、幅 ARM_W)+ 上の輪郭のベジェと、それを進む向きの右側へ ARM_W ずらした線(OCC のオフセット)の間。"""
     from build123d import Bezier, Face, Line, Side, ThreePointArc, Wire
 
+    import math
+
+    th = math.radians(TILT)
+    p0 = (U_STRAIGHT * math.cos(th) - U_R * math.sin(th), U_STRAIGHT * math.sin(th) + U_R * math.cos(th))  # 上の辺の端の角
+    q0 = (p0[0] + ARM_W * math.sin(th), p0[1] - ARM_W * math.cos(th))  # その ARM_W 内側(U の右端の辺の上)
     top = Bezier(*[(x, y) for x, y in arm_curve()])
     inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)  # 始点側 → 終点側の向き
     a, b = top.position_at(0), top.position_at(1)
@@ -63,7 +73,7 @@ def arm_face():
     m = (b + pb) / 2  # 先端の中点
     t = top.tangent_at(1)  # 先端の向き(+Y)
     tip = ThreePointArc(b, m + TIP_R * t, pb)  # 半径 TIP_R(= 幅の半分)の半円
-    edges = [top, tip] + list(reversed(inner.edges())) + [Line(pa, a)]
+    edges = [Line(p0, a), top, tip] + list(reversed(inner.edges())) + [Line(pa, q0), Line(q0, p0)]
     return Face(Wire(edges))
 
 
