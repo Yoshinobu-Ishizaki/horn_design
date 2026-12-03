@@ -17,6 +17,7 @@
   腕の幅 ARM_W = 6(3 → 4 → 6): カーブから進む向きの右側(U の内側の側)へ ARM_W ずらした線(OCC のオフセット)との間。
   始点では U の右端の辺の上側 ARM_W につながる。
 - 腕の +Y 側の先端(2026-12-03): 幅 6 の端(y = 64.981、向き +Y に垂直)に、半径 TIP_R = 3 の半円を +Y へ足す(中心は端の中点)。
+- 先端の突起(2026-12-03): 半円の中心を軸に、外径 BOSS_D = 5 の円柱を z = THICK の面から +Z へ高さ BOSS_H = 2(z 3〜5)。
 
     uv run python cad/lever/ocp/lever2.py
 """
@@ -32,6 +33,7 @@ ARM_STRAIGHT = 5.0  # 腕の付け根の直線(指板と接する長さ、2026-1
 ARM_A, ARM_B = 6.0, 23.5415  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)
 ARM_Q3 = (38.4508, 25.8042)  # Q3 の、ベジェの始点からの位置
 TIP_R = 3.0  # 腕の先端の半円
+BOSS_D, BOSS_H = 5.0, 2.0  # 先端の R の中心の突起(+Z 側、2026-12-03)
 
 
 def section():
@@ -77,11 +79,22 @@ def arm_face():
     return Face(Wire(edges))
 
 
+def tip_centre():
+    """腕の先端の半円(R TIP_R)の中心(XY)。"""
+    from build123d import Bezier, Side
+
+    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)
+    return (top.position_at(1) + inner.position_at(1)) / 2
+
+
 def lever2():
-    from build123d import Rot, extrude
+    from build123d import Align, Cylinder, Pos, Rot, extrude
 
     u = Rot(0, 0, TILT) * extrude(section(), THICK, dir=(0, 0, 1))
     out = u + extrude(arm_face(), THICK, dir=(0, 0, 1))
+    m = tip_centre()
+    out = out + Pos(m.X, m.Y, THICK) * Cylinder(BOSS_D / 2, BOSS_H, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 先端の突起
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
@@ -114,7 +127,7 @@ def main():
     print(f"arm: start {np.round(q[0], 4).tolist()}, end {np.round(q[-1], 4).tolist()}, top curve length {top.length:.3f}, "
           f"curvature start {k[0]:.2e} end {k[-1]:.2e}, max |k| {abs(k).max():.5f} (min R {1 / abs(k).max():.3f}), width {ARM_W:g}")
     arm = arm_face()
-    expected = (math.pi * U_R**2 / 2 + 2 * U_R * U_STRAIGHT - math.pi * (HOLE_D / 2) ** 2 + arm.area) * THICK
+    expected = (math.pi * U_R**2 / 2 + 2 * U_R * U_STRAIGHT - math.pi * (HOLE_D / 2) ** 2 + arm.area) * THICK + math.pi * (BOSS_D / 2) ** 2 * BOSS_H
     print(f"lever2: U R {U_R:g}, straight {U_STRAIGHT:g}, tilt {TILT:g} deg, thickness {THICK:g}; valid {lv.is_valid}, volume {lv.volume:.4f} (expected {expected:.4f}), "
           f"bbox x {bb.min.X:.3f}..{bb.max.X:.3f}, y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}")
     show(lv, names=["lever2"], colors=["#d4b060"], reset_camera=Camera.KEEP)
