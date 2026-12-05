@@ -2,7 +2,8 @@
 
 座標: 中心軸が Z。回転体のプロファイル(r, z)を Z まわりに回し、側面に ±45° 方向の R6 の貫通穴を 2 段(z = Z_LOW と Z_LOW + SPACING)開ける。
   外形: 小径部 R5.5(z=-11〜-3.5)、フランジ R15(z=-3.5〜-1)、胴 R13(z=-1〜42.5)、上端の段 R12.65(z=42.5〜47)
-  内側: 上端 R11(z=47)から R9.565(z=-0.5)へテーパー(1.73°)、R5.5 の段、下の小径部の穴は R3.75(z=0)から R3.418(z=-11)へ同じテーパー
+  内側: 上端 R11(z=47)から R9.565(z=-0.5)へテーパー(1.73°)、R5.5 の段(ボス、上面 z=BOSS_TOP=1。2026-12-05 に 0 → 1)、
+  下の小径部の穴は R3.75(z=0)から R3.418(z=-11)へ同じテーパー(ボスの上面まで延長)
   穴(枝管の取り付け口): 軸が中心軸を通る方向 ±45°(+X+Y 方向と +X-Y 方向)、R6、全貫通。
 2 つの穴の段(平面)の間隔は 17(元の FreeCAD と同じ。一度 17.2 にしたが 17 に戻した)。下の段 z=13、上の段 z=30。
 """
@@ -18,6 +19,7 @@ Z_BORE_END = -0.5
 R_BORE_END = R_TOP_IN - (Z_TOP - Z_BORE_END) * math.tan(math.radians(TAPER_DEG))  # 9.565
 R_NECK_IN_TOP = 3.75  # 下の小径部の穴(z=0 で)
 R_NECK_IN_BOT = R_NECK_IN_TOP - 11.0 * math.tan(math.radians(TAPER_DEG))  # 3.418 (z=-11)
+BOSS_TOP = 1.0  # 内側の底のボス(R5.5、下の小径部の穴のまわり)の上面の z。0 → 1(2026-12-05: ローターの端面(組立の Z 46)に当たるように 1 増やした)
 
 R_HOLE = 6.0
 Z_LOW = 13.0
@@ -38,8 +40,8 @@ def profile_points():
         (R_TOP_IN, Z_TOP),
         (R_BORE_END, Z_BORE_END),
         (5.5, Z_BORE_END),
-        (5.5, 0.0),
-        (R_NECK_IN_TOP, 0.0),
+        (5.5, BOSS_TOP),
+        (R_NECK_IN_TOP + BOSS_TOP * math.tan(math.radians(TAPER_DEG)), BOSS_TOP),  # 小径部の穴のテーパをボスの上面まで延ばす
         (R_NECK_IN_BOT, -11.0),
     ]
 
