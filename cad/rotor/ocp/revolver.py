@@ -1,6 +1,7 @@
 """回転子(revolver、2026-12-05〜)。ローターの +Z 側の軸の先(カットした部分)にはめる。組立の座標は rotor.py と同じ。
 
 - 円筒: Z = Z0 = 58.5〜Z1 = 69、外径 OD = 10(最初は 11)。
+- 腕の先の円筒(2026-12-05): 中心 PIN_C = (7.5, 7.5)、半径 PIN_R = 3、同じ Z 範囲。
 - 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
@@ -17,6 +18,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z0, Z1 = 58.5, 69.0
 OD = 10.0  # 11 → 10(2026-12-05)
+PIN_C, PIN_R = (7.5, 7.5), 3.0  # 腕の先の円筒
 
 
 def hole():
@@ -33,7 +35,9 @@ def hole():
 def revolver():
     from build123d import Align, Cylinder, Pos
 
-    out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN)) - hole()
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=al) - hole()
+    out = out + Pos(PIN_C[0], PIN_C[1], Z0) * Cylinder(PIN_R, Z1 - Z0, align=al)
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
@@ -50,7 +54,7 @@ def main():
     case = dict(parts)["valve2_case"]
     x = rv & r
     print(f"revolver: Z {Z0:g}..{Z1:g}, OD {OD:g}; hole = rotor shaft (taper extended to Z {Z1:g}: D {2 * R.shaft_r(Z0):.4f} -> {2 * R.shaft_r(Z1):.4f}, 3 flats); "
-          f"valid {rv.is_valid}, volume {rv.volume:.4f}; distance to the rotor {rv.distance_to(r):.2e}, overlap {x.volume if x is not None else 0:.2e}; "
+          f"solids {len(rv.solids())}, valid {rv.is_valid}, volume {rv.volume:.4f}; distance to the rotor {rv.distance_to(r):.2e}, overlap {x.volume if x is not None else 0:.2e}; "
           f"distance to the case {rv.distance_to(case):.4f}")
     parts += [("rotor", r), ("inner_cap", IC.inner_cap()), ("valve_cap", VC.valve_cap()), ("revolver", rv)]
     col = {"rotor": "#4080d0", "inner_cap": "#60c080", "valve_cap": "#c06080", "revolver": "#a060d0"}
