@@ -1,6 +1,8 @@
 """ストッパー(回転ストッパーゴムのホルダー、2026-12-05〜)。組立の座標は rotor.py と同じ。
 
 - 2 つのゴム(stopper_rubber.py)と同心で同じ高さ(Z 50.5〜56.5)の、外径 OD = 7.5(最初は 7)の円筒。中はゴム(φ6)の分を抜く(厚さ 0.75 の筒)。
+- V 字のカット(2026-12-05): 足に当たるゴム(stopper_rubber_1、y > 0)で、ゴムの中心から回転子の足(φ4)の中心へ向かう線に対称に、
+  内角 V_ANGLE = 150° の V 字(頂点はゴムの中心)の内側の筒を切り取り、ゴムと足が接するようにする。もう 1 つ(y < 0)は XZ 平面に対称な形。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/stopper.py
 表示は第2植込組立・ローター・中ブタ・バルブキャップ・回転子・ゴムと一緒。
@@ -15,19 +17,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 OD = 7.5  # 7 → 7.5(2026-12-05)
+V_ANGLE = 150.0  # 足の側の V 字のカットの内角
 
 
 def stopper():
-    from build123d import Align, Cylinder, Pos
+    from build123d import Align, Cylinder, Plane, Pos
 
     import stopper_rubber as SR
 
-    out = None
-    for _, r in SR.stopper_rubbers():
-        c = r.center()
-        s = Pos(c.X, c.Y, SR.Z0) * Cylinder(OD / 2, SR.H, align=(Align.CENTER, Align.CENTER, Align.MIN)) - r
-        out = s if out is None else out + s
-    return out
+    rs = SR.stopper_rubbers()
+    c = rs[0][1].center()
+    s = Pos(c.X, c.Y, SR.Z0) * Cylinder(OD / 2, SR.H, align=(Align.CENTER, Align.CENTER, Align.MIN)) - rs[0][1] - v_cut()
+    return s + s.mirror(Plane.XZ)
+
+
+def v_cut():
+    """足に当たるゴムの側の V 字(頂点はゴムの中心、足の中心へ向かう線に対称、内角 V_ANGLE)の柱。"""
+    import math
+
+    from build123d import Polygon, Pos, extrude
+
+    import revolver as RV
+    import stopper_rubber as SR
+
+    cx, cy, _ = SR.centre()
+    f = RV.FOOT_DIST / 2**0.5  # 足の中心 (f, f)
+    a = math.atan2(f - cy, f - cx)
+    h, L = math.radians(V_ANGLE / 2), 20.0
+    pts = [(cx, cy), (cx + L * math.cos(a - h), cy + L * math.sin(a - h)), (cx + L * math.cos(a + h), cy + L * math.sin(a + h))]
+    return Pos(0, 0, SR.Z0 - 1) * extrude(Polygon(*pts, align=None), SR.H + 2)
 
 
 def main():
