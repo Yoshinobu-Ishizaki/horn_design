@@ -1,8 +1,8 @@
 """bell03(ベル + 1番管)を配置する。
 
 【今の配置(ユーザー指示 2026-11-23)】ベルと 1番管は一緒に、組立の基本姿勢(リム中心まわりに Z 軸で +15°)で置く。
-曲げ内側の円(ベルの曲げに使う円板、直径 275)の中心が (X, B, C) に来るようにする。X = 5、B = -60、C = 50(暫定。あとで微調整)。
-ベルと第 4 植込みは、まだつながない。  python3 cad/valves/ocp/warm.py run cad/valves/ocp/bell_place.py [--X 5] [--B -60] [--C 50]
+曲げ内側の円(ベルの曲げに使う円板、直径 275)の中心が (X, B, C) に来るようにする。X = 5、B = -60、C = 48(暫定。あとで微調整。C は 50 → 48 2026-12-05)。
+ベルと第 4 植込みは、まだつながない。  python3 cad/valves/ocp/warm.py run cad/valves/ocp/bell_place.py [--X 5] [--B -60] [--C 48]
 
 【つなぐ配置(参考。`--connect`)】
 
@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "cad" / "bell03" / "tools"))
 sys.path.insert(0, str(ROOT / "cad" / "bell03" / "ocp"))
 
 WALL = 0.4
+BELL_X, BELL_B, BELL_C = 5.0, -60.0, 48.0  # 曲げ内側の円の中心 (X, B, C)(暫定。C 50 → 48 2026-12-05。ベルと一緒に主管頭平面も動かす: aux2_u.MB_B)
 TILT_DEG = 4.5  # ベル芯線の +Y の最高点の接線(X 方向)まわりに、+X 側から見て時計回りに回す角度(ユーザー指示。0 なら回さない)
 
 
@@ -92,7 +93,7 @@ def apply(shape, M):
     return shape.moved(Location(tr))
 
 
-def placed_manual(B=-60.0, C=50.0, x=5.0):
+def placed_manual(B=BELL_B, C=BELL_C, x=BELL_X):
     """組立姿勢(Z 軸まわり +15°)で、曲げ内側の円の中心を (x, B, C) に置く。"""
     from shape_cache import cached
     from make_centerline import ASSEMBLY_ROT_Z, geometry
@@ -161,7 +162,7 @@ def main():
         bell, branch, M, p_exit, u = placed(side)
         print(f"出口の端面の中心 {np.round(p_exit, 3)}、外向きの軸 {np.round(u, 4)}、ベル本体は {'+x' if side == 'plus' else '-x'} 側")
     else:
-        X, B, C = arg("--X", 5.0), arg("--B", -60.0), arg("--C", 50.0)
+        X, B, C = arg("--X", BELL_X), arg("--B", BELL_B), arg("--C", BELL_C)
         bell, branch, M, ctr = placed_manual(B, C, X)
         print(f"曲げ内側の円の中心 = {np.round(ctr, 3)}(姿勢: Z 軸まわり +15°)")
         deg = arg("--tilt", TILT_DEG)

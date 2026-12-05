@@ -14,7 +14,7 @@ from math import comb
 
 import numpy as np
 
-MB_A, MB_B = -0.06624, 77.6983  # 主管頭平面 z = MB_A·y + MB_B(worklog 1 件目、P2)
+MB_A, MB_B = -0.06624, 75.6983  # 主管頭平面 z = MB_A·y + MB_B(worklog 1 件目、P2)。77.6983 → 75.6983(2026-12-05、ベルの C 50 → 48 と一緒に -2)
 X_END = None  # 口の x。90 → None(2026-11-24: 口の側の直線を 5 mm にするよう端点を左へ。x ≈ 81.355)
 START_ST = 5.0  # 補助管 1 とのつなぎ目(F)からの直線
 END_ST = 5.0  # 口の手前の直線

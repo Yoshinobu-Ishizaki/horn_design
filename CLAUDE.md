@@ -8,7 +8,7 @@
 - パッケージ管理は uv のみ(`uv add` / `uv sync` / `uv run`)。pip は使わない。
 - 実行は `uv run python ...`、テストは `uv run pytest`、静的解析は `uv run ruff check`。バイトコードを作らないよう `PYTHONDONTWRITEBYTECODE=1` を付ける。
 - 3Dモデルは build123d で作る。寸法はmm単位。
-- 共通の実装は `src/bope_claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
+- 共通の実装は `src/bope_claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
 - OCP Viewer への表示は、修正のたびに視点を戻さない(`show(..., reset_camera=Camera.KEEP)`)。`Camera.RESET` は使わない。
 - `show` は `from bope_claude_cad.viewer import show` を使う(`ocp_vscode.show` と引数は同じ)。表示した形を `output/viewer_registry/` に記録し、ホバーの `[部品名 faces_6]` の部品名と ID だけで `uv run python -m bope_claude_cad.pick_id --part <部品名> faces <ID>` と引ける。部品名は必ず `names=[...]` で付ける。
 - OCP Viewer を使い始めるときは、計測用バックエンドも必ず同時に起動する(測るかどうかを問わない。最初の `show` の前に済ませる)。ビューアを開いてもらったら、頼まれなくても手順2を `run_in_background` で実行する。

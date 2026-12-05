@@ -10,7 +10,7 @@ cad/valves のファイルは直さず、関数を借りる。
 `--mark-d12`: 1番管の内径が ⌀12.00 になる位置(メンズールの X_END。今は 1番管の末端)に、内径の円(⌀12)と
 外面の円(⌀12 + 2·板厚)を描く。
 
-    uv run python cad/bellscrew/ocp/assy_with_valves.py [--X 5] [--B -60] [--C 50] [--tilt 4.5] [--pull Bb3,F3 --tip -10]
+    uv run python cad/bellscrew/ocp/assy_with_valves.py [--X 5] [--B -60] [--C 48] [--tilt 4.5] [--pull Bb3,F3 --tip -10]
         [--mark-d12]
 """
 
@@ -38,7 +38,7 @@ def main(hook=None) -> None:
     from valve_row import build_row_cached
 
     arg = lambda k, d: float(sys.argv[sys.argv.index(k) + 1]) if k in sys.argv else d  # noqa: E731
-    X, B, C = arg("--X", 5.0), arg("--B", -60.0), arg("--C", 50.0)
+    X, B, C = arg("--X", BP.BELL_X), arg("--B", BP.BELL_B), arg("--C", BP.BELL_C)
     deg = arg("--tilt", BP.TILT_DEG)
     pulls = sys.argv[sys.argv.index("--pull") + 1].split(",") if "--pull" in sys.argv else []
     tip = arg("--tip", -10.0)
