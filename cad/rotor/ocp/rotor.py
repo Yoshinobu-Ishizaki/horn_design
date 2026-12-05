@@ -9,6 +9,7 @@
 - 軸(2026-12-05): 植込のボスの穴(下の小径部の穴)に入る軸。上端面(Z = Z1)から +Z へ。テーパは穴の内面と同じ面
   (ケースの座標で z = 0 で R 3.75、z = -11 で R 3.418。組立の R = 3.75 + (47 - Z)·tan 1.73°)。先端は Z = SHAFT_Z_END = 68.5
   (最初は細い方の径が 6.5 になる所 63.554、短すぎたので +5、長さが中途半端なので 68.5 で止めた)。
+- 反対側の軸(2026-12-05): 下端面(Z = Z0)から -Z へ長さ SHAFT2_L = 11、同じテーパ 1.73°(先へ細くなる)、先端の径 SHAFT2_D_MIN = 6.8。
 - 同じ形の通路を XZ 平面に対称に(Y = -6.5、225° と 315° の口をつなぐ)、各階に(2026-12-05)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
@@ -26,6 +27,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z_F, Z_B = 17.0, 34.0  # F 管の階(1 階)、B 管の階(2 階)
 Z0, Z1 = Z_F - 12.0, Z_B + 12.0  # 5〜46(2026-12-05: 8.5〜47 → 8.5〜42.5(試し)→ 上下に 3.5 ずつ広げた)
+SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 反対側(-Z)の軸: 長さ、先端(最小)の径
 SHAFT_Z_END = 68.5  # 軸の先端の Z(2026-12-05: 径 6.5 の所 63.554 → +5 の 68.554 → 端数を切って 68.5)
 PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
 
@@ -49,6 +51,14 @@ def shaft_end():
     return SHAFT_Z_END
 
 
+def shaft2_r():
+    """反対側の軸の (根元の半径, 先端の半径)。"""
+    import valve_case as VC
+
+    rb = SHAFT2_D_MIN / 2
+    return rb + SHAFT2_L * math.tan(math.radians(VC.TAPER_DEG)), rb
+
+
 def passage(z):
     """階 z の通路(引く形)。"""
     from build123d import Circle, Plane, Polyline, Transition, sweep
@@ -66,6 +76,8 @@ def rotor():
     body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
     z2 = shaft_end()
     body = body + Pos(0, 0, Z1) * Cone(shaft_r(Z1), shaft_r(z2), z2 - Z1, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 軸
+    r2a, r2b = shaft2_r()
+    body = body + Pos(0, 0, Z0 - SHAFT2_L) * Cone(r2b, r2a, SHAFT2_L, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 反対側の軸
     for z in (Z_F, Z_B):
         pa = passage(z)
         body = body - pa - pa.mirror(Plane.XZ)
@@ -84,6 +96,8 @@ def main():
         print(f"passage z {z:g}: valid {pa.is_valid}, volume {pa.volume:.4f}; Y = {PASS_Y:g} line reaches y {PASS_Y + PASS_D / 2:g} (rotor R {bore_r(z):.4f})")
     z2 = shaft_end()
     print(f"shaft: Z {Z1:g}..{z2:.4f}, length {z2 - Z1:.4f}, D {2 * shaft_r(Z1):.4f} -> {2 * shaft_r(z2):.4f}")
+    r2a, r2b = shaft2_r()
+    print(f"shaft 2 (-Z): Z {Z0 - SHAFT2_L:g}..{Z0:g}, length {SHAFT2_L:g}, D {2 * r2a:.4f} (root) -> {2 * r2b:.4f} (tip)")
     print(f"rotor: z {Z0:g}..{Z1:g}, R {bore_r(Z0):.4f} -> {bore_r(Z1):.4f} (D {2 * bore_r(Z0):.4f} -> {2 * bore_r(Z1):.4f}); solids {len(r.solids())}, valid {r.is_valid}, volume {r.volume:.4f}")
     parts.append(("rotor", r))
     col = ["#c8a040" if n.startswith("valve2_") else "#4080d0" if n == "rotor" else "#d8b860" for n, _ in parts]
