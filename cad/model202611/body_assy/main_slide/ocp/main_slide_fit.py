@@ -64,6 +64,11 @@ def hook(M, branch, others):
     fb, fbi = FB.parts(M)
     FB.report(fb, fbi)
     bf += fb
+    # ローターまわりの部品(2026-12-05、cad/rotor/ocp/rotor_assy.py): 第 1〜3 植込に
+    import rotor_assy as RA
+
+    ra = RA.parts()
+    p0, n0, c0 = p0 + [s for _, s, _ in ra], n0 + [n for n, _, _ in ra], c0 + [c for _, _, c in ra]
     return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],
             c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf))
 
