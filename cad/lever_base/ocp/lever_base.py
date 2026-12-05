@@ -23,7 +23,7 @@ import math
 TUBE_D = 13.6
 C_ANGLE = 160.0
 C_T_MID, C_T_END = 3.0, 0.5
-BAR_T, BAR_L = 3.0, 24.0
+BAR_T, BAR_L = 3.0, 9.0  # 長さ: 24 → 9(2026-12-05、指板の先をベルの曲げの内側の線に合わせるため 15 短く)
 WIDTH = 8.0
 BAR_ROOT = TUBE_D / 2 + 1.0  # 板の長方形の下端(C の中)
 LEAF_TIP_R = 1.0  # X 方向から見た笹葉の先端の丸み
