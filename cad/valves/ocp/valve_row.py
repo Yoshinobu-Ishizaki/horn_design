@@ -27,6 +27,8 @@ NO_KNUCKLE = {"valve4"}  # 枝管を付けない植込(暫定)
 #   2 階(B 階、z 大 = z=34): 左上の (-x,+y) の孔(135°)をやめ、右上の (+x,+y)(45°)に明ける → 45°, 225°, 315°
 #   (ユーザー指示 2026-11-23: 植込セクションの入口は 1 階の左下 225°、出口は 2 階の右下 315°)
 VALVE4_HOLES_WORLD = {"F1": [135.0, 225.0, 315.0], "F2": [45.0, 225.0, 315.0]}
+# 第 4 のストッパーの取付けの穴(ワールドの角度)。ローターまわりの部品を -90° 回すので、第 1〜3 の 135°・225° → 45°・135°(2026-12-05)
+VALVE4_STOP_WORLD = [45.0, 135.0]
 
 
 def valve4_case():
@@ -35,7 +37,8 @@ def valve4_case():
     to_local = lambda angs: [(180.0 - a) % 360.0 for a in angs]
     z_f1_local, z_f2_local = Z_TOP - 17.0, Z_TOP - 34.0  # 30, 13
     return valve_case(openings={z_f1_local: to_local(VALVE4_HOLES_WORLD["F1"]),
-                                z_f2_local: to_local(VALVE4_HOLES_WORLD["F2"])})
+                                z_f2_local: to_local(VALVE4_HOLES_WORLD["F2"])},
+                      stop_angles=to_local(VALVE4_STOP_WORLD))
 
 
 def place_unit(x0: float, knuckles: bool = True):

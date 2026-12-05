@@ -64,7 +64,7 @@ def hook(M, branch, others):
     fb, fbi = FB.parts(M)
     FB.report(fb, fbi)
     bf += fb
-    # ローターまわりの部品(2026-12-05、cad/rotor/ocp/rotor_assy.py): 第 1〜3 植込に
+    # ローターまわりの部品(2026-12-05、cad/rotor/ocp/rotor_assy.py): 第 1〜4 植込に(第 4 は向きが違う)
     import rotor_assy as RA
 
     ra = RA.parts()
