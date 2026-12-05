@@ -2,6 +2,9 @@
 
 - 本体: F 管の階(1 階、Z = 17)の 8.5 手前 Z = Z0 = 8.5 から Z = Z1 = 47 まで、ケースの内径のテーパ面に沿う円錐台(中実)。
   外径 = 内径(隙間 0)。内径のテーパ面は Z = 0 で R 11、テーパ 1.73°(valve_case)。
+- 通路(2026-12-05): F 管の階(Z 17)と B 管の階(Z 34)に 1 本ずつ。芯線は、中心から 135° の向きの線 → Y = PASS_Y = 6.5 の X 方向の
+  直線 → 中心から 45° の向きの線(45° の線と Y = 6.5 の交点 (±6.5, 6.5) でつなぐ、角はとがったまま)。外側の端はロータの外まで(中心から
+  PASS_OUT)。内径 PASS_D = 12.0 の円でスイープ(角は留め継ぎ、Transition.RIGHT)して本体から引く。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
 表示は第2植込組立(valve2_assy)と一緒。
@@ -16,8 +19,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
-Z_F = 17.0  # F 管の階(1 階)
+Z_F, Z_B = 17.0, 34.0  # F 管の階(1 階)、B 管の階(2 階)
 Z0, Z1 = Z_F - 8.5, 47.0
+PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
 
 
 def bore_r(z):
@@ -27,10 +31,24 @@ def bore_r(z):
     return VC.R_TOP_IN - z * math.tan(math.radians(VC.TAPER_DEG))
 
 
+def passage(z):
+    """階 z の通路(引く形)。"""
+    from build123d import Circle, Plane, Polyline, Transition, sweep
+
+    c = PASS_OUT / math.sqrt(2)
+    pts = [(-c, c, z), (-PASS_Y, PASS_Y, z), (PASS_Y, PASS_Y, z), (c, c, z)]
+    path = Polyline(*pts)
+    prof = Plane(origin=pts[0], z_dir=path.tangent_at(0)) * Circle(PASS_D / 2)
+    return sweep(prof, path, transition=Transition.RIGHT)
+
+
 def rotor():
     from build123d import Align, Cone, Pos
 
-    return Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    for z in (Z_F, Z_B):
+        body = body - passage(z)
+    return body
 
 
 def main():
@@ -40,7 +58,10 @@ def main():
 
     parts = valve2_assy.build()
     r = rotor()
-    print(f"rotor: z {Z0:g}..{Z1:g}, R {bore_r(Z0):.4f} -> {bore_r(Z1):.4f} (D {2 * bore_r(Z0):.4f} -> {2 * bore_r(Z1):.4f}); valid {r.is_valid}, volume {r.volume:.4f}")
+    for z in (Z_F, Z_B):
+        pa = passage(z)
+        print(f"passage z {z:g}: valid {pa.is_valid}, volume {pa.volume:.4f}; Y = {PASS_Y:g} line reaches y {PASS_Y + PASS_D / 2:g} (rotor R {bore_r(z):.4f})")
+    print(f"rotor: z {Z0:g}..{Z1:g}, R {bore_r(Z0):.4f} -> {bore_r(Z1):.4f} (D {2 * bore_r(Z0):.4f} -> {2 * bore_r(Z1):.4f}); solids {len(r.solids())}, valid {r.is_valid}, volume {r.volume:.4f}")
     parts.append(("rotor", r))
     col = ["#c8a040" if n.startswith("valve2_") else "#4080d0" if n == "rotor" else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
