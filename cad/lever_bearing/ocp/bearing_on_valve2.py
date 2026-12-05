@@ -5,7 +5,7 @@
 - 高さ: 球のカットの -Z の面(単品で z = -BALL_H = -2)を、回転子の +Z の面(Z1 = 69)に合わせる → 球の中心 Z = 71。
 
     uv run python cad/lever_bearing/ocp/bearing_on_valve2.py
-表示は第 2 植込(ケース・枝管・抜差・指掛け)と、ローター・回転子などと一緒。
+表示は第 2 植込(ケース・枝管・抜差・指掛け)と、ローター・回転子など、レバー周り(レバーベース・レバーホルダ・2レバーの組)と一緒。
 """
 
 from __future__ import annotations
@@ -46,10 +46,14 @@ def main():
 
     base = valve2_assy.build()
     rot = RA.parts(["valve2"])
+    import valve12_ferrules as VF
+
+    lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
-    names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lb]
-    shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lb]
-    colors = ["#c8a040" if n.startswith("valve2_") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + ["#c8c8c8", "#e0e0e0"]
+    names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb]
+    shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb]
+    colors = (["#c8a040" if n.startswith("valve2_") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
+              + ["#c8c8c8", "#e0e0e0"])
     p = location().position
     print(f"球の中心 ({p.X:.4f}, {p.Y:.4f}, {p.Z:.4f})、球の -Z の面 Z {p.Z - __import__('bearing').BALL_H:.4f}")
     show(*shapes, names=names, colors=colors, reset_camera=Camera.KEEP)

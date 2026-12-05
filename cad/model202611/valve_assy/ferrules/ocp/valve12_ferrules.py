@@ -149,21 +149,13 @@ def check(fs, js, others):
             print(f"  {n}: {d:.4f}")
 
 
-def hook(M, branch, others, check=True):
-    """check=False: --check があっても桂の確認で止めない(上に重ねる hook 用)。"""
-    import bell_body_plate as BBP
+def lever_parts(js=None):
+    """レバーベース 2 つ・レバーホルダ・2レバーの組 [(名前, 形)]。js: joints() の結果(なければ FIXED の桂の位置だけで決める)。"""
+    import numpy as np
 
-    branch, p0, n0, c0 = BBP.hook(M, branch, others)
-    parts = dict(list(others) + list(zip(n0, p0)))
-    js = joints(parts)
-    fs = ferrules(js, parts)
-    if check and "--check" in sys.argv:  # 表示せず、距離だけ
-        check(fs, js, list(others) + list(zip(n0, p0)))
-        raise SystemExit(0)
-    # F第2・Bb第2 の指掛け(2026-12-03): 植込組立のレベルの部品。頭管(F2_bow・Bb2_bow)から作る
-    import bb2_finger_hook as BFH
-
-    fh = BFH.finger_parts(dict(others))
+    if js is None:
+        js = {k: (np.array(p), np.array(t), pr) for k, (p, t, pr) in FIXED.items()}
+    fh = []
     # レバーベース(2026-12-03): F 階の第 1・2、第 2・3 の桂に。単品の X(板の厚さ)を組立の Z、管軸を X に向け、板は +Y
     import lever_base as LB
 
@@ -182,6 +174,25 @@ def hook(M, branch, others, check=True):
     import lever_assy as LA
 
     fh += LA.parts(hloc)
+    return fh
+
+
+def hook(M, branch, others, check=True):
+    """check=False: --check があっても桂の確認で止めない(上に重ねる hook 用)。"""
+    import bell_body_plate as BBP
+
+    branch, p0, n0, c0 = BBP.hook(M, branch, others)
+    parts = dict(list(others) + list(zip(n0, p0)))
+    js = joints(parts)
+    fs = ferrules(js, parts)
+    if check and "--check" in sys.argv:  # 表示せず、距離だけ
+        check(fs, js, list(others) + list(zip(n0, p0)))
+        raise SystemExit(0)
+    # F第2・Bb第2 の指掛け(2026-12-03): 植込組立のレベルの部品。頭管(F2_bow・Bb2_bow)から作る
+    import bb2_finger_hook as BFH
+
+    fh = BFH.finger_parts(dict(others))
+    fh += lever_parts(js)
     for n, x in fh:
         print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
     return (branch, p0 + [s for _, s in fs] + [x for _, x in fh], n0 + [n for n, _ in fs] + [n for n, _ in fh],
