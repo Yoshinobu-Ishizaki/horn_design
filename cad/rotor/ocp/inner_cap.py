@@ -2,6 +2,7 @@
 
 - 円板: ローターの反対側の軸(-Z 側)の側で、ケースの Z = 0 の面に接する。厚さ T = 1.5(Z -1.5〜0)、外径 OD = 25。
 - ボス(2026-12-05): 円板の外側の面(Z -1.5)から Z = BOSS_Z = -6 まで、φ BOSS_D = 10 の円柱(最初は 9)。
+- 内側のボス(2026-12-05): 突起の先端(Z 3.5)から、ローターの本体の下端面(Z 5)に接するまで、φ IN_BOSS_D = 11 の円柱。
 - 穴(2026-12-05): ローター(-Z 側の軸)と重なる部分を抜く。穴は軸と同じテーパ(Z -6 で φ6.8 → Z 3.5 で φ7.374)。
 - 突起(2026-12-05): 円板から Z = PLUG_Z = 3.5 まで、植込の内面(テーパ面)に接する円錐台(Z 0 で R 11 → Z 3.5 で R 10.894)。
 
@@ -19,6 +20,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 T, OD = 1.5, 25.0
 PLUG_Z = 3.5  # ケースの内側へ入る突起の先端の Z
+IN_BOSS_D = 11.0  # 内側(+Z)のボスの径。長さはローターに接するまで
 BOSS_D, BOSS_Z = 10.0, -6.0  # 外側のボスの径(9 → 10、2026-12-05)、先端の Z
 
 
@@ -30,7 +32,8 @@ def inner_cap():
     disc = Cylinder(OD / 2, T, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z -T〜0
     plug = Cone(R.bore_r(0.0), R.bore_r(PLUG_Z), PLUG_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z 0〜PLUG_Z、内面に接する
     boss = Pos(0, 0, -T) * Cylinder(BOSS_D / 2, -T - BOSS_Z, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z BOSS_Z〜-T
-    out = disc + plug + boss - R.rotor()  # ローターの軸と重なる部分を抜く(軸と同じテーパの穴)
+    in_boss = Pos(0, 0, PLUG_Z) * Cylinder(IN_BOSS_D / 2, R.Z0 - PLUG_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z PLUG_Z〜ローターの下端
+    out = disc + plug + boss + in_boss - R.rotor()  # ローターの軸と重なる部分を抜く(軸と同じテーパの穴)
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
