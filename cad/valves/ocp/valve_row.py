@@ -38,8 +38,15 @@ def valve4_case():
                                 z_f2_local: to_local(VALVE4_HOLES_WORLD["F2"])})
 
 
-def place_unit(x0: float, knuckles: bool = True):
+MIRROR_STOPPER = {"valve1"}  # ケースのストッパーの取付けの穴を、植込の軸を通る YZ 平面に対して反転する植込(2026-12-06。回転子の足・ストッパーの反転に合わせる)
+
+
+def place_unit(x0: float, knuckles: bool = True, mirror_stopper: bool = False):
     case, ks, names = build()
+    if mirror_stopper:  # ケースはストッパーの穴のほかは YZ 平面に対称なので、ケースごと反転すれば穴だけが反転する
+        from build123d import Plane
+
+        case = case.mirror(Plane.YZ)
     T = Pos(x0, 0, Z_TOP) * Rot(0, 180, 0)
     if not knuckles:
         return T * valve4_case(), [], []
@@ -65,7 +72,7 @@ def _straight_tube_at(x0: float, angle: float, z: float = 17.0):
 def build_row():
     out = {}
     for vname, x0 in VALVES.items():
-        case, ks, names = place_unit(x0, vname not in NO_KNUCKLE)
+        case, ks, names = place_unit(x0, vname not in NO_KNUCKLE, vname in MIRROR_STOPPER)
         if vname in STRAIGHT_TUBES:
             ks, names = list(ks), list(names)
             for old, angle, new, z in STRAIGHT_TUBES[vname]:

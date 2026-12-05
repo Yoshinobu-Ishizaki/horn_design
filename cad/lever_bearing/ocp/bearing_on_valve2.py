@@ -34,8 +34,11 @@ def location(valve="valve2"):
     import revolver as RV
     import valve_row as VR
 
+    import rotor_assy as RA
+
     f = RV.FOOT_DIST / 2**0.5
-    return Pos(VR.VALVES[valve] + f, f, RV.Z1 + B.BALL_H)
+    sx = -1 if valve in RA.MIRRORED else 1  # 回転子を YZ 平面に対して反転した植込(第 1)は足が -X 側
+    return Pos(VR.VALVES[valve] + sx * f, f, RV.Z1 + B.BALL_H)
 
 
 def lever_location(name="lever2"):
