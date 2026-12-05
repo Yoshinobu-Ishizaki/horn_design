@@ -17,28 +17,40 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-SLOT = 2  # レバーホルダの溝(1〜3)
+SLOT = 2  # レバーホルダの溝(1〜3)。2レバー
+# 第 1・3 植込のレバー(2026-12-06): 2レバーと同じ形で、先端の突起の高さと向きだけ変え、突起のベアリングの軸の x を、
+# 各植込の回転子の足の x(植込の x + 10/√2)にそろえる。溝 3(x = +21)→ 第 1 植込(x = +35)、溝 1(x = -21)→ 第 3 植込(x = -35)。
+# 突起の高さ = |足の x − 突起の付け根の面の x| − 2(突起の端面から球の中心まで): 第 1 は 42.0710678 − 22.5 − 2 = 17.5710678、第 3 は 27.9289322 − 22.5 − 2 = 3.4289322(-X 側、-Z の面から)。
+LEVERS = {  # 名前: (溝, 植込, 突起の高さ, 突起の向き(単品の ±Z))
+    "lever2": (2, "valve2", None, 1),  # 高さは lever2.BOSS_H
+    "lever1": (3, "valve1", 17.5710678, 1),
+    "lever3": (1, "valve3", 3.4289322, -1),
+}
 ANGLE = 180.0  # 孔の軸まわりの回転(度)。2026-12-05: 腕を +Z へ(下の FLIP と組立の Y まわりの反転を合わせたもの)
 FLIP = False  # 腕の向きのまわりに 180° 回す(2026-12-05 に一度 True、そのあと Y まわりの反転で ANGLE = 180 に置き換え)
 
 
-def lever_location(holder_loc):
+def lever_location(holder_loc, slot=SLOT):
     from build123d import Location, Plane, Pos, Rot, Vector
 
     import lever2 as L
     import lever_holder as LH
 
-    c = LH.slot_pivot(SLOT)
+    c = LH.slot_pivot(slot)
     pivot = Location(Plane(origin=Vector(*c), x_dir=Vector(0, 0, 1), z_dir=Vector(1, 0, 0)))  # 単品の y = 0 → ホルダの -Y
     flip = Rot(0, 180, 0) if FLIP else Rot(0, 0, 0)  # 単品の Y(腕の向き)まわり、厚さの中央で
     return holder_loc * pivot * Rot(0, 0, ANGLE) * flip * Pos(0, 0, -L.THICK / 2)
 
 
 def parts(holder_loc):
-    """[(名前, 形)]: 組立の位置に置いた 2レバー・レバー指板・鍵管。"""
+    """[(名前, 形)]: 組立の位置に置いたレバー(第 2・1・3)・レバー指板・鍵管。"""
     import finger_plate as F
     import key_tube as K
     import lever2 as L
 
-    loc = lever_location(holder_loc)
-    return [("lever2", loc * L.lever2()), ("lever2_finger_plate", loc * F.finger_plate()), ("lever2_key_tube", loc * K.key_tube())]
+    out = []
+    for name, (slot, _, h, side) in LEVERS.items():
+        loc = lever_location(holder_loc, slot)
+        lv = L.lever2() if h is None else L.lever2(h, side)
+        out += [(name, loc * lv), (f"{name}_finger_plate", loc * F.finger_plate()), (f"{name}_key_tube", loc * K.key_tube())]
+    return out

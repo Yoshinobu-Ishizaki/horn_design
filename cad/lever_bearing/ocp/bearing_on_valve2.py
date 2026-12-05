@@ -1,4 +1,4 @@
-"""レバーベアリングを第 2 植込の回転子の上に乗せる(2026-12-06)。
+"""レバーベアリングを第 2 植込の回転子の上に乗せる(2026-12-06)。第 1・3 植込も同じ(2026-12-06、レバーは lever_assy.LEVERS)。
 
 - 球(φ5)の中心の x・y = 回転子の足の中心 (f, f)(f = FOOT_DIST / √2 = 7.0711、第 2 植込は x = 0)。
 - 向き: ベアリングの単品の座標のまま(軸 rod は +Y、植込組立の Y と同じ)。
@@ -38,8 +38,8 @@ def location(valve="valve2"):
     return Pos(VR.VALVES[valve] + f, f, RV.Z1 + B.BALL_H)
 
 
-def lever_location():
-    """2レバーの突起の端面に置く Location(単品の +Z = 突起の外向き、単品の +Y = 組立の -Y)。"""
+def lever_location(name="lever2"):
+    """レバー name の突起の端面に置く Location(単品の +Z = 突起の外向き、単品の +Y = 組立の -Y)。"""
     from build123d import Location, Plane, Vector
 
     import bearing as B
@@ -47,12 +47,14 @@ def lever_location():
     import lever_assy as LA
     import valve12_ferrules as VF
 
+    slot, _, h, side = LA.LEVERS[name]
+    h = L.BOSS_H if h is None else h
     hloc, _ = VF.holder_location()
-    lloc = LA.lever_location(hloc)
+    lloc = LA.lever_location(hloc, slot)
     m = L.tip_centre()
-    top = L.THICK + L.BOSS_H  # 突起の端面(レバーの単品の z)
-    c = lloc * Location((m.X, m.Y, top + B.BALL_H))
-    o = lloc * Location((m.X, m.Y, top))
+    end = L.THICK + h if side > 0 else -h  # 突起の端面(レバーの単品の z)
+    c = lloc * Location((m.X, m.Y, end + side * B.BALL_H))
+    o = lloc * Location((m.X, m.Y, end))
     p, n = c.position, (c.position - o.position).normalized()
     y = Vector(0, -1, 0)
     assert abs(n.dot(y)) < 1e-9, f"突起の軸 {n} が Y に垂直でない"
@@ -82,63 +84,69 @@ def _turned(loc, new_y):
     return Location(Plane(origin=loc.position, x_dir=Vector(*np.cross(y1, z1)), z_dir=Vector(*z1)))
 
 
-def link():
+def link(name="lever2"):
     """(回転子側の外輪+軸の Location, レバー側の Location, 2 つの球の中心, 結ぶロッドの両端)。"""
     import numpy as np
 
     import bearing as B
+    import lever_assy as LA
 
-    la, lb = location(), lever_location()
+    la, lb = location(LA.LEVERS[name][1]), lever_location(name)
     a, b = np.array(list(la.position)), np.array(list(lb.position))
     u = (b - a) / np.linalg.norm(b - a)
     ta, tb = _turned(la, u), _turned(lb, -u)
     return ta, tb, a, b, (a + B.ROD_END * u, b - B.ROD_END * u)
 
 
-def parts(valve="valve2"):
+def parts():
+    """第 1〜3 植込の、回転子側とレバー側のベアリング(玉・外輪+軸)と連絡棒。"""
     import numpy as np
     from build123d import Align, Cylinder, Location, Plane, Vector
 
     import bearing as B
+    import lever_assy as LA
 
-    ta, tb, a, b, (p, q) = link()
-    out = [(f"{valve}_lever_bearing_ball", location(valve) * B.bearing()), (f"{valve}_lever_bearing_outer", ta * B.outer()),
-           ("lever2_bearing_ball", lever_location() * B.bearing()), ("lever2_bearing_outer", tb * B.outer())]
-    d = q - p
-    rod = Location(Plane(origin=Vector(*p), z_dir=Vector(*d))) * Cylinder(LINK_D / 2, float(np.linalg.norm(d)), align=(Align.CENTER, Align.CENTER, Align.MIN))
-    return out + [("lever_link_rod", rod)]
+    out = []
+    for name, (_, valve, _, _) in LA.LEVERS.items():
+        ta, tb, a, b, (p, q) = link(name)
+        d = q - p
+        rod = Location(Plane(origin=Vector(*p), z_dir=Vector(*d))) * Cylinder(LINK_D / 2, float(np.linalg.norm(d)), align=(Align.CENTER, Align.CENTER, Align.MIN))
+        out += [(f"{valve}_lever_bearing_ball", location(valve) * B.bearing()), (f"{valve}_lever_bearing_outer", ta * B.outer()),
+                (f"{name}_bearing_ball", lever_location(name) * B.bearing()), (f"{name}_bearing_outer", tb * B.outer()), (f"{name}_link_rod", rod)]
+    return out
 
 
 def main():
+    import math
+
+    import numpy as np
     from ocp_vscode import Camera
 
+    import lever_assy as LA
     import rotor_assy as RA
+    import valve12_ferrules as VF
+    import valve_row as VR
     from bope_claude_cad.viewer import show
 
     base = valve2_assy.build()
-    rot = RA.parts(["valve2"])
-    import valve12_ferrules as VF
-
+    row = VR.build_row_cached()
+    for v in ("valve1", "valve3"):
+        case, ks, kn = row[v]
+        base += [(f"{v}_case", case)] + list(zip(kn, ks))
+    rot = RA.parts(["valve1", "valve2", "valve3"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb]
-    colors = (["#c8a040" if n.startswith("valve2_") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + ["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"])
-    p = location().position
-    print(f"球の中心 ({p.X:.4f}, {p.Y:.4f}, {p.Z:.4f})、球の -Z の面 Z {p.Z - __import__('bearing').BALL_H:.4f}")
-    q = lever_location()
-    print(f"2レバーの突起: 球の中心 {tuple(round(v, 4) for v in q.position)}、球の +Z(突起の外向き){tuple(round(v, 4) for v in q.z_axis.direction)}")
-    import math
-
-    import numpy as np
-
-    ta, tb, a, b, (p0, p1) = link()
-    for nm, t, y in (("回転子側", ta, (0, 1, 0)), ("レバー側", tb, (0, -1, 0))):
-        ang = math.degrees(math.acos(min(1.0, float(np.dot(list(t.y_axis.direction), y)))))
-        print(f"{nm}: 外輪+軸を球の中心のまわりに {ang:.4f}° 回した。軸の向き {tuple(round(v, 5) for v in t.y_axis.direction)}")
-    print(f"球の中心の距離 {np.linalg.norm(b - a):.4f}、ロッド φ{LINK_D:g} 長さ {np.linalg.norm(p1 - p0):.4f}、"
-          f"両端 {np.round(p0, 4).tolist()} → {np.round(p1, 4).tolist()}")
+    colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS))
+    for name, (_, valve, _, _) in LA.LEVERS.items():
+        ta, tb, a, b, (p0, p1) = link(name)
+        q = lever_location(name)
+        ang = math.degrees(math.acos(min(1.0, float(np.dot(list(ta.y_axis.direction), (0, 1, 0))))))
+        print(f"{name} ↔ {valve}: 回転子側の球の中心 {np.round(a, 4).tolist()}、突起の球の中心 {np.round(b, 4).tolist()}"
+              f"(突起の外向き {tuple(round(v, 4) for v in q.z_axis.direction)})、x の差 {b[0] - a[0]:+.2e}、外輪+軸の回し {ang:.4f}°、"
+              f"連絡棒 φ{LINK_D:g} 長さ {np.linalg.norm(p1 - p0):.4f}")
     show(*shapes, names=names, colors=colors, reset_camera=Camera.KEEP)
 
 

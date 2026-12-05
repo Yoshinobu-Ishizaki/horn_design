@@ -182,7 +182,7 @@ def lever_parts(js=None):
     hloc, seat = holder_location(js)
     fh.append(("lever_holder", hloc * LH.lever_holder()))
     print(f"lever holder: hole centres on the lever bases {[c.round(4).tolist() for c in seat]}")
-    # 2レバー(2026-12-03): 2レバー・指板・鍵管を、レバーホルダの溝(lever_assy.SLOT)に、鍵管を孔と同軸に
+    # レバー(2026-12-03 2レバー、2026-12-06 第 1・3 も): レバー・指板・鍵管を、レバーホルダの溝(lever_assy.LEVERS)に、鍵管を孔と同軸に
     import lever_assy as LA
 
     fh += LA.parts(hloc)

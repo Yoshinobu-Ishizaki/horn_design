@@ -21,6 +21,7 @@
   ARM_DROP 60 → 60.3188799(2026-12-06。組立で突起の軸 z = 69.8: ローターの回転の両端で連絡棒の傾きの平均が 0 になる z を 0.1 刻みに丸めた。
   cad/lever_bearing/tools/link_motion.py)。探し直して ARM_B 22.2650・ARM_Q3 (37.7630, 21.2875)、曲げ半径 18.96。
 - 腕の +Y 側の先端(2026-12-03): 幅 6 の端(y = 64.981、向き +Y に垂直)に、半径 TIP_R = 3 の半円を +Y へ足す(中心は端の中点)。
+- 第 1・3 植込のレバーも同じ形で、先端の突起の高さと向き(+Z / -Z)だけ変える(lever2(boss_h, boss_side)、lever_assy.LEVERS)。
 - 先端の突起(2026-12-03): 半円の中心を軸に、外径 BOSS_D = 5 の円柱を z = THICK の面から +Z へ高さ BOSS_H(2 → 3.5710678、2026-12-06)。
 
     uv run python cad/lever/ocp/lever2.py
@@ -120,12 +121,17 @@ def lever_face():
     return Face(Wire(edges)) - Circle(HOLE_D / 2)
 
 
-def lever2():
+def lever2(boss_h=BOSS_H, boss_side=1):
+    """boss_h: 先端の突起の高さ。boss_side: +1 なら z = THICK の面から +Z へ、-1 なら z = 0 の面から -Z へ(2026-12-06、第 1・3 のレバー用)。"""
     from build123d import Align, Cylinder, Pos, extrude
 
     out = extrude(lever_face(), THICK, dir=(0, 0, 1))
     m = tip_centre()
-    out = out + Pos(m.X, m.Y, THICK) * Cylinder(BOSS_D / 2, BOSS_H, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 先端の突起
+    if boss_side > 0:
+        boss = Pos(m.X, m.Y, THICK) * Cylinder(BOSS_D / 2, boss_h, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    else:
+        boss = Pos(m.X, m.Y, 0) * Cylinder(BOSS_D / 2, boss_h, align=(Align.CENTER, Align.CENTER, Align.MAX))
+    out = out + boss  # 先端の突起
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
