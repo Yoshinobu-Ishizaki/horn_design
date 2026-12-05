@@ -1,6 +1,7 @@
 """中ブタ(inner cap、2026-12-05〜)。組立の座標(rotor.py と同じ): 軸は Z、ケースの開口側の端面が Z = 0。
 
 - 円板: ローターの反対側の軸(-Z 側)の側で、ケースの Z = 0 の面に接する。厚さ T = 1.5(Z -1.5〜0)、外径 OD = 25。
+- 突起(2026-12-05): 円板から Z = PLUG_Z = 3.5 まで、植込の内面(テーパ面)に接する円錐台(Z 0 で R 11 → Z 3.5 で R 10.894)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/inner_cap.py
 表示は第2植込組立・ローターと一緒。
@@ -15,12 +16,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 T, OD = 1.5, 25.0
+PLUG_Z = 3.5  # ケースの内側へ入る突起の先端の Z
 
 
 def inner_cap():
-    from build123d import Align, Cylinder
+    from build123d import Align, Cone, Cylinder
 
-    return Cylinder(OD / 2, T, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z -T〜0
+    import rotor as R
+
+    disc = Cylinder(OD / 2, T, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z -T〜0
+    plug = Cone(R.bore_r(0.0), R.bore_r(PLUG_Z), PLUG_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z 0〜PLUG_Z、内面に接する
+    out = disc + plug
+    return out.solids()[0] if len(out.solids()) == 1 else out
 
 
 def main():
@@ -33,6 +40,9 @@ def main():
     r, c = R.rotor(), inner_cap()
     case = dict(parts)["valve2_case"]
     x = c & r
+    y = c & case
+    print(f"plug: Z 0..{PLUG_Z:g}, R {R.bore_r(0.0):.4f} -> {R.bore_r(PLUG_Z):.4f}; overlap with the case {y.volume if y is not None else 0:.2e}; "
+          f"gap to the rotor body (Z {R.Z0:g}) {R.Z0 - PLUG_Z:g}")
     print(f"inner cap: OD {OD:g}, thickness {T:g}, Z {-T:g}..0; valid {c.is_valid}, volume {c.volume:.4f}; "
           f"distance to the case {c.distance_to(case):.2e}; overlap with the rotor (shaft) {x.volume if x is not None else 0:.4f}")
     parts += [("rotor", r), ("inner_cap", c)]
