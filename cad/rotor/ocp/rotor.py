@@ -5,6 +5,8 @@
 - 通路(2026-12-05): F 管の階(Z 17)と B 管の階(Z 34)に 1 本ずつ。芯線は、中心から 135° の向きの線 → Y = PASS_Y = 6.5 の X 方向の
   直線 → 中心から 45° の向きの線(45° の線と Y = 6.5 の交点 (±6.5, 6.5) でつなぐ、角はとがったまま)。外側の端はロータの外まで(中心から
   PASS_OUT)。内径 PASS_D = 12.0 の円でスイープ(角は留め継ぎ、Transition.RIGHT)して本体から引く。
+  Y = 6.5 の直線の部分は、ロータの外面を +Y 側で突き抜ける(それで良い、ユーザー確認)。
+- 同じ形の通路を XZ 平面に対称に(Y = -6.5、225° と 315° の口をつなぐ)、各階に(2026-12-05)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
 表示は第2植込組立(valve2_assy)と一緒。
@@ -43,11 +45,12 @@ def passage(z):
 
 
 def rotor():
-    from build123d import Align, Cone, Pos
+    from build123d import Align, Cone, Plane, Pos
 
     body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for z in (Z_F, Z_B):
-        body = body - passage(z)
+        pa = passage(z)
+        body = body - pa - pa.mirror(Plane.XZ)
     return body
 
 
