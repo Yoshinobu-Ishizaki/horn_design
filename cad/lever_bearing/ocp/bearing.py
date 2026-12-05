@@ -17,6 +17,7 @@ from __future__ import annotations
 
 BALL_D = 5.0  # 4 → 5(2026-12-06)
 CUT = 0.5  # 上下の頂点から切る位置まで
+BALL_H = BALL_D / 2 - CUT  # 内球の切り口の z(±)= 2
 OUTER_D = 7.0  # 8 → 6 → 7(2026-12-06)
 OUTER_H = 1.25  # 外輪を切る面の z(±)。厚さ 2 → 2.5(2026-12-06)
 CHAMFER_DEG = 30.0  # X 方向から見た、外輪と軸の境界を切る線の角度(Y 軸から)
