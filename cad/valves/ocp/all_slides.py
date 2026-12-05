@@ -31,9 +31,13 @@ def valve4_knuckles():
     import valve4_knuckle as V
 
     def build():
-        return [V.twisted_knuckle(), V.twisted_knuckle_2f_upper_right(), V.connect_knuckle(V.Z_F1), V.knuckle_1f_lower_right(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle_2f()]  # 2 階右下は 2 階左下の鏡像(2026-11-24)
+        import bore_cut
+        import valve_row as VR
 
-    return cached("valve4_knuckles", "v4", Path(__file__).resolve().parent / "valve4_knuckle.py", build)
+        ks = [V.twisted_knuckle(), V.twisted_knuckle_2f_upper_right(), V.connect_knuckle(V.Z_F1), V.knuckle_1f_lower_right(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle_2f()]  # 2 階右下は 2 階左下の鏡像(2026-11-24)
+        return bore_cut.cut(ks, VR.VALVES["valve4"])  # 内径へ飛び出した部分を切る(2026-12-05)
+
+    return cached("valve4_knuckles", "v4_cut", Path(__file__), build)
 
 
 def show_all(slides):

@@ -6,10 +6,12 @@
   変換: (x, y, z) → (X0 - x, y, 47 - z)   … Y 軸まわり 180° 回転(x 反転・z 反転)して z を +47 動かし、x を X0 に置く。
   回転は Y 軸まわり(-Y 向きの枝管は -Y のまま)。X 軸まわりにする案もある(要確認)。
 植込み中心間距離は 35(valve_units.py、隣り合う y 向き枝管の軸間距離 15)。
+枝管・まっすぐな管の、ケースの内径へ飛び出した部分は、内径のテーパ面で切り取る(bore_cut、2026-12-05)。
 """
 
 from build123d import Pos, Rot
 
+import bore_cut
 from valve_assy import build
 from knuckle import S_START, straight_tube
 from valve_case import valve_case
@@ -70,6 +72,7 @@ def build_row():
                 i = names.index(old)
                 ks[i] = _straight_tube_at(x0, angle, z)
                 names[i] = new
+        ks = bore_cut.cut(ks, x0)  # 内径へ飛び出した部分を内径のテーパ面で切る(2026-12-05)
         out[vname] = (case, ks, [f"{vname}_{n}" for n in names])
     return out
 
