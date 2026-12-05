@@ -58,6 +58,12 @@ def hook(M, branch, others):
 
     bf, bfi = BF.parts(M)
     BF.report(bf, bfi)
+    # ベルと 1番管の継ぎ目の桂(2026-12-05、branch2/ocp/ferrule_bell_branch1.py)
+    import ferrule_bell_branch1 as FB
+
+    fb, fbi = FB.parts(M)
+    FB.report(fb, fbi)
+    bf += fb
     return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],
             c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf))
 
