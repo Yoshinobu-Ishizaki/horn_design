@@ -9,6 +9,9 @@
 - 位置: 頭の外側のいちばん先(U の外周の頂点。スライド座標の -Y の端、管の表面)。長さは管軸に沿って、頂点から左右均等に 18 ずつ。
 - マップ: surface_map の wrap(section)。長手(長さ 36)を管軸方向(頂点の接線 = X)に、幅 10 を管の周方向に、どちらも長さを保って貼る。
 - 厚さ PLATE_T = 0.4、管の外側へ。
+- 裏面を頭管のトーラスそのものにする(2026-12-05): wrap で写した座の裏面は B スプライン面で、トーラスから -0.08〜+0.10 ずれ、頭管と
+  重なっていた(F2 で 24.07)。写した座を法線の両側へ CUT_T = 1 ずつ厚くした形を型抜きに使い、頭管のトーラス(小半径 r)と、
+  小半径 r + PLATE_T の同心のトーラスの間の殻から切り出す。輪郭は写したものと同じ、裏面と表面は厳密なトーラス。
 指掛けリング(2026-12-03): 内径 RING_ID = 20、断面の円が φ RING_D = 3 のトーラス(中心円の半径 11.5)。
 - リングの中心円の面を、頭管の芯線の面(z = 頭管の z の中央)に一致させる。
 - 中心の x は頭(U の曲げ)の中心にそろえ、y は指掛け座の外側に接するまで -Y 側から寄せる(距離 0 になるまで、距離の分だけ動かす)。
@@ -33,6 +36,7 @@ FLAT_L = 0.0  # 中央の、幅が一定の長方形の長さ
 TIP_R = 2.0  # 先端の丸み
 COLOR = "#d4b060"
 RING_ID, RING_D = 20.0, 3.0  # 指掛けリングの内径と、断面の円の直径
+CUT_T = 1.0  # 写した座を型抜きにするときの、法線の両側への厚さ
 
 
 def leaf(length=PLATE_L, width=PLATE_W, flat=FLAT_L, r=TIP_R):
@@ -74,12 +78,32 @@ def plate(bow):
     # 頭の外側の頂点: 曲げの部分の -Y の端(管軸は X 向き)
     top = Vector((bb.min.X + bb.max.X) / 2, bb.min.Y, (bb.min.Z + bb.max.Z) / 2)
     face = min(tor, key=lambda f: f.distance_to(top))
-    params = SeatParams(point=tuple(top), x_dir=(1.0, 0.0, 0.0), thickness=PLATE_T, mode="wrap", outward=True, long_axis="x")
-    solid, rep = make_seat(face, leaf(), params)
+    cutter = None
+    for outward in (True, False):  # 写した座を法線の両側へ厚くした形(型抜き)
+        params = SeatParams(point=tuple(top), x_dir=(1.0, 0.0, 0.0), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x")
+        sol, rep = make_seat(face, leaf(), params)
+        cutter = sol if cutter is None else cutter + sol
     n = face.normal_at(top)
     if float(np.dot([n.X, n.Y, n.Z], [0, -1, 0])) < 0:
         print("warning: face normal points inward at the top")
+    shell = torus_shell(face, PLATE_T)
+    solid = shell & cutter
+    solid = solid.solids()[0] if len(solid.solids()) == 1 else solid
     return solid, rep, top
+
+
+def torus_shell(face, t):
+    """トーラスの面 face(頭管の外面)と、同じ中心円で小半径を t だけ大きくしたトーラスの間の殻(全周)。"""
+    from build123d import Solid
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+    from OCP.gp import gp_Ax2
+
+    tor = BRepAdaptor_Surface(face.wrapped).Torus()
+    ax3 = tor.Position()
+    ax2 = gp_Ax2(ax3.Location(), ax3.Direction(), ax3.XDirection())
+    R, r = tor.MajorRadius(), tor.MinorRadius()
+    return Solid(BRepPrimAPI_MakeTorus(ax2, R, r + t).Shape()) - Solid(BRepPrimAPI_MakeTorus(ax2, R, r).Shape())
 
 
 def ring(bow, seat, tol=1e-4):
