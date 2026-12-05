@@ -3,6 +3,9 @@
 - 2 つのゴム(stopper_rubber.py)と同心で同じ高さ(Z 50.5〜56.5)の、外径 OD = 7.5(最初は 7)の円筒。中はゴム(φ6)の分を抜く(厚さ 0.75 の筒)。
 - V 字のカット(2026-12-05): 足に当たるゴム(stopper_rubber_1、y > 0)で、ゴムの中心から回転子の足(φ4)の中心へ向かう線に対称に、
   内角 V_ANGLE = 150° の V 字(頂点はゴムの中心)の内側の筒を切り取り、ゴムと足が接するようにする。もう 1 つ(y < 0)は XZ 平面に対称な形。
+- C 型の部分(2026-12-05): 2 つのホルダーを、植込の中心を中心とする 2 つの同心円の間(半径 C_R ± C_T/2 = 9〜11、厚さ C_T = 2。
+  ゴムの中心の円 R 10 に合わせた)の円弧でつなぐ。円弧は X < 0 の側を通り、2 つのゴムの中心の角度(±73.96°)の間。高さは同じ Z 50.5〜56.5。
+  ゴムと重なる所はゴムの分を抜く。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/stopper.py
 表示は第2植込組立・ローター・中ブタ・バルブキャップ・回転子・ゴムと一緒。
@@ -18,6 +21,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 OD = 7.5  # 7 → 7.5(2026-12-05)
 V_ANGLE = 150.0  # 足の側の V 字のカットの内角
+C_T = 2.0  # C 型の部分の厚さ(半径方向)
 
 
 def stopper():
@@ -28,7 +32,26 @@ def stopper():
     rs = SR.stopper_rubbers()
     c = rs[0][1].center()
     s = Pos(c.X, c.Y, SR.Z0) * Cylinder(OD / 2, SR.H, align=(Align.CENTER, Align.CENTER, Align.MIN)) - rs[0][1] - v_cut()
-    return s + s.mirror(Plane.XZ)
+    out = s + s.mirror(Plane.XZ) + c_part() - rs[0][1] - rs[1][1]
+    return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def c_part():
+    """2 つのホルダーをつなぐ C 型の部分(X < 0 の側の円弧、ゴムの中心の角度の間)。"""
+    import math
+
+    from build123d import Align, Cylinder, Polygon, Pos, extrude
+
+    import revolver as RV
+    import stopper_rubber as SR
+
+    cr = RV.FOOT_DIST  # ゴムの中心の円の半径
+    _, _, ang = SR.centre()
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    ring = Pos(0, 0, SR.Z0) * (Cylinder(cr + C_T / 2, SR.H, align=al) - Cylinder(cr - C_T / 2, SR.H, align=al))
+    big = 3 * cr
+    pts = [(0, 0)] + [(big * math.cos(math.radians(a)), big * math.sin(math.radians(a))) for a in (-ang, -ang / 2, 0, ang / 2, ang)]
+    return ring - Pos(0, 0, SR.Z0 - 1) * extrude(Polygon(*pts, align=None), SR.H + 2)  # X > 0 の側(-ang〜ang)を除く
 
 
 def v_cut():
