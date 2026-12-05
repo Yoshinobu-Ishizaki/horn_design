@@ -3,8 +3,9 @@
 - 2 つのゴム(stopper_rubber.py)と同心で同じ高さ(Z 50.5〜56.5)の、外径 OD = 7.5(最初は 7)の円筒。中はゴム(φ6)の分を抜く(厚さ 0.75 の筒)。
 - V 字のカット(2026-12-05): 足に当たるゴム(stopper_rubber_1、y > 0)で、ゴムの中心から回転子の足(φ4)の中心へ向かう線に対称に、
   内角 V_ANGLE = 150° の V 字(頂点はゴムの中心)の内側の筒を切り取り、ゴムと足が接するようにする。もう 1 つ(y < 0)は XZ 平面に対称な形。
-- C 型の部分(2026-12-05): 2 つのホルダーを、植込の中心を中心とする 2 つの同心円の間(半径 C_R ± C_T/2 = 9〜11、厚さ C_T = 2。
-  ゴムの中心の円 R 10 に合わせた)の円弧でつなぐ。円弧は X < 0 の側を通り、2 つのゴムの中心の角度(±73.96°)の間。高さは同じ Z 50.5〜56.5。
+- C 型の部分(2026-12-05): 2 つのホルダーを、植込の中心を中心とする 2 つの同心円の間の円弧でつなぐ。内側の円は φ7.5 の筒の内側に、
+  外側の円は外側に接する(半径 10 ∓ 3.75 = 6.25〜13.75)。厚さは Z 方向に C_T = 2(ケースのフランジの面から、Z 50.5〜52.5)。
+  円弧は X < 0 の側を通り、2 つのゴムの中心の角度(±73.96°)の間。(最初は厚さを半径方向と取り違え、半径 9〜11・高さ 6 にしていた)
   ゴムと重なる所はゴムの分を抜く。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/stopper.py
@@ -21,7 +22,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 OD = 7.5  # 7 → 7.5(2026-12-05)
 V_ANGLE = 150.0  # 足の側の V 字のカットの内角
-C_T = 2.0  # C 型の部分の厚さ(半径方向)
+C_T = 2.0  # C 型の部分の厚さ(Z 方向)
 
 
 def stopper():
@@ -48,7 +49,7 @@ def c_part():
     cr = RV.FOOT_DIST  # ゴムの中心の円の半径
     _, _, ang = SR.centre()
     al = (Align.CENTER, Align.CENTER, Align.MIN)
-    ring = Pos(0, 0, SR.Z0) * (Cylinder(cr + C_T / 2, SR.H, align=al) - Cylinder(cr - C_T / 2, SR.H, align=al))
+    ring = Pos(0, 0, SR.Z0) * (Cylinder(cr + OD / 2, C_T, align=al) - Cylinder(cr - OD / 2, C_T, align=al))  # 筒の内側・外側に接する同心円、Z 方向に厚さ C_T
     big = 3 * cr
     pts = [(0, 0)] + [(big * math.cos(math.radians(a)), big * math.sin(math.radians(a))) for a in (-ang, -ang / 2, 0, ang / 2, ang)]
     return ring - Pos(0, 0, SR.Z0 - 1) * extrude(Polygon(*pts, align=None), SR.H + 2)  # X > 0 の側(-ang〜ang)を除く
