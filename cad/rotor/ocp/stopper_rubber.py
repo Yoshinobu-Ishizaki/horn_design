@@ -3,6 +3,7 @@
 - φ D = 6、高さ H = 6 の円筒。中心は、回転子の足(φ4)の中心を通る円(中心 (0, 0)、半径 = 足の中心の軸からの距離 10。
   回転子の STOP_DIST、最初は 8.5)の上で、足に接する位置(中心どうしの距離 = 2 + 3 = 5、円周上の角度の差 2·asin(5 / 20) = 28.96°)
   のうち、x が足より小さく y > 0 の側(角度 45° + 28.96° = 73.96°、中心 (2.763, 9.611))。
+- もう 1 つ(2026-12-05): XZ 平面に対称な位置(中心 (2.763, -9.611))。回転の反対側の止め。
 - 高さの位置は指示がないので、ケースのフランジの面(組立の Z 50.5、ケースの座標の z = -3.5)に載せた(Z 50.5〜56.5)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/stopper_rubber.py
@@ -38,6 +39,14 @@ def stopper_rubber():
     return Pos(x, y, Z0) * Cylinder(D / 2, H, align=(Align.CENTER, Align.CENTER, Align.MIN))
 
 
+def stopper_rubbers():
+    """[(名前, 形)]: 足に接する 1 つと、XZ 平面に対称な 1 つ。"""
+    from build123d import Plane
+
+    s = stopper_rubber()
+    return [("stopper_rubber_1", s), ("stopper_rubber_2", s.mirror(Plane.XZ))]
+
+
 def main():
     from ocp_vscode import Camera
 
@@ -54,8 +63,13 @@ def main():
     o1, o2 = sr & rv, sr & case
     print(f"stopper rubber: D {D:g}, H {H:g}, Z {Z0:g}..{Z0 + H:g}, centre ({x:.4f}, {y:.4f}) at {a:.2f} deg on R {RV.FOOT_DIST:g}; valid {sr.is_valid}, volume {sr.volume:.4f}; "
           f"revolver distance {sr.distance_to(rv):.2e} overlap {o1.volume if o1 is not None else 0:.2e}; case distance {sr.distance_to(case):.2e} overlap {o2.volume if o2 is not None else 0:.2e}")
-    parts += [("rotor", R.rotor()), ("inner_cap", IC.inner_cap()), ("valve_cap", VC.valve_cap()), ("revolver", rv), ("stopper_rubber", sr)]
-    col = {"rotor": "#4080d0", "inner_cap": "#60c080", "valve_cap": "#c06080", "revolver": "#a060d0", "stopper_rubber": "#303030"}
+    srs = stopper_rubbers()
+    for n, s in srs[1:]:
+        o3, o4 = s & rv, s & case
+        print(f"{n}: centre ({s.center().X:.4f}, {s.center().Y:.4f}); revolver distance {s.distance_to(rv):.4f} overlap {o3.volume if o3 is not None else 0:.2e}; "
+              f"case distance {s.distance_to(case):.2e} overlap {o4.volume if o4 is not None else 0:.2e}")
+    parts += [("rotor", R.rotor()), ("inner_cap", IC.inner_cap()), ("valve_cap", VC.valve_cap()), ("revolver", rv)] + srs
+    col = {"rotor": "#4080d0", "inner_cap": "#60c080", "valve_cap": "#c06080", "revolver": "#a060d0", "stopper_rubber_1": "#303030", "stopper_rubber_2": "#303030"}
     show(*[s for _, s in parts], names=[n for n, _ in parts],
          colors=[col.get(n, "#c8a040" if n.startswith("valve2_") else "#d8b860") for n, _ in parts], reset_camera=Camera.KEEP)
 
