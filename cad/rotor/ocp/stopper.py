@@ -6,6 +6,7 @@
 - C 型の部分(2026-12-05): 2 つのホルダーを、植込の中心を中心とする 2 つの同心円の間の円弧でつなぐ。内側の円は φ7.5 の筒の内側に、
   外側の円は外側に接する(半径 10 ∓ 3.75 = 6.25〜13.75)。厚さは Z 方向に C_T = 2(ケースのフランジの面から、Z 50.5〜52.5)。
   円弧は X < 0 の側を通り、2 つのゴムの中心の角度(±73.96°)の間。(最初は厚さを半径方向と取り違え、半径 9〜11・高さ 6 にしていた)
+- 穴(2026-12-05): C 型の部分の幅の中央の円(半径 10)の上の (-a, a)・(-a, -a)(135°・225°、a = 7.0711)に φ HOLE_D = 3.5 の通し穴(Z 方向)。
   ゴムと重なる所はゴムの分を抜く。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/stopper.py
@@ -23,6 +24,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 OD = 7.5  # 7 → 7.5(2026-12-05)
 V_ANGLE = 150.0  # 足の側の V 字のカットの内角
 C_T = 2.0  # C 型の部分の厚さ(Z 方向)
+HOLE_D = 3.5  # C 型の部分の穴(135°・225°)
 
 
 def stopper():
@@ -34,7 +36,19 @@ def stopper():
     c = rs[0][1].center()
     s = Pos(c.X, c.Y, SR.Z0) * Cylinder(OD / 2, SR.H, align=(Align.CENTER, Align.CENTER, Align.MIN)) - rs[0][1] - v_cut()
     out = s + s.mirror(Plane.XZ) + c_part() - rs[0][1] - rs[1][1]
+    for x, y in hole_xy():
+        out = out - Pos(x, y, SR.Z0 - 1) * Cylinder(HOLE_D / 2, SR.H + 2, align=(Align.CENTER, Align.CENTER, Align.MIN))
     return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def hole_xy():
+    """C 型の部分の穴の中心(XY): 半径 = ゴムの中心の円、135° と 225°。"""
+    import math
+
+    import revolver as RV
+
+    a = RV.FOOT_DIST / math.sqrt(2)
+    return [(-a, a), (-a, -a)]
 
 
 def c_part():
