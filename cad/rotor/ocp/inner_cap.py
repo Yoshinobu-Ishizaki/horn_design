@@ -2,6 +2,7 @@
 
 - 円板: ローターの反対側の軸(-Z 側)の側で、ケースの Z = 0 の面に接する。厚さ T = 1.5(Z -1.5〜0)、外径 OD = 25。
 - ボス(2026-12-05): 円板の外側の面(Z -1.5)から Z = BOSS_Z = -6 まで、φ BOSS_D = 9 の円柱。
+- 穴(2026-12-05): ローター(-Z 側の軸)と重なる部分を抜く。穴は軸と同じテーパ(Z -6 で φ6.8 → Z 3.5 で φ7.374)。
 - 突起(2026-12-05): 円板から Z = PLUG_Z = 3.5 まで、植込の内面(テーパ面)に接する円錐台(Z 0 で R 11 → Z 3.5 で R 10.894)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/inner_cap.py
@@ -29,7 +30,7 @@ def inner_cap():
     disc = Cylinder(OD / 2, T, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z -T〜0
     plug = Cone(R.bore_r(0.0), R.bore_r(PLUG_Z), PLUG_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z 0〜PLUG_Z、内面に接する
     boss = Pos(0, 0, -T) * Cylinder(BOSS_D / 2, -T - BOSS_Z, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z BOSS_Z〜-T
-    out = disc + plug + boss
+    out = disc + plug + boss - R.rotor()  # ローターの軸と重なる部分を抜く(軸と同じテーパの穴)
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
