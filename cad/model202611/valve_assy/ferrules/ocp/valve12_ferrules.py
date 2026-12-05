@@ -149,12 +149,26 @@ def check(fs, js, others):
             print(f"  {n}: {d:.4f}")
 
 
-def lever_parts(js=None):
-    """レバーベース 2 つ・レバーホルダ・2レバーの組 [(名前, 形)]。js: joints() の結果(なければ FIXED の桂の位置だけで決める)。"""
+def _fixed_joints():
     import numpy as np
 
-    if js is None:
-        js = {k: (np.array(p), np.array(t), pr) for k, (p, t, pr) in FIXED.items()}
+    return {k: (np.array(p), np.array(t), pr) for k, (p, t, pr) in FIXED.items()}
+
+
+def holder_location(js=None):
+    """レバーホルダの Location と、レバーベースの上の孔の中心 2 つ。"""
+    import lever_base as LB
+    import lever_holder as LH
+
+    js = js or _fixed_joints()
+    holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
+    seat = [c - LB.BAR_T / 2 * a for c, a in holes]
+    return LH.placed_location(seat[0], seat[1], -holes[0][1]), seat
+
+
+def lever_parts(js=None):
+    """レバーベース 2 つ・レバーホルダ・2レバーの組 [(名前, 形)]。js: joints() の結果(なければ FIXED の桂の位置だけで決める)。"""
+    js = js or _fixed_joints()
     fh = []
     # レバーベース(2026-12-03): F 階の第 1・2、第 2・3 の桂に。単品の X(板の厚さ)を組立の Z、管軸を X に向け、板は +Y
     import lever_base as LB
@@ -165,9 +179,7 @@ def lever_parts(js=None):
     # -X の面)に載せる。足は -Z へ(最初は +Z の面に載せたが、向きが逆だった)
     import lever_holder as LH
 
-    holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
-    seat = [c - LB.BAR_T / 2 * a for c, a in holes]
-    hloc = LH.placed_location(seat[0], seat[1], -holes[0][1])
+    hloc, seat = holder_location(js)
     fh.append(("lever_holder", hloc * LH.lever_holder()))
     print(f"lever holder: hole centres on the lever bases {[c.round(4).tolist() for c in seat]}")
     # 2レバー(2026-12-03): 2レバー・指板・鍵管を、レバーホルダの溝(lever_assy.SLOT)に、鍵管を孔と同軸に
