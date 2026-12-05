@@ -1,6 +1,7 @@
 """第 4 植込の周辺だけを表示する(2026-12-05)。
 
 - 第 4 植込: ケース(孔 6 個、valve_row.place_unit の valve4)と枝管 6 本(all_slides.valve4_knuckles、内径で切ったもの)。今のソースから作る。
+- 第 4 のローター(軸のカットの向きが第 1〜3 と違う、rotor.FLAT_ROT_V4)を x = 70 に。
 - 周辺の部品: 全体モデルを最後に表示したときの記録(--registry のフォルダ。既定は output/viewer_registry)から、第 4 のケース・枝管に
   NEAR = 3 mm 以内のもの(植込・枝管そのものは除く)。
 
@@ -23,8 +24,13 @@ def valve4_parts():
     import all_slides as A
     import valve_row as VR
 
-    case, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)
-    return [("valve4_case", case)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
+    from build123d import Pos
+
+    import rotor as R
+
+    x0 = VR.VALVES["valve4"]
+    case, _, _ = VR.place_unit(x0, knuckles=False)
+    return [("valve4_case", case)] + list(zip(A.V4_NAMES, A.valve4_knuckles())) + [("valve4_rotor", Pos(x0, 0, 0) * R.rotor(R.FLAT_ROT_V4))]
 
 
 def nearby(core, reg):
@@ -33,7 +39,7 @@ def nearby(core, reg):
     names = list(json.load(open(reg / "index.json"))["parts"])
     out = []
     for n in names:
-        if n.startswith("valve4_"):
+        if n.startswith("valve4_") or any(k in n for k in ("rotor", "cap", "revolver", "stopper")):
             continue
         s = import_brep(str(reg / f"{n}.brep"))
         b = s.bounding_box()
@@ -57,7 +63,7 @@ def main():
     print(f"nearby (<= {NEAR:g} mm, from {reg}): {[n for n, _ in near]}")
     parts = core + near
     show(*[s for _, s in parts], names=[n for n, _ in parts],
-         colors=["#c8a040" if n.startswith("valve4_") else "#d8b860" for n, _ in parts], reset_camera=Camera.KEEP)
+         colors=["#4080d0" if n == "valve4_rotor" else "#c8a040" if n.startswith("valve4_") else "#d8b860" for n, _ in parts], reset_camera=Camera.KEEP)
 
 
 if __name__ == "__main__":

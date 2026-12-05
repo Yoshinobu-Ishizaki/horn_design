@@ -12,6 +12,8 @@
 - 軸の二面カット(2026-12-05、回転子(revolver)を付けるため): +Z 側の軸を、(1, -1) に直交する 2 つの平面(中心から ±FLAT_DIST = 2.5)の
   外側で、Z = FLAT_Z0 = 58.5(最初は 58.8)〜FLAT_Z1 = 68.5(軸の先端)の範囲を切り落とす(幅 5 の二面)。
   さらに 1 面: (1, 1) に直交する平面の x, y < 0 の側(中心から FLAT_DIST = 2.5、同じ Z 範囲。距離は二面と同じとした)(2026-12-05)。
+- 第 4 のローター(2026-12-05): 軸のカット(3 面)を Z まわりに FLAT_ROT_V4 = -90° 回し、丸い部分が右下((1, -1) の向き)に残るようにする
+  (第 1〜3 は右上 (1, 1))。rotor(flat_rot=FLAT_ROT_V4)。
 - 反対側の軸(2026-12-05): 下端面(Z = Z0)から -Z へ長さ SHAFT2_L = 11、同じテーパ 1.73°(先へ細くなる)、先端の径 SHAFT2_D_MIN = 6.8。
 - 肉の逃し(2026-12-05): 下端面(Z = Z0 = 5)に、外径 RELIEF_OD = 20・内径 RELIEF_ID = 11 のリング状の溝、深さ RELIEF_DEPTH = 3(Z 5〜8。最初は 3.5)。
   上端面(Z = Z1 = 46)にも同様の溝、外径 RELIEF2_OD = 18(内径 11、深さ 3、Z 43〜46)(2026-12-05)。
@@ -35,6 +37,7 @@ Z0, Z1 = Z_F - 12.0, Z_B + 12.0  # 5〜46(2026-12-05: 8.5〜47 → 8.5〜42.5(�
 RELIEF_OD, RELIEF_ID, RELIEF_DEPTH = 20.0, 11.0, 3.0  # 下端面の肉の逃し(深さ 3.5 → 3、2026-12-05)
 RELIEF2_OD = 18.0  # 上端面の肉の逃しの外径(内径・深さは下端面と同じ)
 FLAT_DIR, FLAT_DIST, FLAT_Z0, FLAT_Z1 = (1.0, -1.0), 2.5, 58.5, 68.5  # 法線は最初 (-1, -1) としたが (1, -1) に訂正(2026-12-05)。 軸の二面カット: 面の法線(XY)、中心からの距離、Z 範囲
+FLAT_ROT_V4 = -90.0  # 第 4 のローター: 軸のカットを Z まわりに回す角度(丸い部分が右下 (1, -1) の向きに残る。第 1〜3 は右上 (1, 1))
 SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 反対側(-Z)の軸: 長さ、先端(最小)の径
 SHAFT_Z_END = 68.5  # 軸の先端の Z(2026-12-05: 径 6.5 の所 63.554 → +5 の 68.554 → 端数を切って 68.5)
 PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
@@ -67,16 +70,16 @@ def shaft2_r():
     return rb + SHAFT2_L * math.tan(math.radians(VC.TAPER_DEG)), rb
 
 
-def flats(z0=None, z1=None):
+def flats(z0=None, z1=None, rot=0.0):
     """軸のカットで切り落とす形(3 つの箱)。Z 範囲は z0〜z1(既定は FLAT_Z0〜FLAT_Z1 + 1)。"""
     from build123d import Align, Box, Pos, Rot
 
-    ang = math.degrees(math.atan2(FLAT_DIR[1], FLAT_DIR[0]))  # 法線の向き(XY)
+    ang = math.degrees(math.atan2(FLAT_DIR[1], FLAT_DIR[0])) + rot  # 法線の向き(XY)。rot: 3 面をまとめて Z まわりに回す角度
     z0 = FLAT_Z0 if z0 is None else z0
     z1 = FLAT_Z1 + 1 if z1 is None else z1
     w = 20.0
     out = None
-    cuts = [(ang, 1), (ang, -1), (math.degrees(math.atan2(-1.0, -1.0)), 1)]  # 二面(法線の +側・-側)と、(1, 1) に直交する x, y < 0 の側の面
+    cuts = [(ang, 1), (ang, -1), (math.degrees(math.atan2(-1.0, -1.0)) + rot, 1)]  # 二面(法線の +側・-側)と、(1, 1) に直交する x, y < 0 の側の面
     for a, sgn in cuts:
         b = Pos(0, 0, z0) * Rot(0, 0, a) * Pos(sgn * (FLAT_DIST + w / 2), 0, 0) * Box(w, w, z1 - z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
         out = b if out is None else out + b
@@ -94,7 +97,7 @@ def passage(z):
     return sweep(prof, path, transition=Transition.RIGHT)
 
 
-def rotor():
+def rotor(flat_rot=0.0):
     from build123d import Align, Cone, Cylinder, Plane, Pos
 
     body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
@@ -105,7 +108,7 @@ def rotor():
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     body = body - Pos(0, 0, Z0) * (Cylinder(RELIEF_OD / 2, RELIEF_DEPTH, align=al) - Cylinder(RELIEF_ID / 2, RELIEF_DEPTH, align=al))  # 肉の逃し
     body = body - Pos(0, 0, Z1 - RELIEF_DEPTH) * (Cylinder(RELIEF2_OD / 2, RELIEF_DEPTH, align=al) - Cylinder(RELIEF_ID / 2, RELIEF_DEPTH, align=al))  # 上端面の肉の逃し
-    body = body - flats()  # 軸の二面カット
+    body = body - flats(rot=flat_rot)  # 軸のカット(flat_rot: 3 面の向きを Z まわりに回す。第 4 は FLAT_ROT_V4)
     for z in (Z_F, Z_B):
         pa = passage(z)
         body = body - pa - pa.mirror(Plane.XZ)
