@@ -4,7 +4,7 @@
 (z = ±(2.5 - 0.5) = ±2、厚さ 4)。球の中心が原点。
 外輪(outer): それを囲む φ7(OUTER_D)の球を z = ±1(OUTER_H)で切り、内側の φ5 の球を抜いたもの(内側の球面で内球と接する)。
   2026-12-06: φ8・±1.5 → φ6・±1 → φ7(内球 φ5 に合わせて)→ 厚さ 2.5(±1.25)。
-  X 方向から見て、外輪と軸の境界 (y0, ±1.25) から Y 軸に対して 30° の線で、軸の根元の角を切る(chamfer_cut)。
+  X 方向から見て、(y0 + 1 = 3.4495, ±1.25) から Y 軸に対して 30° の線で、軸の根元の角を切る(chamfer_cut。始点は 2026-12-06 に y0 から +1)。
   軸(rod): +Y へ φ5(ROD_D)の円柱を y = ROD_END まで(軸は Y 軸)。根元は平らで、X 方向から見て φ7 の円に接する位置
     (y = √(3.5² - 2.5²) = 2.4495。根元の円が φ7 の球面に乗る)。外輪と一体。
     球面へなめらかにつなぐ首は、一旦なし(2026-12-06)。
@@ -19,6 +19,7 @@ CUT = 0.5  # 上下の頂点から切る位置まで
 OUTER_D = 7.0  # 8 → 6 → 7(2026-12-06)
 OUTER_H = 1.25  # 外輪を切る面の z(±)。厚さ 2 → 2.5(2026-12-06)
 CHAMFER_DEG = 30.0  # X 方向から見た、外輪と軸の境界を切る線の角度(Y 軸から)
+CHAMFER_SHIFT = 1.0  # 切る線の始点を、軸の根元 y0 から +Y へずらす量(2026-12-06)
 ROD_D = 5.0  # 3 → 5(2026-12-06)
 ROD_END = 10.0  # 軸の先端の y
 
@@ -50,12 +51,12 @@ def outer():
 
 
 def chamfer_cut():
-    """X 方向から見て、外輪の上下の面と軸の根元の境界 (y0, ±OUTER_H) から、Y 軸に対して CHAMFER_DEG の線より外を切る(X 方向に押し出した形)。"""
+    """X 方向から見て、(軸の根元 y0 + CHAMFER_SHIFT, ±OUTER_H) から、Y 軸に対して CHAMFER_DEG の線より外を切る(X 方向に押し出した形)。"""
     import math
 
     from build123d import Plane, Polygon, extrude
 
-    y0, h, t = rod_start(), OUTER_H, math.tan(math.radians(CHAMFER_DEG))
+    y0, h, t = rod_start() + CHAMFER_SHIFT, OUTER_H, math.tan(math.radians(CHAMFER_DEG))
     y1, big = ROD_END + 5, 50.0
     out = None
     for sgn in (1, -1):
