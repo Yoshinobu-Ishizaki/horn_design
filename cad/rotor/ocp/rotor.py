@@ -7,8 +7,8 @@
   PASS_OUT)。内径 PASS_D = 12.0 の円でスイープ(角は留め継ぎ、Transition.RIGHT)して本体から引く。
   Y = 6.5 の直線の部分は、ロータの外面を +Y 側で突き抜ける(それで良い、ユーザー確認)。
 - 軸(2026-12-05): 植込のボスの穴(下の小径部の穴)に入る軸。上端面(Z = Z1)から +Z へ。テーパは穴の内面と同じ面
-  (ケースの座標で z = 0 で R 3.75、z = -11 で R 3.418。組立の R = 3.75 + (47 - Z)·tan 1.73°)。細い方の径が SHAFT_D_END = 6.5 に
-  なる所まで伸ばし、さらに SHAFT_EXTRA = 5 延長(同じテーパ)。
+  (ケースの座標で z = 0 で R 3.75、z = -11 で R 3.418。組立の R = 3.75 + (47 - Z)·tan 1.73°)。先端は Z = SHAFT_Z_END = 68.5
+  (最初は細い方の径が 6.5 になる所 63.554、短すぎたので +5、長さが中途半端なので 68.5 で止めた)。
 - 同じ形の通路を XZ 平面に対称に(Y = -6.5、225° と 315° の口をつなぐ)、各階に(2026-12-05)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
@@ -26,8 +26,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z_F, Z_B = 17.0, 34.0  # F 管の階(1 階)、B 管の階(2 階)
 Z0, Z1 = Z_F - 12.0, Z_B + 12.0  # 5〜46(2026-12-05: 8.5〜47 → 8.5〜42.5(試し)→ 上下に 3.5 ずつ広げた)
-SHAFT_D_END = 6.5  # 軸を、径がこの値になる所まで伸ばし、
-SHAFT_EXTRA = 5.0  # さらに同じテーパで延長する長さ(2026-12-05: 短すぎたので 5 延長)
+SHAFT_Z_END = 68.5  # 軸の先端の Z(2026-12-05: 径 6.5 の所 63.554 → +5 の 68.554 → 端数を切って 68.5)
 PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
 
 
@@ -46,10 +45,8 @@ def shaft_r(z):
 
 
 def shaft_end():
-    """軸の細い端の Z(径が SHAFT_D_END になる所 + SHAFT_EXTRA)。"""
-    import valve_case as VC
-
-    return 47.0 + (VC.R_NECK_IN_TOP - SHAFT_D_END / 2) / math.tan(math.radians(VC.TAPER_DEG)) + SHAFT_EXTRA
+    """軸の細い端の Z。"""
+    return SHAFT_Z_END
 
 
 def passage(z):
