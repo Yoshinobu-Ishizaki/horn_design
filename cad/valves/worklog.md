@@ -91,3 +91,4 @@
 | 51 | 2026-12-05 17:55:21 (epoch 1796460921) | 枝管の内径への飛び出しを切る(第 1〜4) | bore_cut.py を追加(ケースの内径のテーパ面の内側の円錐台を引く)。valve_row.build_row と all_slides.valve4_knuckles で使う(キャッシュの名前 valve4_knuckles は v4_cut、ソースは all_slides.py から辿る)。詳細は cad/rotor/worklog.md |
 | 52 | 2026-12-05 18:10:57 (epoch 1796461857) | ケースの内側の底のボスを 1 高く(ローターの端面に当てる) | valve_case.BOSS_TOP = 1(0 から)。全ケース(第 1〜4)に効く。詳細は cad/rotor/worklog.md。全体モデルは次の表示でキャッシュの作り直し |
 | 53 | 2026-12-05 19:35:15 (epoch 1796466915) | ケースにストッパーの取付けの穴 | valve_case.stopper_holes: φ3、軸から 10、ケースの座標 ±45°、z -3.5〜-0.5。全ケース。詳細は cad/rotor/worklog.md。全体モデルは次の表示でキャッシュの作り直し |
+| 54 | 2026-12-05 19:44:14 (epoch 1796467454) | ストッパーの取付けの穴を軸から 9 に | valve_case.STOP_HOLE_R 10 → 9 |
