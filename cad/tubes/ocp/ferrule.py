@@ -30,8 +30,8 @@ VARIANTS = {
 }
 
 
-def _bead(zc: float):
-    w = BEAD_W / 2
+def _bead(zc: float, r: float = R):
+    w, R = BEAD_W / 2, r
     with BuildSketch(Plane.XZ) as sk:  # x=半径、y=軸方向 Z
         with BuildLine():
             Line((R, zc - w), (R + BEAD_H, zc))
@@ -41,15 +41,15 @@ def _bead(zc: float):
     return revolve(sk.sketch, Axis.Z)
 
 
-def ferrule(length: float, beads=None, decor: bool = True):
-    """decor=False で飾り線を作らない(組立で重いとき用。管だけの形になる)。"""
+def ferrule(length: float, beads=None, decor: bool = True, od: float = OD, id_: float = ID):
+    """decor=False で飾り線を作らない(組立で重いとき用。管だけの形になる)。od・id_ で外径・内径を変えられる(2026-12-05、既定は 13.6 / 12.8)。"""
     beads = VARIANTS[length] if beads is None else beads
     if not decor:
         beads = []
-    solid = Cylinder(R, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    solid = Cylinder(od / 2, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for zc in beads:
-        solid = solid + _bead(zc)
-    return solid - Cylinder(ID / 2, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        solid = solid + _bead(zc, od / 2)
+    return solid - Cylinder(id_ / 2, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
 
 
 def main():

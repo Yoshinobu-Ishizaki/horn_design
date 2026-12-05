@@ -53,7 +53,13 @@ def hook(M, branch, others):
         VF.check(fs, js, [x for x in allp if x[0] not in js])
         FS.check_outers(os_, allp, OUTERS)
         raise SystemExit(0)
-    return branch, p0 + [s for _, s, _ in os_], n0 + [k for k, _, _ in os_], c0 + [OUTER_COLOR] * len(os_)
+    # 1番管と 2番管の継ぎ目の桂(2026-12-05、branch2/ocp/branch1_ferrule.py)
+    import branch1_ferrule as BF
+
+    bf, bfi = BF.parts(M)
+    BF.report(bf, bfi)
+    return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],
+            c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf))
 
 
 def main() -> None:
