@@ -6,6 +6,9 @@
   下の小径部の穴は R3.75(z=0)から R3.418(z=-11)へ同じテーパー(ボスの上面まで延長)
   穴(枝管の取り付け口): 軸が中心軸を通る方向 ±45°(+X+Y 方向と +X-Y 方向)、R6、全貫通。
 2 つの穴の段(平面)の間隔は 17(元の FreeCAD と同じ。一度 17.2 にしたが 17 に戻した)。下の段 z=13、上の段 z=30。
+ストッパーの取付けの穴(2026-12-05): フランジの面(z = -3.5)から z = Z_BORE_END(-0.5)まで φ STOP_HOLE_D = 3、軸から STOP_HOLE_R = 10、
+  ケースの座標の角度 ±45°(組立では反転するので (-a, ±a)。cad/rotor の stopper の φ3.5 の穴と同心)。内側(半径 8.5〜9.565)は穴の底が
+  内径の底の面(z = -0.5)と同じ高さなので、内径の中へ開く。
 """
 
 import math
@@ -25,6 +28,7 @@ R_HOLE = 6.0
 Z_LOW = 13.0
 SPACING = 17.0
 HOLE_ANGLES = (45.0, -45.0)  # 穴の軸の方向(Z まわり、+X から)
+STOP_HOLE_D, STOP_HOLE_R, STOP_HOLE_ANGLES = 3.0, 10.0, (45.0, -45.0)  # ストッパーの取付けの穴(径、軸からの距離、角度)
 
 
 def profile_points():
@@ -46,6 +50,16 @@ def profile_points():
     ]
 
 
+def stopper_holes():
+    """ストッパーの取付けの穴(フランジの面 z = -3.5 から z = Z_BORE_END まで)。"""
+    out = None
+    for ang in STOP_HOLE_ANGLES:
+        a = math.radians(ang)
+        h = Pos(STOP_HOLE_R * math.cos(a), STOP_HOLE_R * math.sin(a), -3.5) * Cylinder(STOP_HOLE_D / 2, Z_BORE_END + 3.5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        out = h if out is None else out + h
+    return out
+
+
 def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None):
     """openings=None: 各段に ±45° の貫通穴(4 か所の開口)。
     openings = {z: [角度, ...]}: その段(z)は、軸から外向きに、指定した角度(Z まわり、+X から。ケースの座標)の穴だけを開ける
@@ -57,6 +71,7 @@ def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None):
                 Line(a, b)
         make_face()
     body = revolve(sk.sketch, Axis.Z)
+    body = body - stopper_holes()
     if openings is None:
         for z in (z_low, z_low + spacing):
             for ang in HOLE_ANGLES:
