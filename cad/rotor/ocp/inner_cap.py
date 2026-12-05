@@ -1,6 +1,7 @@
 """中ブタ(inner cap、2026-12-05〜)。組立の座標(rotor.py と同じ): 軸は Z、ケースの開口側の端面が Z = 0。
 
 - 円板: ローターの反対側の軸(-Z 側)の側で、ケースの Z = 0 の面に接する。厚さ T = 1.5(Z -1.5〜0)、外径 OD = 25。
+- ボス(2026-12-05): 円板の外側の面(Z -1.5)から Z = BOSS_Z = -6 まで、φ BOSS_D = 9 の円柱。
 - 突起(2026-12-05): 円板から Z = PLUG_Z = 3.5 まで、植込の内面(テーパ面)に接する円錐台(Z 0 で R 11 → Z 3.5 で R 10.894)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/inner_cap.py
@@ -17,16 +18,18 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 T, OD = 1.5, 25.0
 PLUG_Z = 3.5  # ケースの内側へ入る突起の先端の Z
+BOSS_D, BOSS_Z = 9.0, -6.0  # 外側のボスの径、先端の Z
 
 
 def inner_cap():
-    from build123d import Align, Cone, Cylinder
+    from build123d import Align, Cone, Cylinder, Pos
 
     import rotor as R
 
     disc = Cylinder(OD / 2, T, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z -T〜0
     plug = Cone(R.bore_r(0.0), R.bore_r(PLUG_Z), PLUG_Z, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z 0〜PLUG_Z、内面に接する
-    out = disc + plug
+    boss = Pos(0, 0, -T) * Cylinder(BOSS_D / 2, -T - BOSS_Z, align=(Align.CENTER, Align.CENTER, Align.MAX))  # Z BOSS_Z〜-T
+    out = disc + plug + boss
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
