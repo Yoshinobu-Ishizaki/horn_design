@@ -6,6 +6,9 @@
   直線 → 中心から 45° の向きの線(45° の線と Y = 6.5 の交点 (±6.5, 6.5) でつなぐ、角はとがったまま)。外側の端はロータの外まで(中心から
   PASS_OUT)。内径 PASS_D = 12.0 の円でスイープ(角は留め継ぎ、Transition.RIGHT)して本体から引く。
   Y = 6.5 の直線の部分は、ロータの外面を +Y 側で突き抜ける(それで良い、ユーザー確認)。
+- 軸(2026-12-05): 植込のボスの穴(下の小径部の穴)に入る軸。上端面(Z = Z1)から +Z へ。テーパは穴の内面と同じ面
+  (ケースの座標で z = 0 で R 3.75、z = -11 で R 3.418。組立の R = 3.75 + (47 - Z)·tan 1.73°)。細い方の径が SHAFT_D_END = 6.5 に
+  なる所まで伸ばす。
 - 同じ形の通路を XZ 平面に対称に(Y = -6.5、225° と 315° の口をつなぐ)、各階に(2026-12-05)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
@@ -23,6 +26,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z_F, Z_B = 17.0, 34.0  # F 管の階(1 階)、B 管の階(2 階)
 Z0, Z1 = Z_F - 12.0, Z_B + 12.0  # 5〜46(2026-12-05: 8.5〜47 → 8.5〜42.5(試し)→ 上下に 3.5 ずつ広げた)
+SHAFT_D_END = 6.5  # 軸の細い端の径
 PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
 
 
@@ -31,6 +35,20 @@ def bore_r(z):
     import valve_case as VC
 
     return VC.R_TOP_IN - z * math.tan(math.radians(VC.TAPER_DEG))
+
+
+def shaft_r(z):
+    """組立の Z での、ボスの穴の内面(= 軸の外面)の半径。"""
+    import valve_case as VC
+
+    return VC.R_NECK_IN_TOP + (47.0 - z) * math.tan(math.radians(VC.TAPER_DEG))
+
+
+def shaft_end():
+    """軸の細い端の Z(径が SHAFT_D_END になる所)。"""
+    import valve_case as VC
+
+    return 47.0 + (VC.R_NECK_IN_TOP - SHAFT_D_END / 2) / math.tan(math.radians(VC.TAPER_DEG))
 
 
 def passage(z):
@@ -48,10 +66,12 @@ def rotor():
     from build123d import Align, Cone, Plane, Pos
 
     body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    z2 = shaft_end()
+    body = body + Pos(0, 0, Z1) * Cone(shaft_r(Z1), shaft_r(z2), z2 - Z1, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 軸
     for z in (Z_F, Z_B):
         pa = passage(z)
         body = body - pa - pa.mirror(Plane.XZ)
-    return body
+    return body.solids()[0] if len(body.solids()) == 1 else body
 
 
 def main():
@@ -64,6 +84,8 @@ def main():
     for z in (Z_F, Z_B):
         pa = passage(z)
         print(f"passage z {z:g}: valid {pa.is_valid}, volume {pa.volume:.4f}; Y = {PASS_Y:g} line reaches y {PASS_Y + PASS_D / 2:g} (rotor R {bore_r(z):.4f})")
+    z2 = shaft_end()
+    print(f"shaft: Z {Z1:g}..{z2:.4f}, length {z2 - Z1:.4f}, D {2 * shaft_r(Z1):.4f} -> {2 * shaft_r(z2):.4f}")
     print(f"rotor: z {Z0:g}..{Z1:g}, R {bore_r(Z0):.4f} -> {bore_r(Z1):.4f} (D {2 * bore_r(Z0):.4f} -> {2 * bore_r(Z1):.4f}); solids {len(r.solids())}, valid {r.is_valid}, volume {r.volume:.4f}")
     parts.append(("rotor", r))
     col = ["#c8a040" if n.startswith("valve2_") else "#4080d0" if n == "rotor" else "#d8b860" for n, _ in parts]
