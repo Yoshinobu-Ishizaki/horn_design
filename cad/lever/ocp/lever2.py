@@ -88,11 +88,37 @@ def tip_centre():
     return (top.position_at(1) + inner.position_at(1)) / 2
 
 
-def lever2():
-    from build123d import Align, Cylinder, Pos, Rot, extrude
+def lever_face():
+    """U 字と腕を 1 つの輪郭にした断面(XY、傾けたあと、孔あき)。U と腕を別々に押し出して融合すると、融合した形は正しくても、
+    動かす(Location を掛ける)と BRepCheck で不正になった(2026-12-05)ので、1 枚の面にして 1 回で押し出す。
+    U の上の辺と腕の付け根の直線は同じ直線なので 1 本にする。"""
+    import math
 
-    u = Rot(0, 0, TILT) * extrude(section(), THICK, dir=(0, 0, 1))
-    out = u + extrude(arm_face(), THICK, dir=(0, 0, 1))
+    from build123d import Bezier, Circle, Face, Line, Side, ThreePointArc, Wire
+
+    th = math.radians(TILT)
+
+    def rot(x, y):
+        return (x * math.cos(th) - y * math.sin(th), x * math.sin(th) + y * math.cos(th))
+
+    r, s = U_R, U_STRAIGHT
+    tl, bl, br, lm = rot(0, r), rot(0, -r), rot(s, -r), rot(-r, 0)
+    q0 = rot(s, r - ARM_W)  # 腕の内側の付け根(U の右端の辺の上)
+    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)
+    a, b = top.position_at(0), top.position_at(1)
+    pa, pb = inner.position_at(0), inner.position_at(1)
+    m = (b + pb) / 2
+    tip = ThreePointArc(b, m + TIP_R * top.tangent_at(1), pb)
+    edges = ([Line(tl, a), top, tip] + list(reversed(inner.edges()))
+             + [Line(pa, q0), Line(q0, br), Line(br, bl), ThreePointArc(bl, lm, tl)])
+    return Face(Wire(edges)) - Circle(HOLE_D / 2)
+
+
+def lever2():
+    from build123d import Align, Cylinder, Pos, extrude
+
+    out = extrude(lever_face(), THICK, dir=(0, 0, 1))
     m = tip_centre()
     out = out + Pos(m.X, m.Y, THICK) * Cylinder(BOSS_D / 2, BOSS_H, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 先端の突起
     return out.solids()[0] if len(out.solids()) == 1 else out

@@ -52,8 +52,8 @@ def mount_xs():
     return [DEPTH / 2 - MOUNT_OFFSET, DEPTH / 2 + MOUNT_OFFSET]
 
 
-def placed(c1, c2, up):
-    """組立に置いたレバーホルダ。c1・c2: 取付けの孔(x 小・大の順)の中心を合わせる点(相手の座面の上)、up: 相手からホルダへ向かう向き。
+def placed_location(c1, c2, up):
+    """組立に置いたレバーホルダの位置(Location)。c1・c2: 取付けの孔(x 小・大の順)の中心を合わせる点(相手の座面の上)、up: 相手からホルダへ向かう向き。
     天井の外側の面(単品の y = HEIGHT)を座面に、孔の中心を c1・c2 に合わせる。単品の X = c1 → c2、Y = -up(足は相手と反対の側へ)、Z = X × Y。"""
     import numpy as np
     from build123d import Location, Plane, Vector
@@ -66,7 +66,17 @@ def placed(c1, c2, up):
     if abs(np.linalg.norm(c2 - c1) - (xs[1] - xs[0])) > 1e-6:
         print(f"warning: hole pitch {np.linalg.norm(c2 - c1):.4f} != {xs[1] - xs[0]:g}")
     o = c1 - xs[0] * x - HEIGHT * y - WIDTH / 2 * z
-    return Location(Plane(origin=Vector(*o), x_dir=Vector(*x), z_dir=Vector(*z))) * lever_holder()
+    return Location(Plane(origin=Vector(*o), x_dir=Vector(*x), z_dir=Vector(*z)))
+
+
+def placed(c1, c2, up):
+    """組立に置いたレバーホルダ(位置の決め方は placed_location)。"""
+    return placed_location(c1, c2, up) * lever_holder()
+
+
+def slot_pivot(slot):
+    """溝 slot(1〜3)の中央での孔の軸上の点(単品の座標)。軸は X。"""
+    return ((slot - 1) * (LEG_T + GAP) + LEG_T + GAP / 2, 0.0, WIDTH / 2)
 
 
 def main():

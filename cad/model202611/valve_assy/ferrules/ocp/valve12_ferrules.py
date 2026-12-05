@@ -175,8 +175,13 @@ def hook(M, branch, others, check=True):
 
     holes = sorted((LB.placed_hole(js[k][0]) for k in LEVER_ON), key=lambda h: h[0][0])
     seat = [c - LB.BAR_T / 2 * a for c, a in holes]
-    fh.append(("lever_holder", LH.placed(seat[0], seat[1], -holes[0][1])))
+    hloc = LH.placed_location(seat[0], seat[1], -holes[0][1])
+    fh.append(("lever_holder", hloc * LH.lever_holder()))
     print(f"lever holder: hole centres on the lever bases {[c.round(4).tolist() for c in seat]}")
+    # 2レバー(2026-12-03): 2レバー・指板・鍵管を、レバーホルダの溝(lever_assy.SLOT)に、鍵管を孔と同軸に
+    import lever_assy as LA
+
+    fh += LA.parts(hloc)
     for n, x in fh:
         print(f"{n}: valid {x.is_valid}, volume {x.volume:.4f}")
     return (branch, p0 + [s for _, s in fs] + [x for _, x in fh], n0 + [n for n, _ in fs] + [n for n, _ in fh],

@@ -17,6 +17,7 @@
 | 8 | 2026-12-02 22:24:00 (epoch 1796217840) | 主管抜差頭と F管抜差頭と中管との接続部に L10 で片側飾りの桂。飾りは U 字頭側。U 字頭との嵌合長さを 4 mm | `BOW_ENDS` を足した: main_bow_centerline・f_slide_bow_centerline の両端(U 字管 ↔ 中管の端面)。桂は `ferrule(10)`(飾り線は端から 3)で、飾りの側の端を U 字管へ向け、U 字管に 4・中管に 6 かかる(飾り線は継ぎ目から U 字管側へ 1)。U の脚の直線は 5 なので、4 は直線の中。確認: 4 個とも U 字管・中管と距離 0・重なり 0、valid、体積 166.8684。近い部品: mbow_1 ↔ f_route_r 8.163、mbow_2 ↔ f_route_r 7.237、**fbow_1 ↔ 吹込管 3.685**、fbow_1 ↔ fr_r_36 の桂 6.363、fbow_2 は 10 mm 以内になし。桂は全部で 22 個。`--check` 3 分 11 秒 |
 | 9 | 2026-12-02 22:37:55 (epoch 1796218675) | 「主管抜差や F管抜差への桂や外管は管体組立のレベル」 | #8 の抜差頭の桂 4 個(`BOW_ENDS`)をこのファイルから外し、管体組立へ移した(body_assy/f_slide/ocp/f_slide_fit.py・body_assy/main_slide/ocp/main_slide_fit.py)。ここの桂は L8 の 18 個に戻る。表示の入口は main_slide_fit.py |
 | 10 | 2026-12-03 01:24:05 (epoch 1796228645) | レバーベースを F 管側の第 1・2、第 2・3 の桂に(cad/lever_base/worklog.md #4) | hook の戻り値にレバーベース 2 個を足した(`LEVER_ON`)。桂の飾り線と 0.6934 mm³ 重なる |
+| 11 | 2026-12-05 17:00:11 (epoch 1796457611) | 2レバーを管体組立に配置 | hook で、レバーホルダの位置(lever_holder.placed_location)から cad/lever/ocp/lever_assy.parts を足す(lever2・lever2_finger_plate・lever2_key_tube)。腕は -Z へ、指板は +Y 側。valid、重なりなし |
 
 ## 経過
 
