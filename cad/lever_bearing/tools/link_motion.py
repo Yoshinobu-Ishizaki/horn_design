@@ -4,8 +4,8 @@
 - レバー(突起の球の中心 B)は鍵管の軸(組立の X に平行)のまわりに回る。B の x は変わらない。
 - 連絡棒(球の中心どうしの距離 L)は一定。
 
-  solve: ローターが 45° 回ったとき(足が 0°)に連絡棒が Z の平面に平行(A と B の z が同じ)になる、突起の軸の z(静止のとき)を求め、
-         2レバーの ARM_DROP をいくつにすればよいかを出す。
+  solve: 回転の両端(ローター 0° と 90°)の連絡棒の傾き(水平から)の平均が 0 になる、突起の軸の z(静止のとき)を求め、
+         0.1 刻みに丸めて、2レバーの ARM_DROP をいくつにすればよいかを出す(2026-12-06。最初は「45° で水平」だったが指示の修正)。
   table: 今の形で、ローターの角度ごとのレバーの角度と連絡棒の傾き。
 
     uv run python cad/lever_bearing/tools/link_motion.py [solve|table]
@@ -58,27 +58,36 @@ def lever_angle(a, b0, P, L):
     return brentq(g, phis[i], phis[i + 1])
 
 
+def tilt(a, b):
+    d = b - a
+    return math.degrees(math.atan2(d[2], math.hypot(d[0], d[1])))
+
+
+def end_tilts(a0, b0, P):
+    """ローター 0° と 90° の連絡棒の傾き。"""
+    L = np.linalg.norm(a0 - b0)
+    a1 = rotor_point(a0, 90.0)
+    b1 = lever_point(b0, P, lever_angle(a1, b0, P, L))
+    return tilt(a0, b0), tilt(a1, b1)
+
+
 def solve():
-    a0, b0, P = geometry()
-    a1 = rotor_point(a0, 45.0)
-
-    def resid(z0):
-        b = b0.copy()
-        b[2] = z0
-        L = np.linalg.norm(a0 - b)
-        r = math.hypot(b[1] - P[0], b[2] - P[1])
-        if r < a1[2] - P[1]:
-            return None
-        y1 = P[0] + math.sqrt(r * r - (a1[2] - P[1]) ** 2)
-        return np.linalg.norm(a1 - np.array([b[0], y1, a1[2]])) - L
-
-    zs = [z for z in np.arange(b0[2] - 5, b0[2] + 5, 0.01) if resid(z) is not None]
-    vals = [resid(z) for z in zs]
-    i = next(k for k in range(len(vals) - 1) if vals[k] * vals[k + 1] <= 0)
-    z0 = brentq(resid, zs[i], zs[i + 1])
     import lever2 as LV
 
-    print(f"突起の軸の z: 今 {b0[2]:.6f} → {z0:.6f}({z0 - b0[2]:+.6f})。ARM_DROP {LV.ARM_DROP:g} → {LV.ARM_DROP + z0 - b0[2]:.6f}")
+    a0, b0, P = geometry()
+
+    def mean(z0):
+        b = b0.copy()
+        b[2] = z0
+        return sum(end_tilts(a0, b, P)) / 2
+
+    z_exact = brentq(mean, b0[2] - 5, b0[2] + 5)
+    z0 = round(z_exact, 1)
+    b = b0.copy()
+    b[2] = z0
+    t0, t1 = end_tilts(a0, b, P)
+    print(f"平均 0 の z {z_exact:.6f} → 0.1 刻み {z0:.1f}(両端の傾き {t0:+.4f}°・{t1:+.4f}°、平均 {(t0 + t1) / 2:+.4f}°)")
+    print(f"突起の軸の z: 今 {b0[2]:.6f} → {z0:.1f}({z0 - b0[2]:+.6f})。ARM_DROP {LV.ARM_DROP:.6f} → {LV.ARM_DROP + z0 - b0[2]:.6f}")
 
 
 def table():
