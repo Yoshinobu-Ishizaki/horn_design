@@ -3,6 +3,8 @@
 - 円筒: Z = Z0 = 58.5〜Z1 = 69、外径 OD = 10(最初は 11)。
 - 腕の先の円筒(2026-12-05): 中心は 45° の線上 (c, c)、軸からの距離 PIN_DIST = 7.5(c = 5.303)、半径 PIN_R = 3、同じ Z 範囲。
   本体(R 5)と 0.5 重なってつながる。(最初は中心 (7.5, 7.5) としたが、指示の間違いで距離 7.5 に訂正)
+- 足(2026-12-05): 腕の先の円筒の下(Z の小さい側)へ、φ FOOT_D = 4・長さ FOOT_L = 7(Z 51.5〜58.5)。中心 (f, f) は、いちばん外側が
+  腕の先の円筒(φ6)と同じ(軸から 10.5)になる位置: 軸から 8.5、f = 6.0104。
 - 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
@@ -21,6 +23,8 @@ Z0, Z1 = 58.5, 69.0
 OD = 10.0  # 11 → 10(2026-12-05)
 PIN_DIST, PIN_R = 7.5, 3.0  # 腕の先の円筒: 中心からの距離(45° の線上 (c, c))、半径
 PIN_C = (PIN_DIST / 2**0.5, PIN_DIST / 2**0.5)
+FOOT_D, FOOT_L = 4.0, 7.0  # 足: 径、長さ(-Z へ)
+FOOT_DIST = PIN_DIST + PIN_R - FOOT_D / 2  # 足の中心の軸からの距離(外側を腕の先の円筒にそろえる)
 
 
 def hole():
@@ -40,6 +44,8 @@ def revolver():
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=al) - hole()
     out = out + Pos(PIN_C[0], PIN_C[1], Z0) * Cylinder(PIN_R, Z1 - Z0, align=al)
+    f = FOOT_DIST / 2**0.5
+    out = out + Pos(f, f, Z0) * Cylinder(FOOT_D / 2, FOOT_L, align=(Align.CENTER, Align.CENTER, Align.MAX))  # 足
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
