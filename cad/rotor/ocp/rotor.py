@@ -11,6 +11,7 @@
   (最初は細い方の径が 6.5 になる所 63.554、短すぎたので +5、長さが中途半端なので 68.5 で止めた)。
 - 反対側の軸(2026-12-05): 下端面(Z = Z0)から -Z へ長さ SHAFT2_L = 11、同じテーパ 1.73°(先へ細くなる)、先端の径 SHAFT2_D_MIN = 6.8。
 - 肉の逃し(2026-12-05): 下端面(Z = Z0 = 5)に、外径 RELIEF_OD = 20・内径 RELIEF_ID = 11 のリング状の溝、深さ RELIEF_DEPTH = 3(Z 5〜8。最初は 3.5)。
+  上端面(Z = Z1 = 46)にも同様の溝、外径 RELIEF2_OD = 18(内径 11、深さ 3、Z 43〜46)(2026-12-05)。
 - 同じ形の通路を XZ 平面に対称に(Y = -6.5、225° と 315° の口をつなぐ)、各階に(2026-12-05)。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/rotor.py
@@ -29,6 +30,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 Z_F, Z_B = 17.0, 34.0  # F 管の階(1 階)、B 管の階(2 階)
 Z0, Z1 = Z_F - 12.0, Z_B + 12.0  # 5〜46(2026-12-05: 8.5〜47 → 8.5〜42.5(試し)→ 上下に 3.5 ずつ広げた)
 RELIEF_OD, RELIEF_ID, RELIEF_DEPTH = 20.0, 11.0, 3.0  # 下端面の肉の逃し(深さ 3.5 → 3、2026-12-05)
+RELIEF2_OD = 18.0  # 上端面の肉の逃しの外径(内径・深さは下端面と同じ)
 SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 反対側(-Z)の軸: 長さ、先端(最小)の径
 SHAFT_Z_END = 68.5  # 軸の先端の Z(2026-12-05: 径 6.5 の所 63.554 → +5 の 68.554 → 端数を切って 68.5)
 PASS_Y, PASS_D, PASS_OUT = 6.5, 12.0, 20.0  # 通路: X 方向の直線の Y、内径、45°・135° の線の外側の端(中心から)
@@ -82,6 +84,7 @@ def rotor():
     body = body + Pos(0, 0, Z0 - SHAFT2_L) * Cone(r2b, r2a, SHAFT2_L, align=(Align.CENTER, Align.CENTER, Align.MIN))  # 反対側の軸
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     body = body - Pos(0, 0, Z0) * (Cylinder(RELIEF_OD / 2, RELIEF_DEPTH, align=al) - Cylinder(RELIEF_ID / 2, RELIEF_DEPTH, align=al))  # 肉の逃し
+    body = body - Pos(0, 0, Z1 - RELIEF_DEPTH) * (Cylinder(RELIEF2_OD / 2, RELIEF_DEPTH, align=al) - Cylinder(RELIEF_ID / 2, RELIEF_DEPTH, align=al))  # 上端面の肉の逃し
     for z in (Z_F, Z_B):
         pa = passage(z)
         body = body - pa - pa.mirror(Plane.XZ)
