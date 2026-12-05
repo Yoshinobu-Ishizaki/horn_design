@@ -1,0 +1,62 @@
+"""回転子(revolver、2026-12-05〜)。ローターの +Z 側の軸の先(カットした部分)にはめる。組立の座標は rotor.py と同じ。
+
+- 円筒: Z = Z0 = 58.5〜Z1 = 69、外径 OD = 11。
+- 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
+
+    python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
+表示は第2植込組立・ローター・中ブタ・バルブキャップと一緒。
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import valve2_assy  # noqa: E402,F401  (import パスを整える)
+
+Z0, Z1 = 58.5, 69.0
+OD = 11.0
+
+
+def hole():
+    """ローターの軸と同じ形の穴(Z0 - 1〜Z1 + 1)。"""
+    from build123d import Align, Cone, Pos
+
+    import rotor as R
+
+    a, b = Z0 - 1, Z1 + 1
+    cone = Pos(0, 0, a) * Cone(R.shaft_r(a), R.shaft_r(b), b - a, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return cone - R.flats(a - 1, b + 1)
+
+
+def revolver():
+    from build123d import Align, Cylinder, Pos
+
+    out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=(Align.CENTER, Align.CENTER, Align.MIN)) - hole()
+    return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def main():
+    from ocp_vscode import Camera
+
+    import inner_cap as IC
+    import rotor as R
+    import valve_cap as VC
+    from bope_claude_cad.viewer import show
+
+    parts = valve2_assy.build()
+    r, rv = R.rotor(), revolver()
+    case = dict(parts)["valve2_case"]
+    x = rv & r
+    print(f"revolver: Z {Z0:g}..{Z1:g}, OD {OD:g}; hole = rotor shaft (taper extended to Z {Z1:g}: D {2 * R.shaft_r(Z0):.4f} -> {2 * R.shaft_r(Z1):.4f}, 3 flats); "
+          f"valid {rv.is_valid}, volume {rv.volume:.4f}; distance to the rotor {rv.distance_to(r):.2e}, overlap {x.volume if x is not None else 0:.2e}; "
+          f"distance to the case {rv.distance_to(case):.4f}")
+    parts += [("rotor", r), ("inner_cap", IC.inner_cap()), ("valve_cap", VC.valve_cap()), ("revolver", rv)]
+    col = {"rotor": "#4080d0", "inner_cap": "#60c080", "valve_cap": "#c06080", "revolver": "#a060d0"}
+    show(*[s for _, s in parts], names=[n for n, _ in parts],
+         colors=[col.get(n, "#c8a040" if n.startswith("valve2_") else "#d8b860") for n, _ in parts], reset_camera=Camera.KEEP)
+
+
+if __name__ == "__main__":
+    main()
