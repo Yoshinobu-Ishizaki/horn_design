@@ -2,7 +2,7 @@
 
 座標: 中心軸が Z。回転体のプロファイル(r, z)を Z まわりに回し、側面に ±45° 方向の R6 の貫通穴を 2 段(z = Z_LOW と Z_LOW + SPACING)開ける。
   外形: 小径部 R5.5(z=-11〜-3.5)、フランジ R15(z=-3.5〜-1)、胴 R13(z=-1〜42.5)、上端の段 R12.65(z=42.5〜47)
-  内側: 上端 R11(z=47)から R9.565(z=-0.5)へテーパー(1.73°)、R5.5 の段(ボス、上面 z=BOSS_TOP=1。2026-12-05 に 0 → 1)、
+  内側: 上端 R11.938(z=47)から R10.503(z=-0.5)へテーパー(1.73°)。z=30(組立の F 管の階 Z 17)で φ22.85(2026-12-05。最初は上端 R11・下端 R9.565)、R5.5 の段(ボス、上面 z=BOSS_TOP=1。2026-12-05 に 0 → 1)、
   下の小径部の穴は R3.75(z=0)から R3.418(z=-11)へ同じテーパー(ボスの上面まで延長)
   穴(枝管の取り付け口): 軸が中心軸を通る方向 ±45°(+X+Y 方向と +X-Y 方向)、R6、全貫通。
 2 つの穴の段(平面)の間隔は 17(元の FreeCAD と同じ。一度 17.2 にしたが 17 に戻した)。下の段 z=13、上の段 z=30。
@@ -16,10 +16,11 @@ import math
 from build123d import Align, Axis, BuildLine, BuildSketch, Cylinder, Line, Plane, Pos, Rot, make_face, revolve
 
 TAPER_DEG = 1.73
-R_TOP_IN = 11.0
+D_AT_F = 22.85  # 内径のテーパ面の、F 管の階(組立の Z 17 = ケースの座標の z 30)での直径(2026-12-05。それまでは上端 R 11 で、ここは φ20.973)
+R_TOP_IN = D_AT_F / 2 + (47.0 - 30.0) * math.tan(math.radians(TAPER_DEG))  # 上端(z = 47)の内径の半径 = 11.938(最初は 11.0)
 Z_TOP = 47.0
 Z_BORE_END = -0.5
-R_BORE_END = R_TOP_IN - (Z_TOP - Z_BORE_END) * math.tan(math.radians(TAPER_DEG))  # 9.565
+R_BORE_END = R_TOP_IN - (Z_TOP - Z_BORE_END) * math.tan(math.radians(TAPER_DEG))  # 10.503(最初は 9.565)
 R_NECK_IN_TOP = 3.75  # 下の小径部の穴(z=0 で)
 R_NECK_IN_BOT = R_NECK_IN_TOP - 11.0 * math.tan(math.radians(TAPER_DEG))  # 3.418 (z=-11)
 BOSS_TOP = 1.0  # 内側の底のボス(R5.5、下の小径部の穴のまわり)の上面の z。0 → 1(2026-12-05: ローターの端面(組立の Z 46)に当たるように 1 増やした)
