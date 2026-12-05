@@ -11,6 +11,7 @@
   (最初は細い方の径が 6.5 になる所 63.554、短すぎたので +5、長さが中途半端なので 68.5 で止めた)。
 - 軸の二面カット(2026-12-05、回転子(revolver)を付けるため): +Z 側の軸を、(1, -1) に直交する 2 つの平面(中心から ±FLAT_DIST = 2.5)の
   外側で、Z = FLAT_Z0 = 58.8〜FLAT_Z1 = 68.5(軸の先端)の範囲を切り落とす(幅 5 の二面)。
+  さらに 1 面: (1, 1) に直交する平面の x, y < 0 の側(中心から FLAT_DIST = 2.5、同じ Z 範囲。距離は二面と同じとした)(2026-12-05)。
 - 反対側の軸(2026-12-05): 下端面(Z = Z0)から -Z へ長さ SHAFT2_L = 11、同じテーパ 1.73°(先へ細くなる)、先端の径 SHAFT2_D_MIN = 6.8。
 - 肉の逃し(2026-12-05): 下端面(Z = Z0 = 5)に、外径 RELIEF_OD = 20・内径 RELIEF_ID = 11 のリング状の溝、深さ RELIEF_DEPTH = 3(Z 5〜8。最初は 3.5)。
   上端面(Z = Z1 = 46)にも同様の溝、外径 RELIEF2_OD = 18(内径 11、深さ 3、Z 43〜46)(2026-12-05)。
@@ -67,14 +68,15 @@ def shaft2_r():
 
 
 def flats():
-    """軸の二面カットで切り落とす形(2 つの箱)。"""
+    """軸のカットで切り落とす形(3 つの箱)。"""
     from build123d import Align, Box, Pos, Rot
 
     ang = math.degrees(math.atan2(FLAT_DIR[1], FLAT_DIR[0]))  # 法線の向き(XY)
     w = 20.0
     out = None
-    for sgn in (1, -1):  # 法線の +側・-側
-        b = Pos(0, 0, FLAT_Z0) * Rot(0, 0, ang) * Pos(sgn * (FLAT_DIST + w / 2), 0, 0) * Box(w, w, FLAT_Z1 - FLAT_Z0 + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    cuts = [(ang, 1), (ang, -1), (math.degrees(math.atan2(-1.0, -1.0)), 1)]  # 二面(法線の +側・-側)と、(1, 1) に直交する x, y < 0 の側の面
+    for a, sgn in cuts:
+        b = Pos(0, 0, FLAT_Z0) * Rot(0, 0, a) * Pos(sgn * (FLAT_DIST + w / 2), 0, 0) * Box(w, w, FLAT_Z1 - FLAT_Z0 + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
         out = b if out is None else out + b
     return out
 
