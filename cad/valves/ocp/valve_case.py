@@ -51,21 +51,20 @@ def profile_points():
     ]
 
 
-def stopper_holes(angles=STOP_HOLE_ANGLES):
-    """ストッパーの取付けの穴(フランジの面 z = -3.5 から z = Z_BORE_END まで)。angles: ケースの座標の角度。"""
+def stopper_holes():
+    """ストッパーの取付けの穴(フランジの面 z = -3.5 から z = Z_BORE_END まで)。"""
     out = None
-    for ang in angles:
+    for ang in STOP_HOLE_ANGLES:
         a = math.radians(ang)
         h = Pos(STOP_HOLE_R * math.cos(a), STOP_HOLE_R * math.sin(a), -3.5) * Cylinder(STOP_HOLE_D / 2, Z_BORE_END + 3.5, align=(Align.CENTER, Align.CENTER, Align.MIN))
         out = h if out is None else out + h
     return out
 
 
-def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None, stop_angles=STOP_HOLE_ANGLES):
+def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None):
     """openings=None: 各段に ±45° の貫通穴(4 か所の開口)。
     openings = {z: [角度, ...]}: その段(z)は、軸から外向きに、指定した角度(Z まわり、+X から。ケースの座標)の穴だけを開ける
-    (片側ずつの穴。段ごとに指定。書かれていない段は穴なし)。
-    stop_angles: ストッパーの取付けの穴の角度(ケースの座標)。第 4 は (45, 135)(ストッパーを -90° 回すため、2026-12-05)。"""
+    (片側ずつの穴。段ごとに指定。書かれていない段は穴なし)。"""
     pts = profile_points()
     with BuildSketch(Plane.XZ) as sk:  # x=半径、y=Z
         with BuildLine():
@@ -73,7 +72,7 @@ def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None, st
                 Line(a, b)
         make_face()
     body = revolve(sk.sketch, Axis.Z)
-    body = body - stopper_holes(stop_angles)
+    body = body - stopper_holes()
     if openings is None:
         for z in (z_low, z_low + spacing):
             for ang in HOLE_ANGLES:

@@ -36,7 +36,7 @@ def base_parts():
 
 
 def base_parts_v4():
-    """第 4 の部品(第 2 植込の座標、x = 0)。ローターは FLAT_ROT_V4、回転子・ストッパーゴム・ストッパーは -90° 回す。"""
+    """第 4 の部品(第 2 植込の座標、x = 0)。ローターは FLAT_ROT_V4、回転子は -90° 回す。ほかは第 1〜3 と同じ。"""
     from shape_cache import cached
 
     def build():
@@ -49,12 +49,12 @@ def base_parts_v4():
         for n, s in base_parts():
             if n == "rotor":
                 s = R.rotor(R.FLAT_ROT_V4)
-            elif n.startswith(("revolver", "stopper")):
+            elif n == "revolver":
                 s = rot * s
             out.append((n, s))
         return out
 
-    return cached("rotor_parts_v4", "v1", Path(__file__), build)
+    return cached("rotor_parts_v4", "v2", Path(__file__), build)
 
 
 def parts(valves=VALVES):
