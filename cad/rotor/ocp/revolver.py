@@ -1,6 +1,6 @@
 """回転子(revolver、2026-12-05〜)。ローターの +Z 側の軸の先(カットした部分)にはめる。組立の座標は rotor.py と同じ。
 
-- 円筒: Z = Z0 = 58.5〜Z1 = 69、外径 OD = 11。
+- 円筒: Z = Z0 = 58.5〜Z1 = 69、外径 OD = 10(最初は 11)。
 - 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z0, Z1 = 58.5, 69.0
-OD = 11.0
+OD = 10.0  # 11 → 10(2026-12-05)
 
 
 def hole():
