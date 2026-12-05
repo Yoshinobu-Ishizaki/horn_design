@@ -1,0 +1,50 @@
+"""バルブキャップ(底ブタ、valve cap、2026-12-05〜)。組立の座標(rotor.py と同じ): 軸は Z、ケースの開口側の端面が Z = 0。
+
+- 円筒: Z = Z0 = -1.5〜Z1 = 3.5、外径 OD = 28。内側は M26 のめねじ。ねじは植込(ケースの上端の段 R 12.65、組立の Z 0〜4.5)と同じく、
+  R THREAD_R = 12.65 の仮想の円筒面で表す(めねじとおねじは同じ面で接する。山は作らない)。
+
+    python3 cad/valves/ocp/warm.py run cad/rotor/ocp/valve_cap.py
+表示は第2植込組立・ローター・中ブタと一緒。
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import valve2_assy  # noqa: E402,F401  (import パスを整える)
+
+Z0, Z1 = -1.5, 3.5
+OD = 28.0
+THREAD_R = 12.65  # M26 を表す仮想の円筒面(植込の valve_case と同じ)
+
+
+def valve_cap():
+    from build123d import Align, Cylinder, Pos
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Pos(0, 0, Z0) * (Cylinder(OD / 2, Z1 - Z0, align=al) - Cylinder(THREAD_R, Z1 - Z0, align=al))
+
+
+def main():
+    from ocp_vscode import Camera
+
+    import inner_cap as IC
+    import rotor as R
+    from bope_claude_cad.viewer import show
+
+    parts = valve2_assy.build()
+    r, ic, vc = R.rotor(), IC.inner_cap(), valve_cap()
+    case = dict(parts)["valve2_case"]
+    x = vc & case
+    print(f"valve cap: Z {Z0:g}..{Z1:g}, OD {OD:g}, M26 as R {THREAD_R:g}; valid {vc.is_valid}, volume {vc.volume:.4f}; "
+          f"distance to the case {vc.distance_to(case):.2e}, overlap {x.volume if x is not None else 0:.2e}; distance to the inner cap {vc.distance_to(ic):.4f}")
+    parts += [("rotor", r), ("inner_cap", ic), ("valve_cap", vc)]
+    col = {"rotor": "#4080d0", "inner_cap": "#60c080", "valve_cap": "#c06080"}
+    show(*[s for _, s in parts], names=[n for n, _ in parts],
+         colors=[col.get(n, "#c8a040" if n.startswith("valve2_") else "#d8b860") for n, _ in parts], reset_camera=Camera.KEEP)
+
+
+if __name__ == "__main__":
+    main()
