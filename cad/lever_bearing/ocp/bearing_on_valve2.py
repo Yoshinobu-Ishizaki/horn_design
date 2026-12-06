@@ -328,12 +328,13 @@ def main():
     bbr = bb_return_parts()
     piv4 = L4H.pivot(*VF.bbr_v1_joint())
     _, c4 = valve4_aux()
-    r4, mi = L4.rod_direction(piv4, c4, (VR.VALVES["valve4"], 0.0))  # 回転子が 90° 回る間の連絡棒と +Y の角の平均が 0(2026-12-06)
+    r4, mi = L4.rod_direction(piv4, c4, (VR.VALVES["valve4"], 0.0))  # 押し切ったとき B の x が植込の軸の x(2026-12-06)
     aux4, c4 = valve4_aux(r4)
     b4 = np.array(c4) + L4.link_len() * r4  # レバー側のベアリングの球の中心
     print(f"valve4 bearing (aux): ball centre A {[round(v, 4) for v in c4]}; lever-side ball centre B {np.round(b4, 4).tolist()}; "
           f"link A->B {np.round(r4, 6).tolist()} ({mi['deg']:+.4f} deg from +Y), A-B {L4.link_len():g}; "
-          f"link angle from +Y at rotor 0/45/90 deg {np.round(mi['psi_ends'], 4).tolist()}, range {np.round(mi['psi_range'], 4).tolist()}; "
+          f"B x when pressed {mi['b_end_x']:.4f}; link angle from +Y at rotor 0/45/90 deg {np.round(mi['psi_ends'], 4).tolist()}, "
+          f"range {np.round(mi['psi_range'], 4).tolist()}, mean {mi['psi_mean']:+.4f}; "
           f"lever 4 turns {mi['lever_turn']:.4f} deg (range {np.round(mi['lever_range'], 4).tolist()})")
     from build123d import Align, Cylinder, Plane, Vector
 

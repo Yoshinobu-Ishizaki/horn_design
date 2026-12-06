@@ -21,8 +21,8 @@
 - 連絡棒(2026-12-06): 回転子のベアリング(球の中心 A)とレバー側のベアリング(B)の外輪+軸を向かい合わせ、軸の先の間を φ3 の棒でつなぐ
   (第 1〜3 と同じ)。A–B = 12 + LINK_ROD_L + 12 = 31(連絡棒 7。5 → 12 → 7 2026-12-06)。B は A と同じ高さ。
 - 連絡棒の向き(2026-12-06、rod_direction): 四節リンク(鍵管の軸 P、植込の軸 V、A は V から 9、B はレバーと一緒に P のまわりに回る)。
-  回転子が -y 側のゴムから +y 側のゴムまで反時計回りに ROTOR_TURN = 90° 回る間の、連絡棒(A → B)と +Y のなす角(+X 側を正)の
-  平均(回転子の角度について一様)が 0 になる、静止のときの向き。B = A + LINK_L·(その向き)。
+  回転子が -y 側のゴムから +y 側のゴムまで反時計回りに ROTOR_TURN = 90° 回って押し切ったとき、B(= スプラインの先の Z の直線)の x が
+  植込の軸の x にそろう、静止のときの向き。B = A + LINK_L·(その向き)。(前は、連絡棒と +Y の角の平均が 0 の向き。2026-12-06 に変更)
 - 第 4 指板(2026-12-06、finger_plate): 芯線の +Y 側の直線に直交する XY 面内の向きで +X 側から見たブランク = 長円(長さ FP_L = 25、
   幅 FP_W = 16、両端 R8 の半円。長さは直線の向き)。これを φFP_CYL_D = 30 の円筒面に貼り(円筒は展開できるので長さはそのまま)、
   外側へ板厚 FP_T = 1.5。円筒の軸は直線と平行で、内面(r = 15)が φ4 の丸棒の +X 側に、幅の中央の線で接する(軸は丸棒の軸から -X 側へ 13)。
@@ -156,8 +156,8 @@ def lever_end(b):
 
 
 def rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
-    """静止のときのベアリングの直線の向き(XY、単位ベクトル)と情報。連絡棒 A → B(長さ bearing.ROD_END)と +Y のなす角の
-    回転子の動き全体での平均が 0 になる向き(四節リンク: 鍵管の軸 P、植込の軸 V、A、B)。"""
+    """静止のときの連絡棒 A → B の向き(XY、単位ベクトル)と情報(四節リンク: 鍵管の軸 P、植込の軸 V、A、B)。
+    押し切ったとき(回転子 ROTOR_TURN)の B の x が植込の軸の x にそろう向き(2026-12-06。前は、連絡棒と +Y の角の平均が 0 の向き)。"""
     import numpy as np
     from scipy.optimize import brentq
 
@@ -183,14 +183,19 @@ def rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
             b = min((P + x * u + s * h * nn for s in (1, -1)), key=lambda q: float(np.linalg.norm(q - prev)))
             prev = b
             v = b - a
-            out.append((math.atan2(v[0], v[1]), math.atan2(float((b0 - P)[0] * (b - P)[1] - (b0 - P)[1] * (b - P)[0]), float(np.dot(b0 - P, b - P)))))
+            out.append((math.atan2(v[0], v[1]), b[0], math.atan2(float((b0 - P)[0] * (b - P)[1] - (b0 - P)[1] * (b - P)[0]), float(np.dot(b0 - P, b - P)))))
         return np.array(out)
 
-    al = brentq(lambda al: float(run(al)[:, 0].mean()), math.radians(-45), math.radians(45), xtol=1e-12)
-    res = np.degrees(run(al))
-    return np.array([math.sin(al), math.cos(al), 0.0]), dict(deg=math.degrees(al), psi_ends=(res[0, 0], res[n // 2, 0], res[-1, 0]),
-                                                           psi_range=(res[:, 0].min(), res[:, 0].max()), lever_turn=res[-1, 1],
-                                                           lever_range=(res[:, 1].min(), res[:, 1].max()))
+    g = lambda al: float(run(al)[-1, 1]) - float(V[0])  # noqa: E731
+    als = np.radians(np.arange(-45, 45.01, 1.0))
+    v = [g(x) for x in als]
+    roots = [brentq(g, als[k], als[k + 1], xtol=1e-12) for k in range(len(als) - 1) if v[k] * v[k + 1] <= 0]
+    al = min(roots, key=abs)
+    res = run(al)
+    psi, lev = np.degrees(res[:, 0]), np.degrees(res[:, 2])
+    return np.array([math.sin(al), math.cos(al), 0.0]), dict(deg=math.degrees(al), psi_ends=(psi[0], psi[n // 2], psi[-1]),
+                                                           psi_range=(psi.min(), psi.max()), psi_mean=float(psi.mean()), b_end_x=float(res[-1, 1]),
+                                                           lever_turn=lev[-1], lever_range=(lev.min(), lev.max()))
 
 
 def to_bearing(cl, pivot, end_point, obstacle, rod_dir=(0.0, 0.0, -1.0)):

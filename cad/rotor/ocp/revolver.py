@@ -9,6 +9,9 @@
   (最初は中心 (7.5, 7.5) としたが、指示の間違いで距離 7.5 に訂正、そのあと 9)
 - 足: 腕の先の円筒の下(Z の小さい側)へ、φ FOOT_D = 4・長さ FOOT_L = 7(Z 51.5〜58.5)。中心 (f, f) は、いちばん外側が
   腕の先の円筒(φ6)と同じ(軸から 12)になる位置: 軸から 10、f = 7.0711。
+- 第 4 の回転子(2026-12-06、revolver(opposite=True)): 足と逆の側(軸をはさんで 225°)にも腕の先の円筒(φ6)とブリッジを足す(足はなし)。
+  そちらにベアリングと連絡棒をつなぐと、ローターが逆向きに回る仕組みにでき、レバーを押していないときに Bb(Open Bb)か F(Open F)かを
+  切り替えられる。
 - 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
@@ -45,13 +48,15 @@ def hole():
     return cone - R.flats(a - 1, b + 1)
 
 
-def revolver():
+def revolver(opposite=False):
+    """opposite: 足と逆の側(225°)にも腕の先の円筒(φ6)とブリッジを足す(足はなし。第 4 用、2026-12-06)。"""
     from build123d import Align, Box, Cylinder, Pos, Rot
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=al)
-    out = out + Pos(0, 0, Z0) * Rot(0, 0, 45) * Box(PIN_DIST, BRIDGE_W, Z1 - Z0, align=(Align.MIN, Align.CENTER, Align.MIN))  # ブリッジ
-    out = out + Pos(PIN_C[0], PIN_C[1], Z0) * Cylinder(PIN_R, Z1 - Z0, align=al)
+    for ang, (px, py) in [(45, PIN_C)] + ([(225, (-PIN_C[0], -PIN_C[1]))] if opposite else []):
+        out = out + Pos(0, 0, Z0) * Rot(0, 0, ang) * Box(PIN_DIST, BRIDGE_W, Z1 - Z0, align=(Align.MIN, Align.CENTER, Align.MIN))  # ブリッジ
+        out = out + Pos(px, py, Z0) * Cylinder(PIN_R, Z1 - Z0, align=al)
     out = out - hole()
     f = FOOT_DIST / 2**0.5
     out = out + Pos(f, f, Z0) * Cylinder(FOOT_D / 2, FOOT_L, align=(Align.CENTER, Align.CENTER, Align.MAX))  # 足
