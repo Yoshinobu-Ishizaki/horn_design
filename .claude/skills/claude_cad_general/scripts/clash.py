@@ -59,11 +59,26 @@ def _root() -> Path:
 
 CACHE = _root() / "output" / "cache" / "clash"
 PROXY_CACHE = _root() / "output" / "cache" / "clash_proxy"
+GKEY_CACHE = _root() / "output" / "cache" / "clash_gkey"
 
 
 def load_index(d: Path) -> dict[str, Path]:
     idx = json.loads((d / "index.json").read_text(encoding="utf-8"))["parts"]
     return {n: d / v["file"] for n, v in idx.items()}
+
+
+def geom_key(shape):
+    """(位置(いちばん外の Location)を除いた形の SHA-1, その位置の 4×4 行列のリスト)。"""
+    import io
+
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
+    from OCP.TopLoc import TopLoc_Location
+
+    buf = io.BytesIO()
+    BinTools.Write_s(shape.wrapped.Located(TopLoc_Location()), buf, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    t = shape.wrapped.Location().Transformation()
+    M = [[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)] + [[0.0, 0.0, 0.0, 1.0]]
+    return hashlib.sha1(buf.getvalue()).hexdigest(), M
 
 
 def file_sha(p: Path) -> str:
@@ -231,7 +246,7 @@ class Model:
     def __init__(self, d: Path):
         self.d = Path(d)
         self.files = load_index(self.d)
-        self._shape, self._proxy, self._bb, self._sha = {}, {}, {}, {}
+        self._shape, self._proxy, self._bb, self._sha, self._g = {}, {}, {}, {}, {}
 
     def shape(self, n):
         if n not in self._shape:
@@ -250,6 +265,26 @@ class Model:
         if n not in self._sha:
             self._sha[n] = file_sha(self.files[n])
         return self._sha[n]
+
+    def gkey(self, n):
+        """(位置を除いた形の指紋, 位置の 4×4)。ファイルの SHA ごとにディスクに覚える(読み込みを省く)。"""
+        if n not in self._g:
+            f = GKEY_CACHE / f"{self.sha(n)}.json"
+            if f.exists():
+                g = json.loads(f.read_text())
+            else:
+                g = geom_key(self.shape(n))
+                GKEY_CACHE.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(g))
+            self._g[n] = (g[0], np.array(g[1]))
+        return self._g[n]
+
+    def pair_key(self, a, b):
+        """組のキー: 2 つの形の(位置を除いた)指紋と、a から見た b の位置。一緒に動いた組は同じキー。"""
+        ga, La = self.gkey(a)
+        gb, Lb = self.gkey(b)
+        rel = np.round(np.linalg.inv(La) @ Lb, 7) + 0.0
+        return hashlib.sha1(f"{ga}|{gb}|{rel.tobytes().hex()}|{VERSION}|{H}|{DEFLECTION}|{NEAR}".encode()).hexdigest()[:20]
 
     def proxy(self, n):
         """("tube", 芯線の点列, 外半径) か ("mesh", V, F)。"""
@@ -291,7 +326,7 @@ def check(model: Model, pairs, workers=WORKERS, label=""):
     res, todo = {}, []
     n_cache = n_far = 0
     for k, (a, b) in enumerate(pairs):
-        key = hashlib.sha1(f"{model.sha(a)}|{model.sha(b)}|{VERSION}|{H}|{DEFLECTION}|{NEAR}".encode()).hexdigest()[:20]
+        key = model.pair_key(a, b)
         cf = CACHE / f"{key}.json"
         if cf.exists():
             res[(a, b)] = tuple(json.loads(cf.read_text()))
