@@ -4,7 +4,7 @@
 - マウスピースの軸(リム → 出口、ローカルの +Z)は −t。差込長さ INSERT_L(18、メンズールの前提)で、ローカルの z = 64 − 18 = 46 が
   入口の面に来る(リムは入口から 46 外)。シャンクの外径はそこで ⌀8.4 = 吹込管の入口の内径で、テーパは両側とも 0.05 なので
   差込の全長(18)で面どうしが一致する。
-- 全体(F 迂回路の右の経路 f_route_r まで)を出したうえで足す。
+- 全体(F 迂回路の右の経路 f_route_r まで)を出したうえで足す。断面線(赤、{NAME}_profile)は表示しない(2026-12-06)。
 
     uv run python cad/model202611/body_assy/mouthpiece/ocp/mouthpiece_place.py [--check]
 """
@@ -39,8 +39,8 @@ def hook(M, branch, others):
     z_in = MPC.C.MP_LEN - MPC.INSERT_L  # 入口の面に来るローカルの z
     origin = Vector(q) + t * z_in  # リムの端面の中心
     loc = Location(Plane(origin=origin, z_dir=-t))
-    solid, wire, *_ = MPC.build()
-    mp, mpw = loc * solid, loc * wire
+    solid, *_ = MPC.build()
+    mp = loc * solid
     od_in = MPC.TIP_D_OUT + MPC.SHANK_TAPER * MPC.INSERT_L
     print(f"mouthpiece {MPC.NAME}: entry M {np.round([q.X, q.Y, q.Z], 3).tolist()}, axis (rim -> exit) "
           f"{np.round([-t.X, -t.Y, -t.Z], 5).tolist()}, rim centre {np.round([origin.X, origin.Y, origin.Z], 3).tolist()}; "
@@ -50,7 +50,7 @@ def hook(M, branch, others):
 
     print("clearance (mouthpiece; the mouthpipe wall touches it along the insert):")
     B2.report_clearance(mp, [(n, s) for n, s in list(others) + list(zip(n0, p0)) if n != "mouthpipe_wall" and not n.endswith("_centerline")])
-    return branch, p0 + [mp, mpw], n0 + [f"{MPC.NAME}", f"{MPC.NAME}_profile"], c0 + ["#d4b060", "#e02020"]
+    return branch, p0 + [mp], n0 + [f"{MPC.NAME}"], c0 + ["#d4b060"]
 
 
 def main() -> None:

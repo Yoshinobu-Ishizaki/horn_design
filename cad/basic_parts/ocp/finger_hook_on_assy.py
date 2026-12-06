@@ -2,7 +2,7 @@
 
 点 P(2026-12-06 ユーザー指示): 平面 x = LINE_X とベル芯線の交点(断面円の中心)で、ベル平面の法線(-Z 側)を、
 接線まわり(断面の面の中)に LINE_TILT_DEG 回して +Y 側へ倒した向きの線と、ベルの外面(-Z 側)の交点。
-P でのベルの外面の法線(外向き、長さ P_NORMAL_LEN)を表示する。
+P でのベルの外面の法線(外向き)を置き方に使う(線は表示しない。2026-12-06)。
 
 置き方(2026-12-06 ユーザー指示):
 - 台の軸(球の中心を通り、台の平面に垂直な線 = 部品の Y 軸)を、P の法線に重ねる。部品の +Y = 外向きの法線
@@ -20,6 +20,8 @@ section。縦横の長さを保つ)で巻き付ける。基準点 P、ブラン�
 
     python3 cad/valves/ocp/warm.py run cad/basic_parts/ocp/finger_hook_on_assy.py [--bell-section [--bell-section-x X]]
     (warm を使わないなら uv run python cad/basic_parts/ocp/finger_hook_on_assy.py)
+    --whole: 全モデル(cad/model202611/body_assy/main_slide/ocp/main_slide_fit.py の hook の連鎖)に指掛けを足して出す
+             (ベル胴の補強板はその連鎖に入っているので、こちらでは足さない)。
     --bell-section: 台の φ3 のボルト孔の中心の X を通る平面(x 一定)とベル芯線の交点、そこでの接線、
                     接線に垂直な断面で切ったベルの外径を出す。--bell-section-x X で平面の x を指定する。
 """
@@ -39,12 +41,12 @@ for p in (HERE, ROOT / "cad/bellscrew/ocp", ROOT / "cad/valves/ocp", ROOT / "cad
 
 
 LINE_X = -70.0  # 傾けた線の平面 x(台座の取り付け位置の起点。-80 → -70 2026-12-06)
-LINE_TILT_DEG = 10.0  # 法線を +Y 側へ倒す角度(接線まわり)
+LINE_TILT_DEG = 15.0  # 法線を +Y 側へ倒す角度(接線まわり)
 LINE_LEN = 40.0
 SEAT_T = 0.4  # 台座の厚さ(外向き)
 SEAT_CUT_DEPTH = 5.0  # 台を切る形の、ベルの外面から内側への深さ
 SEAT_LOCAL = 50.0  # 台座を貼る局所のベルの面を切り出す立方体の一辺
-P_NORMAL_LEN = 10.0  # 点 P でのベルの外面の法線の長さ
+P_NORMAL_LEN = 10.0  # 点 P でのベルの外面の法線の長さ(報告の終点だけに使う)
 
 
 def bell_point(M, xh):
@@ -166,7 +168,21 @@ def placement_on_normal(M, bell):
     return loc
 
 
-def hook(M, branch, others):
+def hook_whole(M, branch, others):
+    """--whole: 全モデルの hook の連鎖のあとに指掛けを足す。"""
+    import importlib
+
+    sys.path.insert(0, str(ROOT / "cad/model202611"))
+    model_paths = importlib.import_module("model_paths")
+    model_paths.add()
+    import main_slide_fit as MSF
+
+    branch, p0, n0, c0 = MSF.hook(M, branch, others)
+    _, p1, n1, c1 = hook(M, branch, others, plate=False)
+    return branch, p0 + p1, n0 + n1, c0 + c1
+
+
+def hook(M, branch, others, plate=True):
     import finger_hook as FH
 
     bell = dict(others)["bell03_bell_wall"]
@@ -199,15 +215,10 @@ def hook(M, branch, others):
     colors.append("#e0a0a0")
     if "--bell-section" in sys.argv:
         bell_section_report(M, bell, loc)
-    shapes.append(body_plate(M, bell))
-    names.append("bell_body_plate")
-    colors.append("#c8a050")
-    q, nv, _ = point_p(M, bell, quiet=True)
-    from build123d import Edge, Vector
-
-    shapes.append(Edge.make_line(q, q + Vector(*nv) * P_NORMAL_LEN))
-    names.append("bell_normal_at_P")
-    colors.append("magenta")
+    if plate:
+        shapes.append(body_plate(M, bell))
+        names.append("bell_body_plate")
+        colors.append("#c8a050")
     return branch, shapes, names, colors
 
 
@@ -342,7 +353,7 @@ def body_plate(M, bell):
 def main() -> None:
     import assy_with_valves as AW
 
-    AW.main(hook=hook)
+    AW.main(hook=hook_whole if "--whole" in sys.argv else hook)
 
 
 if __name__ == "__main__":
