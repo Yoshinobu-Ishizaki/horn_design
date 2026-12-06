@@ -162,6 +162,97 @@ def bb_return_parts():
     return cached("lever_view_bb_return", 0, Path(__file__), build)
 
 
+def _solve_angle(g, lim=60.0):
+    """g(角度) = 0 の、0 にいちばん近い根(度)。"""
+    import numpy as np
+    from scipy.optimize import brentq
+
+    xs = np.arange(-lim, lim + 1e-9, 0.05)
+    v = [g(x) for x in xs]
+    roots = [brentq(g, xs[k], xs[k + 1]) for k in range(len(xs) - 1) if v[k] * v[k + 1] <= 0]
+    return min(roots, key=abs)
+
+
+def _link_shapes(la, lb):
+    """回転子側の Location la・レバー側の Location lb(原点 = 球の中心)から、2 つの外輪+軸と連絡棒(軸をつなぐ向きへ回したもの)。"""
+    import numpy as np
+    from build123d import Align, Cylinder, Location, Plane, Vector
+
+    import bearing as B
+
+    a, b = np.array(list(la.position)), np.array(list(lb.position))
+    u = (b - a) / np.linalg.norm(b - a)
+    p, q = a + B.ROD_END * u, b - B.ROD_END * u
+    rod = Location(Plane(origin=Vector(*p), z_dir=Vector(*(q - p)))) * Cylinder(LINK_D / 2, float(np.linalg.norm(q - p)), align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return _turned(la, u) * B.outer(), _turned(lb, -u) * B.outer(), rod
+
+
+PRESS_TURN = 90.0  # 押し切ったときの回転子の回転(ストッパーゴムからゴムまで)
+
+
+def pressed(names, shapes, piv4, a4, b4):
+    """第 1・第 4 レバーを押し切った状態の形(names に対応する list)。回転子は 90° 回る(第 1 は反時計回り = 第 2 の時計回りの鏡像、
+    第 4 は -y 側のゴムから +y 側のゴムへ反時計回り)。レバーは連絡棒の長さが変わらない角度(0 に近い根)だけ鍵管の軸のまわりに回る。
+    連絡棒・外輪+軸は 2 つの球の中心を結ぶ向きに置き直す。お互いの距離(第 1 の組と第 4 の組)を出す。"""
+    import math
+
+    import numpy as np
+    from build123d import Location, Pos, Rot
+
+    import lever_assy as LA
+    import valve12_ferrules as VF
+    import valve_row as VR
+
+    d = dict(zip(names, shapes))
+    # 第 1: レバーの軸は X に平行(鍵管)、回転子は第 1 の植込の軸(Z)のまわり
+    hloc, _ = VF.holder_location()
+    piv1 = (LA.lever_location(hloc, LA.LEVERS["lever1"][0]) * Location((0, 0, 0))).position
+    x1 = VR.VALVES["valve1"]
+    rot1 = Pos(x1, 0, 0) * Rot(0, 0, PRESS_TURN) * Pos(-x1, 0, 0)
+    la0, lb0 = location("valve1"), lever_location("lever1")
+    a1 = np.array(list((rot1 * la0).position))
+    L1 = float(np.linalg.norm(np.array(list(la0.position)) - np.array(list(lb0.position))))
+    lev1 = lambda phi: Pos(0, piv1.Y, piv1.Z) * Rot(phi, 0, 0) * Pos(0, -piv1.Y, -piv1.Z)  # noqa: E731
+    phi1 = _solve_angle(lambda f: float(np.linalg.norm(a1 - np.array(list((lev1(f) * lb0).position)))) - L1)
+    R1 = lev1(phi1)
+    # 第 4: レバーの軸は Z(鍵管)、回転子は第 4 の植込の軸(Z)のまわり
+    x4 = VR.VALVES["valve4"]
+    rot4 = Pos(x4, 0, 0) * Rot(0, 0, PRESS_TURN) * Pos(-x4, 0, 0)
+    la4 = rot4 * Pos(*a4)
+    a41 = np.array(list(la4.position))
+    L4 = float(np.linalg.norm(np.array(b4) - np.array(a4)))
+    lev4 = lambda t: Pos(piv4[0], piv4[1], 0) * Rot(0, 0, t) * Pos(-piv4[0], -piv4[1], 0)  # noqa: E731
+    th4 = _solve_angle(lambda t: float(np.linalg.norm(a41 - np.array(list((lev4(t) * Pos(*b4)).position)))) - L4)
+    R4 = lev4(th4)
+    moves = {"valve1_rotor": rot1, "valve1_revolver": rot1, "valve1_lever_bearing_ball": rot1,
+             "lever1": R1, "lever1_finger_plate": R1, "lever1_key_tube": R1, "lever1_bearing_ball": R1,
+             "valve4_rotor": rot4, "valve4_revolver": rot4, "valve4_lever_bearing_ball": rot4,
+             "lever4": R4, "lever4_finger_plate": R4, "lever4_bearing_ball": R4, "lever4_centerline": R4, "lever4_centerline_to_bearing": R4}
+    for n, m in moves.items():
+        d[n] = m * d[n]
+    d["valve1_lever_bearing_outer"], d["lever1_bearing_outer"], d["lever1_link_rod"] = _link_shapes(rot1 * la0, R1 * lb0)
+    d["valve4_lever_bearing_outer"], d["lever4_bearing_outer"], d["lever4_link_rod"] = _link_shapes(la4, R4 * Pos(*b4))
+    print(f"pressed: rotor 1 and rotor 4 turn {PRESS_TURN:g} deg; lever 1 turns {phi1:+.4f} deg about its key tube (X), "
+          f"lever 4 turns {th4:+.4f} deg about its key tube (Z)")
+    g1 = ["lever1", "lever1_finger_plate", "lever1_key_tube", "lever1_bearing_ball", "lever1_bearing_outer", "lever1_link_rod",
+          "valve1_lever_bearing_ball", "valve1_lever_bearing_outer", "valve1_revolver"]
+    g4 = ["lever4", "lever4_finger_plate", "lever4_bearing_ball", "lever4_bearing_outer", "lever4_link_rod", "lever4_holder", "lever4_key_tube",
+          "valve4_lever_bearing_ball", "valve4_lever_bearing_outer", "valve4_revolver"]
+    res = []
+    for n1 in g1:
+        for n4 in g4:
+            dist = d[n1].distance_to(d[n4])
+            ov = 0.0
+            if dist < 1e-6:
+                x = d[n1] & d[n4]
+                ov = x.volume if x is not None else 0.0
+            res.append((dist, ov, n1, n4))
+    res.sort()
+    print("lever 1 group vs lever 4 group (pressed), nearest pairs: " + "; ".join(f"{n1}–{n4} {dist:.4f}" + (f" overlap {ov:.4f}" if ov > 1e-9 else "")
+                                                                         for dist, ov, n1, n4 in res[:6]))
+    return [d[n] for n in names]
+
+
 def main():
     import math
 
@@ -230,6 +321,8 @@ def main():
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
               + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#c8c8c8", "#e0e0e0", "#a0a0a0", "#ff2020", "#c8c8c8", "#c8c8c8"])
+    if "--pressed" in sys.argv:  # 第 1・第 4 レバーを押し切った状態(2026-12-06)
+        shapes = pressed(names, shapes, piv4, c4, b4)
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
