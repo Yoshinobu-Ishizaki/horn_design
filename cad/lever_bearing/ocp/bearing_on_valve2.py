@@ -28,7 +28,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 def location(valve="valve2"):
     """単品の座標 → 植込組立の座標(平行移動だけ)。"""
-    from build123d import Pos, Rot
+    from build123d import Pos
 
     import bearing as B
     import revolver as RV
@@ -157,7 +157,8 @@ def bb_return_parts():
             if line == "bb_return_centerline":
                 q, t = d[line].position_at(at), d[line].tangent_at(at)
                 js[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
-        return {"bb_return_wall": d["bb_return_wall"], "bb_return_centerline": d["bb_return_centerline"], **dict(VF.ferrules(js))}
+        return {"bb_return_wall": d["bb_return_wall"], "bb_return_centerline": d["bb_return_centerline"], **dict(VF.ferrules(js)),
+                "bell03_bell_wall": bell}  # ベル(2026-12-06)
 
     return cached("lever_view_bb_return", 0, Path(__file__), build)
 
@@ -188,6 +189,41 @@ def _link_shapes(la, lb):
 
 
 PRESS_TURN = 90.0  # 押し切ったときの回転子の回転(ストッパーゴムからゴムまで)
+
+
+def lever4_sweep(d, piv4, a4, b4, other="bell03_bell_wall", step=22.5):
+    """第 4 レバーの動く範囲(回転子 0〜90°、レバーはそれに合わせて回る)で、動く部品(レバー・指板・レバー側の玉・2 つの外輪+軸・連絡棒)と
+    other の最小距離の変化(回転子の角度 step 刻み)。距離 0 の部品は重なりの体積も。d: {名前: 形}(静止の状態)。
+    戻り値: [(回転子の角度, レバーの角度, 距離, いちばん近い部品, {部品: 重なりの体積})]。"""
+    import numpy as np
+    from build123d import Pos, Rot
+
+    import valve_row as VR
+
+    x4 = VR.VALVES["valve4"]
+    L4 = float(np.linalg.norm(np.array(b4) - np.array(a4)))
+    lev4 = lambda t: Pos(piv4[0], piv4[1], 0) * Rot(0, 0, t) * Pos(-piv4[0], -piv4[1], 0)  # noqa: E731
+    ob = d[other]
+
+    def at(ph):
+        rot4 = Pos(x4, 0, 0) * Rot(0, 0, ph) * Pos(-x4, 0, 0)
+        la4 = rot4 * Pos(*a4)
+        a1 = np.array(list(la4.position))
+        th = _solve_angle(lambda t: float(np.linalg.norm(a1 - np.array(list((lev4(t) * Pos(*b4)).position)))) - L4)
+        R4 = lev4(th)
+        oa, ob_, rod = _link_shapes(la4, R4 * Pos(*b4))
+        ps = {"lever4": R4 * d["lever4"], "lever4_finger_plate": R4 * d["lever4_finger_plate"], "lever4_bearing_ball": R4 * d["lever4_bearing_ball"],
+              "lever4_bearing_outer": ob_, "valve4_lever_bearing_outer": oa, "lever4_link_rod": rod}
+        ds = sorted((s.distance_to(ob), k) for k, s in ps.items())
+        ov = {}
+        for dd, k in ds:
+            if dd < 1e-6:
+                x = ps[k] & ob
+                ov[k] = x.volume if x is not None else 0.0
+        return ph, th, ds[0][0], ds[0][1], ov
+
+    rows = [at(float(ph)) for ph in np.arange(0, PRESS_TURN + 1e-9, step)]
+    return rows, min(rows, key=lambda r: r[2])
 
 
 def pressed(names, shapes, piv4, a4, b4):
@@ -325,6 +361,11 @@ def main():
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
               + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#c8c8c8", "#e0e0e0", "#a0a0a0", "#ff2020", "#c8c8c8", "#c8c8c8"])
+    if "--bell-sweep" in sys.argv:  # 第 4 レバーの動く範囲でのベルとの距離(2026-12-06)
+        rows, mn = lever4_sweep(dict(zip(names, shapes)), piv4, c4, b4)
+        print("lever 4 group vs bell over the stroke (rotor deg, lever deg, min distance, nearest part): "
+              + "; ".join(f"{ph:.1f}/{th:.3f}: {dd:.4f} {k}" + "".join(f" (overlap {n_} {v:.4f})" for n_, v in ov.items()) for ph, th, dd, k, ov in rows))
+        print(f"lever 4 group vs bell: minimum over the stroke {mn[2]:.4f} at rotor {mn[0]:.3f} deg (lever {mn[1]:.4f} deg), {mn[3]}")
     if "--pressed" in sys.argv:  # 第 1・第 4 レバーを押し切った状態(2026-12-06)
         shapes = pressed(names, shapes, piv4, c4, b4)
     for name, (_, valve, _, _) in LA.LEVERS.items():

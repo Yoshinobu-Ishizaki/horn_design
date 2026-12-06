@@ -51,6 +51,6 @@ def parts(holder_loc):
     out = []
     for name, (slot, _, h, side) in LEVERS.items():
         loc = lever_location(holder_loc, slot)
-        lv = L.lever2() if h is None else L.lever2(h, side)
+        lv = L.lever2(L.BOSS_H if h is None else h, side)  # 高さが None でも向き side を使う(2026-12-06。第 3 の突起が +Z のままだった)
         out += [(name, loc * lv), (f"{name}_finger_plate", loc * F.finger_plate()), (f"{name}_key_tube", loc * K.key_tube())]
     return out
