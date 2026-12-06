@@ -166,6 +166,16 @@ def holder_location(js=None):
     return LH.placed_location(seat[0], seat[1], -holes[0][1]), seat
 
 
+def bbr_v1_joint():
+    """桂 ferrule_bbr_v1 の中央と管軸(補助管の芯線の終点 = 第 1 の 2 階右上の枝管の出口の端面の中心、向きは出口へ入る向き)。
+    芯線は出口へ G1 で入るので、出口だけから決まる。"""
+    sys.path.insert(0, str(ROOT / "cad/model202611/valve_assy/bb_return/ocp"))
+    import bb_return as BR
+
+    p, n = BR.exit_of(BR.END_NAME, (35.0, 0.0))
+    return p, -n
+
+
 def lever_parts(js=None):
     """レバーベース 2 つ・レバーホルダ・2レバーの組 [(名前, 形)]。js: joints() の結果(なければ FIXED の桂の位置だけで決める)。"""
     js = js or _fixed_joints()
@@ -186,10 +196,11 @@ def lever_parts(js=None):
     import lever_assy as LA
 
     fh += LA.parts(hloc)
-    # 第 4 レバーホルダ(2026-12-06 仮配置): 半円の中心 x 42.5・y 35、溝の中央 z 34
+    # 第 4 レバーホルダ(2026-12-06 仮配置): 半円の中心 x 42.5・y 35、溝の中央 z 34。桂 ferrule_bbr_v1 へ板を伸ばして掴む
     import lever4_holder as L4H
 
-    fh.append(("lever4_holder", L4H.placed()))
+    p, t = bbr_v1_joint()
+    fh.append(("lever4_holder", L4H.placed(p, t)))
     return fh
 
 
