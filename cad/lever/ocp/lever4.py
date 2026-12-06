@@ -5,17 +5,21 @@
   鍵管の表面に接する点は 210° の点。
 - 直線(2026-12-06): 円弧の 165° の端から、円弧の接線の向き(円弧から離れる側)に長さ LINE_L = 15。
 - 直線 2(260° の端の接線 5)は 2026-12-06 にやめた(スプラインを円弧に直接つなぐ)。芯線の向きは直線の先 → 165° の端 → 円弧 → 260° の端。
-- ベアリングへ(2026-12-06、to_bearing): 第 4 の回転子のベアリング(補助)の球の中心から、円筒の軸の向き(+Y)の直線。直線の先は円筒の端面から
-  BEARING_LINE_BEYOND = 10(球の中心から bearing.ROD_END + 10)。
-  円弧の 260° の端と直線の先を、両端 G2 の 5 次ベジェのスプラインでつなぐ(円弧の側は曲率 1/12、直線の側は 0)。
-  制御点: P1 = P0 + a·t0、P2 = P0 + (2a + s1)·t0 + (5/4)·a²/12·n0(n0 は円弧の中心へ。G2 の条件)、P3 = P5 + (2b + s2)·r、P4 = P5 + b·r。
-  a・b・s1・s2 は、曲率が円弧(1/12)を超えず、補助管 bb_return の外面との距離が CLEAR_MIN = 4 以上で、曲げのエネルギー ∫κ² ds が最小の値。
+- ベアリングへ(2026-12-06、to_bearing): レバー側に足すベアリング(球の中心 B、カットの面は Z に垂直で回転子の側と同じ向き)の下に、
+  φ4 の末端を球の -Z のカットの面(z = B_z - bearing.BALL_H)に合わせる、Z に平行な直線(ベアリングから見て -Z の向き、長さ END_LINE = 10)。
+  円弧の 260° の端と直線の下の端を、両端 G2 の 5 次ベジェのスプラインでつなぐ(円弧の側は曲率 1/12、直線の側は 0)。
+  制御点: P1 = P0 + a·t0、P2 = P0 + (2a + s1)·t0 + (5/4)·a²/12·n0(n0 は円弧の中心へ。G2 の条件)、P3 = P5 + (2b + s2)·r、P4 = P5 + b·r
+  (r = -Z、P5 は直線の下の端)。a・b・s1・s2 は、曲率が円弧(1/12)を超えず、補助管 bb_return の外面との距離が CLEAR_MIN = 4 以上で、
+  曲げのエネルギー ∫κ² ds が最小の値。
 - ソリッド(2026-12-06、lever_solid): 芯線(直線 + 円弧 + スプライン + ベアリングの直線)に沿って φROD_D = 4 の円の断面でスイープし、
   鍵管と重なる部分は鍵管の外面(φ lever2.HOLE_D の円筒)で切る。
 - 先端の斜めのカット(2026-12-06): Z の向きに見て、直線の先(+Y 側の先端)で残りの厚さが TIP_T = 0.5 になるように、
   芯線に対して TIP_ANGLE = 20° の Z に平行な面で切り、X の小さい側を取る。
-- ベアリング側の端(2026-12-06): ソリッドはベアリングの直線を円筒の端面から ROD_GAP = 5 の位置で切る(芯線は球の中心まで)。
-  そこから円筒の端面までは φNECK_D = 3 の丸棒(2026-12-06)。
+- 連絡棒(2026-12-06): 回転子のベアリング(球の中心 A)とレバー側のベアリング(B)の外輪+軸を向かい合わせ、軸の先の間を φ3 の棒でつなぐ
+  (第 1〜3 と同じ)。A–B = LINK_L = 12 + 5 + 12 = 29(連絡棒 5)。B は A と同じ高さ。
+- 連絡棒の向き(2026-12-06、rod_direction): 四節リンク(鍵管の軸 P、植込の軸 V、A は V から 9、B はレバーと一緒に P のまわりに回る)。
+  回転子が -y 側のゴムから +y 側のゴムまで反時計回りに ROTOR_TURN = 90° 回る間の、連絡棒(A → B)と +Y のなす角(+X 側を正)の
+  平均(回転子の角度について一様)が 0 になる、静止のときの向き。B = A + LINK_L·(その向き)。
 - 第 4 指板(2026-12-06、finger_plate): 芯線の +Y 側の直線に直交する XY 面内の向きで +X 側から見たブランク = 長円(長さ FP_L = 25、
   幅 FP_W = 16、両端 R8 の半円。長さは直線の向き)。これを φFP_CYL_D = 30 の円筒面に貼り(円筒は展開できるので長さはそのまま)、
   外側へ板厚 FP_T = 1.5。円筒の軸は直線と平行で、内面(r = 15)が φ4 の丸棒の +X 側に、幅の中央の線で接する(軸は丸棒の軸から -X 側へ 13)。
@@ -37,11 +41,11 @@ ARC_R = 12.0
 ARC_DIR_DEG = 30.0  # 鍵管の軸から円弧の中心への向き(右上。45 → 30 2026-12-06)
 ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
-BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
+END_LINE = 10.0  # レバー側のベアリングの下の Z に平行な直線の長さ
+LINK_ROD_L = 5.0  # 2 つのベアリングの軸の先の間の連絡棒(φ3)の長さ
 FP_L, FP_W, FP_CYL_D, FP_T, FP_GAP = 25.0, 16.0, 30.0, 1.5, 2.0  # 第 4 指板
+ROTOR_TURN = 90.0  # 第 4 の回転子が -y 側のゴムから +y 側のゴムまで回る角度(反時計回り)
 ROD_D = 4.0  # レバーの断面の直径
-NECK_D = 3.0  # φ4 の末端からベアリングの円筒の端面までの丸棒の直径
-ROD_GAP = 5.0  # ソリッドのベアリング側の端: 円筒の端面からの距離
 TIP_T, TIP_ANGLE = 0.5, 20.0  # 先端のカット: 先端での残りの厚さ、芯線との角度
 CLEAR_MIN = 4.0  # スプラインと補助管 bb_return の外面との距離の下限
 
@@ -84,15 +88,65 @@ def _bezier(P, n=400, points=False):
     return kap
 
 
-def to_bearing(cl, pivot, ball_centre, obstacle, rod_dir=(0.0, 1.0, 0.0)):
-    """芯線 cl の円弧の終点(260°)からベアリングの直線の先へ G2 のスプライン + ベアリングの直線(球の中心へ)。
+def link_len():
+    import bearing as B
+
+    return 2 * B.ROD_END + LINK_ROD_L
+
+
+def lever_end(b):
+    """レバー側のベアリングの球の中心 b の下の、φ4 の末端の中心(球の -Z のカットの面の上)。"""
+    import bearing as B
+
+    return (float(b[0]), float(b[1]), float(b[2]) - B.BALL_H)
+
+
+def rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
+    """静止のときのベアリングの直線の向き(XY、単位ベクトル)と情報。連絡棒 A → B(長さ bearing.ROD_END)と +Y のなす角の
+    回転子の動き全体での平均が 0 になる向き(四節リンク: 鍵管の軸 P、植込の軸 V、A、B)。"""
+    import numpy as np
+    from scipy.optimize import brentq
+
+    import bearing as B
+
+    P, V = np.asarray(pivot[:2], float), np.asarray(rotor_axis_xy, float)
+    c = np.asarray(ball_centre[:2], float)
+    R, a0 = float(np.linalg.norm(c - V)), math.atan2(c[1] - V[1], c[0] - V[0])
+    L = link_len()
+    phis = np.radians(np.linspace(0, ROTOR_TURN, n))
+
+    def run(al):
+        r = np.array([math.sin(al), math.cos(al)])
+        b0 = c + L * r
+        rb = float(np.linalg.norm(b0 - P))
+        prev, out = b0, []
+        for ph in phis:
+            a = V + R * np.array([math.cos(a0 + ph), math.sin(a0 + ph)])
+            d = float(np.linalg.norm(a - P))
+            x = (rb**2 - L**2 + d**2) / (2 * d)
+            u = (a - P) / d
+            nn = np.array([-u[1], u[0]])
+            h = math.sqrt(max(0.0, rb**2 - x**2))
+            b = min((P + x * u + s * h * nn for s in (1, -1)), key=lambda q: float(np.linalg.norm(q - prev)))
+            prev = b
+            v = b - a
+            out.append((math.atan2(v[0], v[1]), math.atan2(float((b0 - P)[0] * (b - P)[1] - (b0 - P)[1] * (b - P)[0]), float(np.dot(b0 - P, b - P)))))
+        return np.array(out)
+
+    al = brentq(lambda al: float(run(al)[:, 0].mean()), math.radians(-45), math.radians(45), xtol=1e-12)
+    res = np.degrees(run(al))
+    return np.array([math.sin(al), math.cos(al), 0.0]), dict(deg=math.degrees(al), psi_ends=(res[0, 0], res[n // 2, 0], res[-1, 0]),
+                                                           psi_range=(res[:, 0].min(), res[:, 0].max()), lever_turn=res[-1, 1],
+                                                           lever_range=(res[:, 1].min(), res[:, 1].max()))
+
+
+def to_bearing(cl, pivot, end_point, obstacle, rod_dir=(0.0, 0.0, -1.0)):
+    """芯線 cl の円弧の終点(260°)から、末端 end_point の直線(end_point から rod_dir へ END_LINE)の先へ G2 のスプライン + 直線(末端へ)。
     obstacle: (芯線の Wire, 外半径) よける管(補助管 bb_return)。戻り値: (Wire, 情報)。"""
     import numpy as np
     from build123d import Bezier, Line, Wire
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
-
-    import bearing as B
 
     arc = cl.edges()[-1]
     p0 = np.array(list(arc.position_at(1)))
@@ -100,9 +154,9 @@ def to_bearing(cl, pivot, ball_centre, obstacle, rod_dir=(0.0, 1.0, 0.0)):
     cc = np.array(arc_centre(pivot))
     n0 = (cc - p0) / np.linalg.norm(cc - p0)
     k0 = 1 / ARC_R
-    c = np.asarray(ball_centre, float)
+    c = np.asarray(end_point, float)
     r = np.asarray(rod_dir, float) / np.linalg.norm(rod_dir)
-    p5 = c + (B.ROD_END + BEARING_LINE_BEYOND) * r
+    p5 = c + END_LINE * r
     ow, orad = obstacle
     tree = cKDTree(np.array([list(ow.position_at(u)) for u in np.linspace(0, 1, 4000)]))
 
@@ -134,24 +188,16 @@ def to_bearing(cl, pivot, ball_centre, obstacle, rod_dir=(0.0, 1.0, 0.0)):
 
 
 def lever_solid(cl, to_bearing_wire, pivot):
-    """芯線 cl(直線 + 円弧)と to_bearing の Wire をつないだ芯線に沿う φROD_D の丸棒。鍵管の外面で切る。"""
-    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, Wire, extrude, sweep
+    """芯線 cl(直線 + 円弧)と to_bearing の Wire をつないだ芯線に沿う φROD_D の丸棒。鍵管の外面で切り、先端を斜めに切る。"""
+    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, Wire, sweep
 
     import lever2 as L
 
-    import bearing as B
-    from build123d import Line
-
-    es = list(to_bearing_wire.edges())
-    q0, q1 = es[-1].position_at(0), es[-1].position_at(1)  # ベアリングの直線: 先 → 球の中心
-    end = q1 + (q0 - q1).normalized() * (B.ROD_END + ROD_GAP)
-    path = Wire(list(cl.edges()) + es[:-1] + [Line(q0, end)])
+    path = Wire(list(cl.edges()) + list(to_bearing_wire.edges()))
     prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2)
     rod = sweep(prof, path=path, transition=Transition.RIGHT)
     cut = Pos(*pivot) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-    u = (q1 - q0).normalized()
-    neck = extrude(Plane(origin=end, z_dir=u) * Circle(NECK_D / 2), amount=ROD_GAP)
-    return (rod - cut - tip_cut(path)) + neck
+    return rod - cut - tip_cut(path)
 
 
 def tip_cut(path):

@@ -28,7 +28,7 @@ import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 def location(valve="valve2"):
     """単品の座標 → 植込組立の座標(平行移動だけ)。"""
-    from build123d import Pos
+    from build123d import Pos, Rot
 
     import bearing as B
     import revolver as RV
@@ -119,17 +119,19 @@ def parts():
     return out
 
 
-def valve4_aux():
+def valve4_aux(rod_dir=(0.0, 1.0, 0.0)):
     """補助(2026-12-06): 第 4 の回転子の腕の先の円筒(φ6)の軸に球の中心をそろえ、球の -Z のカットの面を回転子の上面(Z1)に載せた
     ベアリング(玉・外輪+軸)。軸(円筒部)は単品のまま +Y。第 4 は回転子を -90° 回しているので、円筒の軸は植込の軸から (+PIN_C_y, -PIN_C_x)。"""
-    from build123d import Pos
+    from build123d import Pos, Rot
 
     import bearing as B
     import revolver as RV
     import valve_row as VR
 
+    import math
+
     c = (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + B.BALL_H)
-    loc = Pos(*c)
+    loc = Pos(*c) * Rot(0, 0, math.degrees(math.atan2(-rod_dir[0], rod_dir[1])))  # 軸を +Y から rod_dir へ(2026-12-06)
     return [("valve4_lever_bearing_ball", loc * B.bearing()), ("valve4_lever_bearing_outer", loc * B.outer())], c
 
 
@@ -184,21 +186,37 @@ def main():
     rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
-    aux4, c4 = valve4_aux()
-    print(f"valve4 bearing (aux): ball centre {[round(v, 4) for v in c4]}, rod +Y")
-    # 第 4 レバーの芯線の先からベアリングへ(補助、2026-12-06): G2 のスプライン + ベアリングの軸の直線(円筒の端面から 10)
+    # 第 4 レバー(2026-12-06): 回転子のベアリング A —連絡棒— レバー側のベアリング B。芯線は G2 のスプライン + B の下の Z に平行な直線
     import bearing as B
     import lever4 as L4
     import lever4_holder as L4H
 
+    from build123d import Pos, Rot
+
     cl4 = dict(lv)["lever4_centerline"]
     bbr = bb_return_parts()
-    w4, inf = L4.to_bearing(cl4, L4H.pivot(*VF.bbr_v1_joint()), c4, (bbr["bb_return_centerline"], 6.4))
-    print(f"lever4 → valve4 bearing: spline from the arc end {[round(float(v), 4) for v in inf['start']]}: {inf['spline_len']:.4f} "
-          f"(chord {inf['chord']:.4f}; a, b, s1, s2 {np.round(inf['x'], 4).tolist()}), min R {inf['min_R']:.3f}, "
+    piv4 = L4H.pivot(*VF.bbr_v1_joint())
+    _, c4 = valve4_aux()
+    r4, mi = L4.rod_direction(piv4, c4, (VR.VALVES["valve4"], 0.0))  # 回転子が 90° 回る間の連絡棒と +Y の角の平均が 0(2026-12-06)
+    aux4, c4 = valve4_aux(r4)
+    b4 = np.array(c4) + L4.link_len() * r4  # レバー側のベアリングの球の中心
+    print(f"valve4 bearing (aux): ball centre A {[round(v, 4) for v in c4]}; lever-side ball centre B {np.round(b4, 4).tolist()}; "
+          f"link A->B {np.round(r4, 6).tolist()} ({mi['deg']:+.4f} deg from +Y), A-B {L4.link_len():g}; "
+          f"link angle from +Y at rotor 0/45/90 deg {np.round(mi['psi_ends'], 4).tolist()}, range {np.round(mi['psi_range'], 4).tolist()}; "
+          f"lever 4 turns {mi['lever_turn']:.4f} deg (range {np.round(mi['lever_range'], 4).tolist()})")
+    from build123d import Align, Cylinder, Plane, Vector
+
+    lb4 = Pos(*b4) * Rot(0, 0, math.degrees(math.atan2(r4[0], -r4[1])))  # 軸を A へ(-r4)
+    q0, q1 = np.array(c4) + B.ROD_END * r4, b4 - B.ROD_END * r4
+    link4 = Plane(origin=Vector(*q0), z_dir=Vector(*(q1 - q0))) * Cylinder(LINK_D / 2, float(np.linalg.norm(q1 - q0)), align=(Align.CENTER, Align.CENTER, Align.MIN))
+    aux4 += [("lever4_bearing_ball", Pos(*b4) * B.bearing()), ("lever4_bearing_outer", lb4 * B.outer()), ("lever4_link_rod", link4)]
+    end4 = L4.lever_end(b4)
+    w4, inf = L4.to_bearing(cl4, piv4, end4, (bbr["bb_return_centerline"], 6.4))
+    print(f"lever4 → lever-side bearing: spline from the arc end {[round(float(v), 4) for v in inf['start']]} to {[round(float(v), 4) for v in inf['end']]}: "
+          f"{inf['spline_len']:.4f} (chord {inf['chord']:.4f}; a, b, s1, s2 {np.round(inf['x'], 4).tolist()}), min R {inf['min_R']:.3f}, "
           f"curvature at the ends {inf['kap_ends'][0]:.5f} / {inf['kap_ends'][1]:.1e}, bending energy {inf['energy']:.5f}; "
           f"clearance to bb_return outer (centreline - 6.4) {inf['clear']:.4f}, OCC {w4.edges()[0].distance_to(bbr['bb_return_wall']):.4f}; "
-          f"line {B.ROD_END + L4.BEARING_LINE_BEYOND:g} (end face + {L4.BEARING_LINE_BEYOND:g}) from {[round(float(v), 4) for v in inf['end']]} to the ball centre")
+          f"line {L4.END_LINE:g} up (+Z) to the phi 4 end {np.round(end4, 4).tolist()} (ball's -Z cut face)")
     aux4.append(("lever4_centerline_to_bearing", w4))
     lever4 = L4.lever_solid(cl4, w4, L4H.pivot(*VF.bbr_v1_joint()))  # φ4 の丸棒、鍵管の外面で切る(2026-12-06)
     print(f"lever4 solid: valid {lever4.is_valid}, solids {len(lever4.solids())}, volume {lever4.volume:.4f}")
@@ -211,7 +229,7 @@ def main():
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020", "#c8c8c8", "#c8c8c8"])
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#c8c8c8", "#e0e0e0", "#a0a0a0", "#ff2020", "#c8c8c8", "#c8c8c8"])
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
