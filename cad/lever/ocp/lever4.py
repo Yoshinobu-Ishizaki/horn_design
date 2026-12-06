@@ -6,7 +6,8 @@
 - 直線(2026-12-06): 円弧の 165° の端から、円弧の接線の向き(円弧から離れる側)に長さ LINE_L = 15。
 - 直線 2(2026-12-06): 円弧の 260° の端から、接線の向き(円弧から離れる側)に長さ LINE2_L = 5。
   芯線の向きは直線の先 → 165° の端 → 円弧 → 260° の端 → 直線 2 の先。
-- ベアリングへ(2026-12-06、to_bearing): 第 4 の回転子のベアリング(補助)の球の中心から、円筒の軸の向き(+Y)に長さ BEARING_LINE_L = 15 の直線。
+- ベアリングへ(2026-12-06、to_bearing): 第 4 の回転子のベアリング(補助)の球の中心から、円筒の軸の向き(+Y)の直線。直線の先は円筒の端面から
+  BEARING_LINE_BEYOND = 10(球の中心から bearing.ROD_END + 10)。
   直線 2 の先と、その直線の先を、両端 G2(直線につなぐので両端の曲率 0)の 5 次ベジェのスプラインでつなぐ。
   制御点: 直線 2 の先 P0 から接線の向きに a・2a、直線の先 P5 から逆向きに b・2b(G2 の条件)。a・b は曲率の最大が最小になる値。
 
@@ -25,7 +26,7 @@ ARC_R = 12.0
 ARC_DIR_DEG = 30.0  # 鍵管の軸から円弧の中心への向き(右上。45 → 30 2026-12-06)
 ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
-BEARING_LINE_L = 15.0  # ベアリングの球の中心から円筒の軸の向きの直線
+BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
 LINE2_L = 5.0  # 260° の端からの接線の直線(10 → 5 2026-12-06)
 
 
@@ -80,7 +81,9 @@ def to_bearing(cl, ball_centre, rod_dir=(0.0, 1.0, 0.0)):
     t0 = np.array(list(cl.tangent_at(1)))
     c = np.asarray(ball_centre, float)
     r = np.asarray(rod_dir, float) / np.linalg.norm(rod_dir)
-    p5 = c + BEARING_LINE_L * r
+    import bearing as B
+
+    p5 = c + (B.ROD_END + BEARING_LINE_BEYOND) * r
     t1 = -r  # スプラインの終点での向き(球の中心へ向かう)
     chord = float(np.linalg.norm(p5 - p0))
 
