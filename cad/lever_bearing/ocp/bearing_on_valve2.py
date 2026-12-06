@@ -125,6 +125,7 @@ def main():
     import numpy as np
     from ocp_vscode import Camera
 
+    import all_slides as A
     import lever_assy as LA
     import rotor_assy as RA
     import valve12_ferrules as VF
@@ -136,7 +137,9 @@ def main():
     for v in ("valve1", "valve3"):
         case, ks, kn = row[v]
         base += [(f"{v}_case", case)] + list(zip(kn, ks))
-    rot = RA.parts(["valve1", "valve2", "valve3"])
+    case4, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)  # 第 4 植込の周辺(2026-12-06)
+    base += [("valve4_case", case4)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
+    rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb]
