@@ -10,6 +10,8 @@
   円弧の 260° の端と直線の先を、両端 G2 の 5 次ベジェのスプラインでつなぐ(円弧の側は曲率 1/12、直線の側は 0)。
   制御点: P1 = P0 + a·t0、P2 = P0 + (2a + s1)·t0 + (5/4)·a²/12·n0(n0 は円弧の中心へ。G2 の条件)、P3 = P5 + (2b + s2)·r、P4 = P5 + b·r。
   a・b・s1・s2 は、曲率が円弧(1/12)を超えず、補助管 bb_return の外面との距離が CLEAR_MIN = 4 以上で、曲げのエネルギー ∫κ² ds が最小の値。
+- ソリッド(2026-12-06、lever_solid): 芯線(直線 + 円弧 + スプライン + ベアリングの直線)に沿って φROD_D = 4 の円の断面でスイープし、
+  鍵管と重なる部分は鍵管の外面(φ lever2.HOLE_D の円筒)で切る。
 
     表示はレバー周りの表示(cad/lever_bearing/ocp/bearing_on_valve2.py)。
 """
@@ -27,6 +29,7 @@ ARC_DIR_DEG = 30.0  # 鍵管の軸から円弧の中心への向き(右上。45 
 ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
 BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
+ROD_D = 4.0  # レバーの断面の直径
 CLEAR_MIN = 4.0  # スプラインと補助管 bb_return の外面との距離の下限
 
 
@@ -115,3 +118,16 @@ def to_bearing(cl, pivot, ball_centre, obstacle, rod_dir=(0.0, 1.0, 0.0)):
     w = Wire([spl, Line(tuple(map(float, p5)), tuple(map(float, c)))])
     return w, dict(x=best.x, spline_len=spl.length, min_R=1 / float(kap.max()), kap_ends=(float(kap[0]), float(kap[-1])), energy=en,
                    clear=clr, start=p0, end=p5, chord=float(np.linalg.norm(p5 - p0)))
+
+
+def lever_solid(cl, to_bearing_wire, pivot):
+    """芯線 cl(直線 + 円弧)と to_bearing の Wire をつないだ芯線に沿う φROD_D の丸棒。鍵管の外面で切る。"""
+    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, Wire, sweep
+
+    import lever2 as L
+
+    path = Wire(list(cl.edges()) + list(to_bearing_wire.edges()))
+    prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2)
+    rod = sweep(prof, path=path, transition=Transition.RIGHT)
+    cut = Pos(*pivot) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+    return rod - cut

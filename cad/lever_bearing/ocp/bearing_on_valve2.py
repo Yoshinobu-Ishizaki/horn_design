@@ -200,10 +200,13 @@ def main():
           f"clearance to bb_return outer (centreline - 6.4) {inf['clear']:.4f}, OCC {w4.edges()[0].distance_to(bbr['bb_return_wall']):.4f}; "
           f"line {B.ROD_END + L4.BEARING_LINE_BEYOND:g} (end face + {L4.BEARING_LINE_BEYOND:g}) from {[round(float(v), 4) for v in inf['end']]} to the ball centre")
     aux4.append(("lever4_centerline_to_bearing", w4))
+    lever4 = L4.lever_solid(cl4, w4, L4H.pivot(*VF.bbr_v1_joint()))  # φ4 の丸棒、鍵管の外面で切る(2026-12-06)
+    print(f"lever4 solid: valid {lever4.is_valid}, solids {len(lever4.solids())}, volume {lever4.volume:.4f}")
+    aux4.append(("lever4", lever4))
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020"])
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020", "#c8c8c8"])
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
