@@ -34,6 +34,7 @@ target は回転中心(今の動き)、cursor はマウスの位置を止めた�
 設定は ~/.ocp_mouse.json に保存する(無ければ geomagic、ホイールは normal、中心は target)。
 当てたあとは VS Code のウィンドウを再読み込みする(Developer: Reload Window)。
 拡張を更新すると改造は消えるので、そのときは apply をやり直す。
+ヘルプ(ビューアの ? ボタン)の「Mouse Navigation」の入力の欄も、同じ割り当て表から英文で書き直す。
 元のファイルは .orig に保存する(ocp_hover_name.py と共用。無いときだけ作る)。
 拡張のバージョンが変わって差し込み先が見つからないときは、何も書き換えずに終了コード 2 で終わる。
 """
@@ -55,6 +56,21 @@ ANCHOR_CLASS = "class Controls {"
 ANCHORS = {
     "trackball": "this.controls = new CADTrackballControls(this.camera, this.domElement);",
     "orbit": "this.controls = new CADOrbitControls(this.camera, this.domElement);",
+}
+
+
+# ヘルプ(? ボタン)の「Mouse Navigation」の文言を割り当て表から作り直す。言語ファイル(en・de・zh)の
+# 最後の `var zh = {... help: help };` の直後に差し込み、3 言語の navigation.*.input を同じ英語の文に置き換える
+# (日本語の言語ファイルは無く、ビューアは英語で出る)
+HELP_BEGIN = f"// {MARK} help BEGIN"
+HELP_END = f"// {MARK} help END"
+HELP_ANCHOR = "\thelp: help\n};"
+HELP_ROWS = {  # 割り当ての操作 → ヘルプの行
+    "rotate": "rotate",
+    "rotate_v": "rotateUpDown",
+    "rotate_h": "rotateLeftRight",
+    "pan": "pan",
+    "zoom": "zoom",
 }
 
 
@@ -270,6 +286,42 @@ def js_block(settings: dict, nl: str = "\n") -> str:
     return text.replace("\n", nl)
 
 
+def help_inputs(settings: dict) -> dict[str, str]:
+    """ヘルプの行(rotate・rotateUpDown ほか)→ 入力の英文。割り当てが無い行は (not assigned)。"""
+    table = bindings(settings)
+    order = {b: i for i, b in enumerate(BUTTONS)}
+    by_action: dict[str, list[str]] = {a: [] for a in HELP_ROWS}
+    for key in sorted(table, key=lambda k: (order[k.split("+")[0]], k.count("+"), k)):
+        button, *mods = key.split("+")
+        pre = "".join(f"{m.capitalize()} + " for m in mods)
+        by_action[table[key]].append(f"{pre}<{button} mouse button drag>")
+    wheel = "<mouse wheel"
+    notes = []
+    if settings.get("wheel") == "reverse":
+        notes.append("reversed")
+    if settings.get("zoom_center") == "cursor":
+        notes.append("to cursor")
+    wheel += f" ({', '.join(notes)})>" if notes else ">"
+    by_action["zoom"].insert(0, wheel)
+    return {
+        row: (" or ".join(by_action[a]) if by_action[a] else "(not assigned)")
+        for a, row in HELP_ROWS.items()
+    }
+
+
+def help_block(settings: dict, nl: str = "\n") -> str:
+    inputs = json.dumps(help_inputs(settings), ensure_ascii=True)
+    text = (
+        f"{HELP_BEGIN} - help text for the remapped mouse (bope_claude_cad ocp_mouse.py)\n"
+        f"for (const h of [help$2, help$1, help]) {{\n"
+        f"    const inputs = {inputs};\n"
+        f"    for (const [row, input] of Object.entries(inputs)) h.navigation[row].input = input;\n"
+        f"}}\n"
+        f"{HELP_END}\n"
+    )
+    return text.replace("\n", nl)
+
+
 def is_patched(text: str) -> bool:
     return MARK in text
 
@@ -277,6 +329,13 @@ def is_patched(text: str) -> bool:
 def unpatch_text(text: str) -> str:
     text = re.sub(
         re.escape(BEGIN) + r".*?" + re.escape(END) + r"\r?\n", "", text, count=1, flags=re.DOTALL
+    )
+    text = re.sub(
+        r"\r?\n" + re.escape(HELP_BEGIN) + r".*?" + re.escape(HELP_END) + r"(?=\r?\n)",
+        "",
+        text,
+        count=1,
+        flags=re.DOTALL,
     )
     for kind in ANCHORS:
         text = text.replace(install_suffix(kind), "")
@@ -294,6 +353,11 @@ def patch_text(text: str, settings: dict) -> str:
         if text.count(anchor) != 1:
             raise ValueError(f"`{anchor}` が見つからない(または複数)")
         text = text.replace(anchor, anchor + install_suffix(kind), 1)
+    help_anchor = HELP_ANCHOR.replace("\n", nl)
+    if text.count(help_anchor) != 1:
+        raise ValueError(f"`{HELP_ANCHOR!r}`(ヘルプの言語ファイルの末尾)が見つからない(または複数)")
+    block = help_block(settings, nl)[: -len(nl)]
+    text = text.replace(help_anchor, help_anchor + nl + block, 1)
     return text.replace(line_start, nl + js_block(settings, nl) + ANCHOR_CLASS, 1)
 
 

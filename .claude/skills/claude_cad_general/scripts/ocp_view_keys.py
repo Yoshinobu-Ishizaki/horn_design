@@ -2,6 +2,7 @@
 
   7 キー: top view(X 方向が左、+Y 方向が上)。Z 上の座標系で、-Z 側から +Z を見る向き(カメラは (0,0,-1) の側、
           上方向 +Y、右方向 -X)。拡張の元の視点ボタン(top / bottom など)とは別に、同じ preset の仕組みで足す。
+          ヘルプ(? ボタン)の Mouse Navigation の表の末尾にも、この 7 キーの行を足す。
   入力欄(INPUT / TEXTAREA / SELECT)にフォーカスがあるとき、Ctrl・Alt・Meta を押しているときは動かさない。
 
 使い方:
@@ -57,6 +58,16 @@ KEY_NEW = KEY_ANCHOR + f"""
         }});
         {END}"""
 
+# ヘルプ(? ボタン)の表に 7 キーの行を足す。表はテンプレート(JS の文字列リテラル)なので、改行は \\n、引用符は \\" で書く
+HELP_ANCHOR = r'data-i18n=\"help.navigation.zoom.input\"></td>\n                    </tr>'
+HELP_NEW = (
+    HELP_ANCHOR
+    + r'\n                    <tr data-patch=\"' + MARK + r'\">'
+    + r'\n                        <td>Top view (X left, +Y up)</td>'
+    + r'\n                        <td>Key <kbd class=\"tcv_key\">7</kbd></td>'
+    + r'\n                    </tr>'
+)
+
 
 def target() -> Path:
     cands = sorted((Path.home() / ".vscode" / "extensions").glob(EXT_GLOB))
@@ -77,18 +88,19 @@ def main() -> None:
         if has:
             print("すでに当たっている")
             return
-        if DIR_ANCHOR not in s or KEY_ANCHOR not in s:
+        if DIR_ANCHOR not in s or KEY_ANCHOR not in s or s.count(HELP_ANCHOR) != 1:
             print("差し込み先が見つからない(拡張のバージョンが違う)", file=sys.stderr)
             sys.exit(2)
         orig = f.with_suffix(f.suffix + ".orig")
         if not orig.exists():
             shutil.copy2(f, orig)
-        f.write_text(s.replace(DIR_ANCHOR, DIR_NEW, 1).replace(KEY_ANCHOR, KEY_NEW, 1), encoding="utf-8")
+        f.write_text(s.replace(DIR_ANCHOR, DIR_NEW, 1).replace(KEY_ANCHOR, KEY_NEW, 1).replace(HELP_ANCHOR, HELP_NEW, 1), encoding="utf-8")
         print("当てた。VS Code のウィンドウを再読み込みする(Developer: Reload Window)")
     elif cmd == "revert":
         if not has:
             print("パッチは当たっていない")
             return
+        s = s.replace(HELP_NEW, HELP_ANCHOR)
         out = []
         skip = False
         for line in s.split("\n"):
