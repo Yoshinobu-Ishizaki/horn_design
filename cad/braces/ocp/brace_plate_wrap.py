@@ -6,6 +6,9 @@
   2. 切り取った面を、外向きに板厚 t だけオフセットしてソリッドにする(内面が管の外面 R管、外面が R管 + t)。
   ※ 長さは管の外面で元の長さと一致する。外面(R管 + t)側の弧長は (R管 + t)/R管 倍に伸びる(許容)。
 長手(ブランクの X)は管の周方向、幅(Y、6 mm)は管軸方向。基準点は管の中央(z=L/2)、角度 90°。
+
+--compare: 葉形と楕円(どちらも 18×6、cad/braces/ocp/brace_plate_blank.py)を、内面が φ13.6(R 6.8)になるよう
+  巻き付け(t 0.4)、座だけを軸方向(Z)に 10 ずらして並べて表示する(2026-12-06)。
 """
 
 import math
@@ -53,10 +56,11 @@ def cylinder_trimmed_face(outline: Face, r: float, u0: float, v0: float) -> Face
     return Face(fx.Face())
 
 
-def seat_on_cylinder(r_tube: float, u0: float, v0: float, thickness: float):
+def seat_on_cylinder(r_tube: float, u0: float, v0: float, thickness: float, outline: Face | None = None):
     """半径 r_tube の円筒の外面(軸は Z、原点まわり)に、角度 u0・軸方向 v0 を中心に座を巻き付ける。
+    outline を省くと標準の葉形(blank_face())。
     戻り値は (座のソリッド, 管の外面で切り取った面)。内面が r_tube、外面が r_tube + thickness。"""
-    surf_face = cylinder_trimmed_face(blank_face(), r_tube, u0, v0)
+    surf_face = cylinder_trimmed_face(blank_face() if outline is None else outline, r_tube, u0, v0)
     # 面の法線の向きを確かめ、外向き(半径が増える方)へ厚み付けする
     c = surf_face.center()
     s = 1.0 if surf_face.normal_at(c).dot(Vector(c.X, c.Y, 0)) > 0 else -1.0
@@ -86,10 +90,36 @@ def radial_range(face, n=25):
     return min(out), max(out)
 
 
+def compare(r_in: float = 13.6 / 2, t: float = 0.4, gap: float = 10.0):
+    """葉形と楕円(18×6)を内面 R r_in に巻き付けて、軸方向に gap ずらして並べる。"""
+    from ocp_vscode import Camera
+
+    from bope_claude_cad.viewer import show
+    from brace_plate_blank import ellipse_face
+
+    shapes, names = [], []
+    for i, (label, face) in enumerate((("leaf", blank_face()), ("ellipse", ellipse_face(18.0, 6.0)))):
+        seat, sf = seat_on_cylinder(r_in, math.pi / 2, i * gap, t, outline=face)
+        cyl = sorted((f for f in seat.faces() if f.geom_type == GeomType.CYLINDER), key=lambda f: f.radius)
+        rin, rout = cyl[0].radius, cyl[-1].radius
+        a = face.faces()[0].area
+        L = face.bounding_box().size.X
+        print(f"{label}: valid {seat.is_valid}, solids {len(seat.solids())}; inner R {rin:.6f} (phi {2 * rin:.4f}), outer R {rout:.6f}; "
+              f"wrapped face area {sf.area:.4f} (flat {a:.4f}); volume {solid_volume(seat):.4f} (expected {a * t * (1 + t / (2 * r_in)):.4f}); "
+              f"length {L:.4f} -> wrap angle {math.degrees(L / r_in):.1f} deg; centre z {i * gap:g}")
+        shapes.append(seat)
+        names.append(f"brace_plate_{label}_18x6_on_phi13.6")
+    show(*shapes, names=names, colors=["#d4b060", "#60a0d4"], reset_camera=Camera.KEEP)
+
+
 def main():
     from ocp_vscode import Camera
 
     from bope_claude_cad.viewer import show
+
+    if "--compare" in sys.argv:
+        compare()
+        return
 
     thick = {"sl-b1": 0.7, "sl-b2": 0.4}
     parts, labels = [], []
