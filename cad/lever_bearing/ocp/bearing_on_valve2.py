@@ -328,38 +328,21 @@ def pressed(names, shapes, piv4, a4, b4):
     return [d[n] for n in names]
 
 
-def main():
-    import math
-
+def lever4_parts(cl4):
+    """第 4 レバーの組(2026-12-06): 回転子のベアリング A —くの字の連絡棒— レバー側のベアリング B、レバー(芯線は G2 のスプライン + B の下の
+    Z に平行な直線)、指板。cl4: 第 4 レバーの芯線(直線 + 円弧、valve12_ferrules.lever_parts の lever4_centerline)。
+    戻り値: ([(名前, 形)], 鍵管の軸の点, A, B)。全体の表示(main_slide_fit)でも使う。"""
     import numpy as np
-    from ocp_vscode import Camera
 
-    import all_slides as A
-    import lever_assy as LA
-    import rotor_assy as RA
     import valve12_ferrules as VF
     import valve_row as VR
-    from bope_claude_cad.viewer import show
 
-    base = valve2_assy.build()
-    row = VR.build_row_cached()
-    for v in ("valve1", "valve3"):
-        case, ks, kn = row[v]
-        base += [(f"{v}_case", case)] + list(zip(kn, ks))
-    case4, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)  # 第 4 植込の周辺(2026-12-06)
-    base += [("valve4_case", case4)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
-    base += [(n, s) for n, s in bb_return_parts().items() if not n.endswith("centerline")]  # 第 1 の 2 階から出ている補助管と桂(2026-12-06)
-    rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
-    lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
-    lb = parts()
-    # 第 4 レバー(2026-12-06): 回転子のベアリング A —連絡棒— レバー側のベアリング B。芯線は G2 のスプライン + B の下の Z に平行な直線
     import bearing as B
     import lever4 as L4
     import lever4_holder as L4H
 
     from build123d import Pos
 
-    cl4 = dict(lv)["lever4_centerline"]
     bbr = bb_return_parts()
     piv4 = L4H.pivot(*VF.bbr_v1_joint())
     _, c4 = valve4_aux()
@@ -393,6 +376,34 @@ def main():
     print(f"lever4 finger plate: valid {fp4.is_valid}, solids {len(fp4.solids())}, volume {fp4.volume:.4f}, inner face area {fpf.area:.4f}; "
           f"bbox x {fb.min.X:.3f}..{fb.max.X:.3f}, y {fb.min.Y:.3f}..{fb.max.Y:.3f}, z {fb.min.Z:.3f}..{fb.max.Z:.3f}")
     aux4.append(("lever4_finger_plate", fp4))
+    return aux4, piv4, c4, b4
+
+
+def main():
+    import math
+
+    import numpy as np
+    from ocp_vscode import Camera
+
+    import all_slides as A
+    import lever_assy as LA
+    import rotor_assy as RA
+    import valve12_ferrules as VF
+    import valve_row as VR
+    from bope_claude_cad.viewer import show
+
+    base = valve2_assy.build()
+    row = VR.build_row_cached()
+    for v in ("valve1", "valve3"):
+        case, ks, kn = row[v]
+        base += [(f"{v}_case", case)] + list(zip(kn, ks))
+    case4, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)  # 第 4 植込の周辺(2026-12-06)
+    base += [("valve4_case", case4)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
+    base += [(n, s) for n, s in bb_return_parts().items() if not n.endswith("centerline")]  # 第 1 の 2 階から出ている補助管と桂(2026-12-06)
+    rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
+    lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
+    lb = parts()
+    aux4, piv4, c4, b4 = lever4_parts(dict(lv)["lever4_centerline"])
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)

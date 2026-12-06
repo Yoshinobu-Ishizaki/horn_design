@@ -69,6 +69,14 @@ def hook(M, branch, others):
 
     ra = RA.parts()
     p0, n0, c0 = p0 + [s for _, s, _ in ra], n0 + [n for n, _, _ in ra], c0 + [c for _, _, c in ra]
+    # レバーのベアリングと連絡棒(第 1〜3)、第 4 レバーの組(2026-12-06、cad/lever_bearing/ocp/bearing_on_valve2.py)
+    sys.path.insert(0, str(ROOT / "cad/lever_bearing/ocp"))
+    import bearing_on_valve2 as BV
+
+    lb = BV.parts()
+    l4, _, _, _ = BV.lever4_parts(dict(zip(n0, p0))["lever4_centerline"])
+    lb += [(n, x) for n, x in l4 if n != "lever4_centerline_to_bearing"]
+    p0, n0, c0 = p0 + [x for _, x in lb], n0 + [n for n, _ in lb], c0 + ["#c8c8c8"] * len(lb)
     return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],
             c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf))
 
