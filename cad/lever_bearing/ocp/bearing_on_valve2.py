@@ -155,7 +155,7 @@ def bb_return_parts():
             if line == "bb_return_centerline":
                 q, t = d[line].position_at(at), d[line].tangent_at(at)
                 js[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
-        return {"bb_return_wall": d["bb_return_wall"], **dict(VF.ferrules(js))}
+        return {"bb_return_wall": d["bb_return_wall"], "bb_return_centerline": d["bb_return_centerline"], **dict(VF.ferrules(js))}
 
     return cached("lever_view_bb_return", 0, Path(__file__), build)
 
@@ -180,7 +180,7 @@ def main():
         base += [(f"{v}_case", case)] + list(zip(kn, ks))
     case4, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)  # 第 4 植込の周辺(2026-12-06)
     base += [("valve4_case", case4)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
-    base += list(bb_return_parts().items())  # 第 1 の 2 階から出ている補助管と桂(2026-12-06)
+    base += [(n, s) for n, s in bb_return_parts().items() if not n.endswith("centerline")]  # 第 1 の 2 階から出ている補助管と桂(2026-12-06)
     rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
@@ -189,12 +189,16 @@ def main():
     # 第 4 レバーの芯線の先からベアリングへ(補助、2026-12-06): G2 のスプライン + ベアリングの軸の直線(円筒の端面から 10)
     import bearing as B
     import lever4 as L4
+    import lever4_holder as L4H
 
     cl4 = dict(lv)["lever4_centerline"]
-    w4, inf = L4.to_bearing(cl4, c4)
-    print(f"lever4 → valve4 bearing: spline {inf['spline_len']:.4f} (chord {inf['chord']:.4f}, a {inf['a']:.4f}, b {inf['b']:.4f}), "
-          f"min R {inf['min_R']:.3f}, curvature at the ends {inf['kap_ends'][0]:.1e} / {inf['kap_ends'][1]:.1e}; line {B.ROD_END + L4.BEARING_LINE_BEYOND:g} (end face + {L4.BEARING_LINE_BEYOND:g}) "
-          f"from {[round(float(v), 4) for v in inf['end']]} to the ball centre")
+    bbr = bb_return_parts()
+    w4, inf = L4.to_bearing(cl4, L4H.pivot(*VF.bbr_v1_joint()), c4, (bbr["bb_return_centerline"], 6.4))
+    print(f"lever4 → valve4 bearing: spline from the arc end {[round(float(v), 4) for v in inf['start']]}: {inf['spline_len']:.4f} "
+          f"(chord {inf['chord']:.4f}; a, b, s1, s2 {np.round(inf['x'], 4).tolist()}), min R {inf['min_R']:.3f}, "
+          f"curvature at the ends {inf['kap_ends'][0]:.5f} / {inf['kap_ends'][1]:.1e}, bending energy {inf['energy']:.5f}; "
+          f"clearance to bb_return outer (centreline - 6.4) {inf['clear']:.4f}, OCC {w4.edges()[0].distance_to(bbr['bb_return_wall']):.4f}; "
+          f"line {B.ROD_END + L4.BEARING_LINE_BEYOND:g} (end face + {L4.BEARING_LINE_BEYOND:g}) from {[round(float(v), 4) for v in inf['end']]} to the ball centre")
     aux4.append(("lever4_centerline_to_bearing", w4))
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
