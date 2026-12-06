@@ -30,10 +30,37 @@ def main(hook=None) -> None:
     部品を足したりするための入り口。M はベル(設計の座標)から組立への変換。others は、ほかの部品の (名前, 形) の並び。"""
     from ocp_vscode import Camera
 
+    import bell_place as BP
+    from bope_claude_cad.viewer import show
+    from shape_cache import phase
+
+    M, bell, branch, screw, parts, names = setup()
+    extra = ([], [], [])
+    if hook is not None:
+        others = list(zip(names, parts)) + [("bell03_bell_wall", bell), ("bellscrew", screw)]
+        phase("before hook")
+        branch, *extra = hook(M, branch, others)
+        phase("hook done")
+    parts += [bell, branch, screw]
+    names += ["bell03_bell_wall", "bell03_branch1_wall", "bellscrew"]
+    colors = [None] * len(parts)
+    parts += extra[0]
+    names += extra[1]
+    colors += extra[2]
+    if "--mark-d12" in sys.argv:
+        circles, cnames = d12_circles(M, BP.WALL)
+        parts += circles
+        names += cnames
+        colors += ["#00c0ff"] * len(circles)
+    phase("before show")
+    show(*parts, names=names, colors=colors, reset_camera=Camera.KEEP)
+
+
+def setup():
+    """hook の前までの組立: (M, ベル, 1番管, ベルスクリュー, 植込・枝管・抜差の形の並び, その名前の並び)。表示はしない(2026-12-06 main から分けた)。"""
     import all_slides as A
     import bell_place as BP
     import bellscrew_thread as BT
-    from bope_claude_cad.viewer import show
     from shape_cache import cached, phase
     from valve_row import build_row_cached
 
@@ -83,25 +110,7 @@ def main(hook=None) -> None:
     for tag, p in slides.items():
         parts += list(p.values())
         names += [f"{tag}_{k}" for k in p]
-    extra = ([], [], [])
-    if hook is not None:
-        others = list(zip(names, parts)) + [("bell03_bell_wall", bell), ("bellscrew", screw)]
-        phase("before hook")
-        branch, *extra = hook(M, branch, others)
-        phase("hook done")
-    parts += [bell, branch, screw]
-    names += ["bell03_bell_wall", "bell03_branch1_wall", "bellscrew"]
-    colors = [None] * len(parts)
-    parts += extra[0]
-    names += extra[1]
-    colors += extra[2]
-    if "--mark-d12" in sys.argv:
-        circles, cnames = d12_circles(M, BP.WALL)
-        parts += circles
-        names += cnames
-        colors += ["#00c0ff"] * len(circles)
-    phase("before show")
-    show(*parts, names=names, colors=colors, reset_camera=Camera.KEEP)
+    return M, bell, branch, screw, parts, names
 
 
 def d12_circles(M, wall):

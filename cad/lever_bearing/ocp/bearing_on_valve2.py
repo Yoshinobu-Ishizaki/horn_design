@@ -119,6 +119,33 @@ def parts():
     return out
 
 
+def bb_return_parts():
+    """第 1 の 2 階(valve1_tube_F2_45)から出ている補助管(Bb の戻り、bb_return.hook)と、その両端の桂 {名前: 形}(2026-12-06)。
+    全体モデルの hook の前までを組んで(assy_with_valves.setup、表示しない)作る。shape_cache で覚える。"""
+    from shape_cache import cached
+
+    def build():
+        import numpy as np
+
+        import assy_with_valves as AW
+        import valve12_ferrules as VF
+
+        sys.path.insert(0, str(VF.ROOT / "cad/model202611/valve_assy/bb_return/ocp"))
+        import bb_return as BR
+
+        M, bell, branch, screw, ps, ns = AW.setup()
+        _, p0, n0, _ = BR.hook(M, branch, list(zip(ns, ps)) + [("bell03_bell_wall", bell), ("bellscrew", screw)])
+        d = dict(zip(n0, p0))
+        js = {}
+        for k, (line, at, pr) in VF.ON_LINES.items():
+            if line == "bb_return_centerline":
+                q, t = d[line].position_at(at), d[line].tangent_at(at)
+                js[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
+        return {"bb_return_wall": d["bb_return_wall"], **dict(VF.ferrules(js))}
+
+    return cached("lever_view_bb_return", 0, Path(__file__), build)
+
+
 def main():
     import math
 
@@ -139,6 +166,7 @@ def main():
         base += [(f"{v}_case", case)] + list(zip(kn, ks))
     case4, _, _ = VR.place_unit(VR.VALVES["valve4"], knuckles=False)  # 第 4 植込の周辺(2026-12-06)
     base += [("valve4_case", case4)] + list(zip(A.V4_NAMES, A.valve4_knuckles()))
+    base += list(bb_return_parts().items())  # 第 1 の 2 階から出ている補助管と桂(2026-12-06)
     rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
