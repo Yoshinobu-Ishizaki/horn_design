@@ -186,6 +186,10 @@ def lever_parts(js=None):
     import lever_assy as LA
 
     fh += LA.parts(hloc)
+    # 第 4 レバーホルダ(2026-12-06 仮配置): 半円の中心 x 42.5・y 35、溝の中央 z 34
+    import lever4_holder as L4H
+
+    fh.append(("lever4_holder", L4H.placed()))
     return fh
 
 

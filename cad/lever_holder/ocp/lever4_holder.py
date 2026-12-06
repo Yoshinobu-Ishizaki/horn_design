@@ -7,7 +7,7 @@
 - 足の先の半円(2026-12-06、第 1〜3 のホルダと同じ): 2 枚の足それぞれの先(y = HEIGHT)に、R TOP_R = 4 の半円(奥行き 8 いっぱい)を +Y に足す。
   半円の中心は (x = 0、y = HEIGHT)、厚さは足と同じ 3(Z)。先端は y = 15。
 単品の座標: 奥行きの中央が x = 0、溝の中央が z = 0、底の外面が y = 0。
-組立では、奥行きの中央を x = 42.5、溝の中央を z = 34 に置く(y の位置は未定)。
+組立(placed、2026-12-06 仮配置): 半円の中心を x = 42.5、y = 35 に、溝(内のり 18)の中央を z = 34 に置く。向きは単品のまま(開きは +Y)。
 
     uv run python cad/lever_holder/ocp/lever4_holder.py
 """
@@ -18,7 +18,7 @@ GAP, T = 18.0, 3.0
 HEIGHT = 11.0
 DEPTH = 8.0
 TOP_R = 4.0  # 足の先の半円
-X_ASSY, Z_ASSY = 42.5, 34.0  # 組立での奥行きの中央の x、溝の中央の z
+X_ASSY, Y_ASSY, Z_ASSY = 42.5, 35.0, 34.0  # 組立での半円の中心の x・y、溝の中央の z(仮)
 
 
 def lever4_holder():
@@ -31,6 +31,17 @@ def lever4_holder():
     for z0 in (GAP / 2, -GAP / 2 - T):  # 足の先の半円(+Y)
         out = out + Pos(0, HEIGHT, z0) * disc
     return out.solids()[0]
+
+
+def placed_location():
+    from build123d import Pos
+
+    return Pos(X_ASSY, Y_ASSY - HEIGHT, Z_ASSY)
+
+
+def placed():
+    """植込組立に置いた第 4 レバーホルダ。"""
+    return placed_location() * lever4_holder()
 
 
 def main():
