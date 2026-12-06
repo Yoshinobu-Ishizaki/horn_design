@@ -232,6 +232,10 @@ def pressed(names, shapes, piv4, a4, b4):
         d[n] = m * d[n]
     d["valve1_lever_bearing_outer"], d["lever1_bearing_outer"], d["lever1_link_rod"] = _link_shapes(rot1 * la0, R1 * lb0)
     d["valve4_lever_bearing_outer"], d["lever4_bearing_outer"], d["lever4_link_rod"] = _link_shapes(la4, R4 * Pos(*b4))
+    ln = d["lever4_centerline"].edges()[0]
+    for tag, e in (("rest", R4.inverse() * ln), ("pressed", ln)):
+        t = -e.tangent_at(1)  # 直線の先端(+Y 側)へ
+        print(f"lever 4 +Y line {tag}: {math.degrees(math.atan2(t.X, t.Y)):+.4f} deg from +Y, {math.degrees(math.atan2(t.Y, t.X)):.4f} deg from +X")
     print(f"pressed: rotor 1 and rotor 4 turn {PRESS_TURN:g} deg; lever 1 turns {phi1:+.4f} deg about its key tube (X), "
           f"lever 4 turns {th4:+.4f} deg about its key tube (Z)")
     g1 = ["lever1", "lever1_finger_plate", "lever1_key_tube", "lever1_bearing_ball", "lever1_bearing_outer", "lever1_link_rod",
