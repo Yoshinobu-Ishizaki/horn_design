@@ -201,6 +201,12 @@ def lever_parts(js=None):
 
     p, t = bbr_v1_joint()
     fh.append(("lever4_holder", L4H.placed(p, t)))
+    # 第 4 レバーの鍵管(2026-12-06): 軸を第 4 レバーホルダの R4 の中心(Z 向き)に、長さ 18 の中央を溝(内のり 18)の中央に
+    import key_tube as K
+    import lever2 as L
+    from build123d import Pos
+
+    fh.append(("lever4_key_tube", Pos(*L4H.pivot(p, t)) * Pos(0, 0, -L.THICK / 2) * K.key_tube()))
     return fh
 
 

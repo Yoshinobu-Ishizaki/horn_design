@@ -124,6 +124,12 @@ def grip_and_plate(p, t, x=X_ASSY):
     return g + plate, None
 
 
+def pivot(p=None, t=None):
+    """組立での足の先の R4 の中心の軸上で、溝の中央の点(x, y, z)。軸は Z。第 4 レバーの鍵管・レバーの回転の中心。"""
+    x = X_ASSY if p is None else holder_x(p, t)
+    return (x, Y_ASSY, Z_ASSY)
+
+
 def placed(p=None, t=None):
     """植込組立に置いた第 4 レバーホルダ。p・t(桂の中央と管軸)を渡すと、桂へつなぐ板と掴む部分も付ける。"""
     if p is None:
