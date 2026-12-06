@@ -188,10 +188,39 @@ def _link_shapes(la, lb):
     return _turned(la, u) * B.outer(), _turned(lb, -u) * B.outer(), rod
 
 
+LINK4_INNER = 150.0  # 第 4 の連絡棒のくの字の内角(2026-12-06)
+
+
+def _link4_shapes(la, lb):
+    """第 4 の連絡棒(くの字、2026-12-06): 2 つの球の中心 A(la)・B(lb)の距離はそのまま、折れ点 K を AB の垂直二等分線の上に置き、
+    A → K → B の内角を LINK4_INNER にする(A・B での AB からの振れは (180 - 内角)/2 ずつ)。K は A → B の向きから時計回りの側
+    (静止のとき +X 側: 回転子側のベアリングが +X 側へ倒れる)。回転子側の外輪+軸は A → K、レバー側は B → K に向け、
+    軸の先と K の間を φ LINK_D の棒(折れ点に同じ径の球)でつなぐ。戻り値: (回転子側の外輪+軸, レバー側の外輪+軸, 連絡棒)。"""
+    import math
+
+    import numpy as np
+    from build123d import Align, Cylinder, Location, Plane, Pos, Sphere, Vector
+
+    import bearing as B
+
+    a, b = np.array(list(la.position)), np.array(list(lb.position))
+    u = (b - a) / np.linalg.norm(b - a)
+    n = np.array([u[1], -u[0], 0.0])  # A → B から時計回り(水平)
+    h = np.linalg.norm(b - a) / 2 * math.tan(math.radians((180.0 - LINK4_INNER) / 2))
+    k = (a + b) / 2 + h * n
+    u1, u2 = (k - a) / np.linalg.norm(k - a), (k - b) / np.linalg.norm(k - b)
+
+    def seg(p, q):
+        return Location(Plane(origin=Vector(*p), z_dir=Vector(*(q - p)))) * Cylinder(LINK_D / 2, float(np.linalg.norm(q - p)), align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+    rod = seg(a + B.ROD_END * u1, k) + seg(b + B.ROD_END * u2, k) + Pos(*k) * Sphere(LINK_D / 2)
+    return _turned(la, u1) * B.outer(), _turned(lb, u2) * B.outer(), rod
+
+
 PRESS_TURN = 90.0  # 押し切ったときの回転子の回転(ストッパーゴムからゴムまで)
 
 
-def lever4_sweep(d, piv4, a4, b4, other="bell03_bell_wall", step=22.5):
+def lever4_sweep(d, piv4, a4, b4, other="bell03_bell_wall", step=22.5, with_rotor=False):
     """第 4 レバーの動く範囲(回転子 0〜90°、レバーはそれに合わせて回る)で、動く部品(レバー・指板・レバー側の玉・2 つの外輪+軸・連絡棒)と
     other の最小距離の変化(回転子の角度 step 刻み)。距離 0 の部品は重なりの体積も。d: {名前: 形}(静止の状態)。
     戻り値: [(回転子の角度, レバーの角度, 距離, いちばん近い部品, {部品: 重なりの体積})]。"""
@@ -203,15 +232,14 @@ def lever4_sweep(d, piv4, a4, b4, other="bell03_bell_wall", step=22.5):
     x4 = VR.VALVES["valve4"]
     L4 = float(np.linalg.norm(np.array(b4) - np.array(a4)))
     lev4 = lambda t: Pos(piv4[0], piv4[1], 0) * Rot(0, 0, t) * Pos(-piv4[0], -piv4[1], 0)  # noqa: E731
-    ob = d[other]
-
     def at(ph):
         rot4 = Pos(x4, 0, 0) * Rot(0, 0, ph) * Pos(-x4, 0, 0)
+        ob = rot4 * d[other] if with_rotor else d[other]  # with_rotor: other は回転子と一緒に回る(第 4 の回転子)
         la4 = rot4 * Pos(*a4)
         a1 = np.array(list(la4.position))
         th = _solve_angle(lambda t: float(np.linalg.norm(a1 - np.array(list((lev4(t) * Pos(*b4)).position)))) - L4)
         R4 = lev4(th)
-        oa, ob_, rod = _link_shapes(la4, R4 * Pos(*b4))
+        oa, ob_, rod = _link4_shapes(la4, R4 * Pos(*b4))
         ps = {"lever4": R4 * d["lever4"], "lever4_finger_plate": R4 * d["lever4_finger_plate"], "lever4_bearing_ball": R4 * d["lever4_bearing_ball"],
               "lever4_bearing_outer": ob_, "valve4_lever_bearing_outer": oa, "lever4_link_rod": rod}
         ds = sorted((s.distance_to(ob), k) for k, s in ps.items())
@@ -267,7 +295,7 @@ def pressed(names, shapes, piv4, a4, b4):
     for n, m in moves.items():
         d[n] = m * d[n]
     d["valve1_lever_bearing_outer"], d["lever1_bearing_outer"], d["lever1_link_rod"] = _link_shapes(rot1 * la0, R1 * lb0)
-    d["valve4_lever_bearing_outer"], d["lever4_bearing_outer"], d["lever4_link_rod"] = _link_shapes(la4, R4 * Pos(*b4))
+    d["valve4_lever_bearing_outer"], d["lever4_bearing_outer"], d["lever4_link_rod"] = _link4_shapes(la4, R4 * Pos(*b4))
     ln = d["lever4_centerline"].edges()[0]
     for tag, e in (("rest", R4.inverse() * ln), ("pressed", ln)):
         t = -e.tangent_at(1)  # 直線の先端(+Y 側)へ
@@ -322,7 +350,7 @@ def main():
     import lever4 as L4
     import lever4_holder as L4H
 
-    from build123d import Pos, Rot
+    from build123d import Pos
 
     cl4 = dict(lv)["lever4_centerline"]
     bbr = bb_return_parts()
@@ -336,12 +364,10 @@ def main():
           f"B x when pressed {mi['b_end_x']:.4f}; link angle from +Y at rotor 0/45/90 deg {np.round(mi['psi_ends'], 4).tolist()}, "
           f"range {np.round(mi['psi_range'], 4).tolist()}, mean {mi['psi_mean']:+.4f}; "
           f"lever 4 turns {mi['lever_turn']:.4f} deg (range {np.round(mi['lever_range'], 4).tolist()})")
-    from build123d import Align, Cylinder, Plane, Vector
 
-    lb4 = Pos(*b4) * Rot(0, 0, math.degrees(math.atan2(r4[0], -r4[1])))  # 軸を A へ(-r4)
-    q0, q1 = np.array(c4) + B.ROD_END * r4, b4 - B.ROD_END * r4
-    link4 = Plane(origin=Vector(*q0), z_dir=Vector(*(q1 - q0))) * Cylinder(LINK_D / 2, float(np.linalg.norm(q1 - q0)), align=(Align.CENTER, Align.CENTER, Align.MIN))
-    aux4 += [("lever4_bearing_ball", Pos(*b4) * B.bearing()), ("lever4_bearing_outer", lb4 * B.outer()), ("lever4_link_rod", link4)]
+    oa4, ob4, link4 = _link4_shapes(Pos(*c4), Pos(*b4))  # くの字の連絡棒(2026-12-06)
+    aux4 = [(n, oa4 if n == "valve4_lever_bearing_outer" else sh) for n, sh in aux4]
+    aux4 += [("lever4_bearing_ball", Pos(*b4) * B.bearing()), ("lever4_bearing_outer", ob4), ("lever4_link_rod", link4)]
     end4 = L4.lever_end(b4)
     w4, inf = L4.to_bearing(cl4, piv4, end4, (bbr["bb_return_centerline"], 6.4))
     print(f"lever4 → lever-side bearing: spline from the arc end {[round(float(v), 4) for v in inf['start']]} to {[round(float(v), 4) for v in inf['end']]}: "
@@ -367,6 +393,10 @@ def main():
         print("lever 4 group vs bell over the stroke (rotor deg, lever deg, min distance, nearest part): "
               + "; ".join(f"{ph:.1f}/{th:.3f}: {dd:.4f} {k}" + "".join(f" (overlap {n_} {v:.4f})" for n_, v in ov.items()) for ph, th, dd, k, ov in rows))
         print(f"lever 4 group vs bell: minimum over the stroke {mn[2]:.4f} at rotor {mn[0]:.3f} deg (lever {mn[1]:.4f} deg), {mn[3]}")
+    if "--rotor-sweep" in sys.argv:  # 第 4 レバーの動く範囲での第 4 の回転子との距離(2026-12-06)
+        rows, mn = lever4_sweep(dict(zip(names, shapes)), piv4, c4, b4, other="valve4_revolver", with_rotor=True)
+        print("lever 4 group vs valve 4 revolver over the stroke (rotor deg, lever deg, min distance, nearest part): "
+              + "; ".join(f"{ph:.1f}/{th:.3f}: {dd:.4f} {k}" + "".join(f" (overlap {n_} {v:.4f})" for n_, v in ov.items()) for ph, th, dd, k, ov in rows))
     if "--pressed" in sys.argv:  # 第 1・第 4 レバーを押し切った状態(2026-12-06)
         shapes = pressed(names, shapes, piv4, c4, b4)
     for name, (_, valve, _, _) in LA.LEVERS.items():
