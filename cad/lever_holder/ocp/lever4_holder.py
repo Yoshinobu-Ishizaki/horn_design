@@ -96,8 +96,13 @@ def grip_and_plate(p, t, x=X_ASSY):
     inv = loc.inverse()
     y_in = Y_ASSY - HEIGHT + 1.0
     q = [(inv * Pos(x + sx * DEPTH / 2, y_in, Z_ASSY)).position for sx in (-1, 1)]
-    # C の中(BAR_ROOT)から C の頂点の角まで幅 8 のまま上げ、角からホルダの底の辺の端へ(+X 側は +Y にまっすぐ)
-    pts = [(LB.BAR_ROOT, 0.0), (LB.BAR_ROOT, LB.WIDTH), (top, LB.WIDTH)] + sorted(((v.Y, v.Z) for v in q), key=lambda yz: -yz[1]) + [(top, 0.0)]
+    # C の中(BAR_ROOT)から C の頂点の角まで幅 8 のまま上げる。+X 側は角から +Y にまっすぐホルダの底の端へ。
+    # -X 側(2026-12-06)はくの字: 角から板の向き(単品の +Y)に、ホルダの -X の側面の x に届くまで伸ばし、そこから +Y にまっすぐ。
+    # どこでも幅 8(板の向きの部分は幅 8 の C のまま、+Y の部分はコの字の奥行き 8)
+    lo = loc * Pos(0, top, LB.WIDTH)  # -X 側の角
+    k = (x - DEPTH / 2 - lo.position.X) / loc.y_axis.direction.X  # 板の向きに伸ばす長さ
+    hq = sorted(((v.Y, v.Z) for v in q), key=lambda yz: -yz[1])  # (-X 端, +X 端)
+    pts = [(LB.BAR_ROOT, 0.0), (LB.BAR_ROOT, LB.WIDTH), (top + k, LB.WIDTH)] + hq + [(top, 0.0)]
     plane = Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0))  # 局所 (u, v) → 単品の (Y, Z)
     plate = extrude(plane.location * Face(Polyline(*[(u, v) for u, v in pts], close=True)), PLATE_T / 2, both=True)
     return loc * (g + plate), [(round(v.X, 4), round(v.Y, 4), round(v.Z, 4)) for v in q]
