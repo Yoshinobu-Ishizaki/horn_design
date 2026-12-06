@@ -12,7 +12,8 @@
   厚さ中央 3・端 0.5)、幅 8(管軸方向、中央を桂の中央に)、管軸と直交する方向から見た笹葉形(先端 R1)、厚さ 3 の板(Z)が
   C の中央から管軸と直交する水平の向き(ホルダの側)へ出る。板の形は、C の頂点の幅 8 の辺と、ホルダの底の外面(y = 24)の
   奥行き 8 の辺(z の中央)とを結ぶ四角形。ホルダの底の板の中へ 1 入れて一体にする。
-組立(placed、2026-12-06 仮配置): 半円の中心を x = 42.5、y = 35 に、溝(内のり 18)の中央を z = 34 に置く。向きは単品のまま(開きは +Y)。
+組立(placed、2026-12-06 仮配置): 半円の中心を y = 35 に。x は、桂を掴む部分の角(側面と C の頂点、z = 34)から +Y にまっすぐ出した線に
+コの字の +X の側面がそろう値(holder_x。桂を渡さないときは X_ASSY = 42.5)。溝(内のり 18)の中央を z = 34 に置く。向きは単品のまま(開きは +Y)。
 
     uv run python cad/lever_holder/ocp/lever4_holder.py
 """
@@ -39,10 +40,29 @@ def lever4_holder():
     return out.solids()[0]
 
 
-def placed_location():
+def placed_location(x=X_ASSY):
+    """x: 奥行きの中央(半円の中心)の x。"""
     from build123d import Pos
 
-    return Pos(X_ASSY, Y_ASSY - HEIGHT, Z_ASSY)
+    return Pos(x, Y_ASSY - HEIGHT, Z_ASSY)
+
+
+def grip_corner(p, t):
+    """掴む部分の、幅 8 の側面(管軸の向きで手前、x の大きい側)と C の頂点(単品の y = 9.8)の角の z = 34 の面での点(組立)。
+    笹葉の側面の円弧がこの点で側面に接する。"""
+    import numpy as np
+    from build123d import Pos
+
+    import lever_base as LB
+
+    loc = grip_location(p, t)
+    q = loc * Pos(0, LB.TUBE_D / 2 + LB.C_T_MID, 0)
+    return np.array(list(q.position))
+
+
+def holder_x(p, t):
+    """コの字の x(2026-12-06): 掴む部分の角(grip_corner)から +Y にまっすぐ出した線に、コの字の +X の側面がそろう x。"""
+    return float(grip_corner(p, t)[0]) - DEPTH / 2
 
 
 def grip_location(p, t):
@@ -57,7 +77,7 @@ def grip_location(p, t):
     return Location(Plane(origin=Vector(*(p - LB.WIDTH / 2 * t)), x_dir=Vector(0, 0, 1), z_dir=Vector(*t)))
 
 
-def grip_and_plate(p, t):
+def grip_and_plate(p, t, x=X_ASSY):
     """桂を掴む C(レバーベースと同じ断面・笹葉のカット、板は C の頂点まで)と、そこからホルダの底へつなぐ厚さ 3 の板(組立の座標)。
     t は、板の向き(t × Z)がホルダの側になる向きに渡す。"""
     from build123d import Face, Plane, Polyline, extrude
@@ -75,8 +95,9 @@ def grip_and_plate(p, t):
     # 板: 単品の YZ 面(x = 0)の四角形。C の頂点の辺(z = 0〜8)と、ホルダの底の辺(底の外面から 1 入れた y)を結ぶ
     inv = loc.inverse()
     y_in = Y_ASSY - HEIGHT + 1.0
-    q = [(inv * Pos(X_ASSY + sx * DEPTH / 2, y_in, Z_ASSY)).position for sx in (-1, 1)]
-    pts = [(LB.BAR_ROOT, 0.0), (LB.BAR_ROOT, LB.WIDTH)] + sorted(((v.Y, v.Z) for v in q), key=lambda yz: -yz[1])
+    q = [(inv * Pos(x + sx * DEPTH / 2, y_in, Z_ASSY)).position for sx in (-1, 1)]
+    # C の中(BAR_ROOT)から C の頂点の角まで幅 8 のまま上げ、角からホルダの底の辺の端へ(+X 側は +Y にまっすぐ)
+    pts = [(LB.BAR_ROOT, 0.0), (LB.BAR_ROOT, LB.WIDTH), (top, LB.WIDTH)] + sorted(((v.Y, v.Z) for v in q), key=lambda yz: -yz[1]) + [(top, 0.0)]
     plane = Plane(origin=(0, 0, 0), x_dir=(0, 1, 0), z_dir=(1, 0, 0))  # 局所 (u, v) → 単品の (Y, Z)
     plate = extrude(plane.location * Face(Polyline(*[(u, v) for u, v in pts], close=True)), PLATE_T / 2, both=True)
     return loc * (g + plate), [(round(v.X, 4), round(v.Y, 4), round(v.Z, 4)) for v in q]
@@ -84,10 +105,11 @@ def grip_and_plate(p, t):
 
 def placed(p=None, t=None):
     """植込組立に置いた第 4 レバーホルダ。p・t(桂の中央と管軸)を渡すと、桂へつなぐ板と掴む部分も付ける。"""
-    h = placed_location() * lever4_holder()
     if p is None:
-        return h
-    gp, _ = grip_and_plate(p, t)
+        return placed_location() * lever4_holder()
+    x = holder_x(p, t)
+    h = placed_location(x) * lever4_holder()
+    gp, _ = grip_and_plate(p, t, x)
     out = h + gp
     return out.solids()[0] if len(out.solids()) == 1 else out
 
