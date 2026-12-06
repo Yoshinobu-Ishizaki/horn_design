@@ -188,15 +188,15 @@ def _link_shapes(la, lb):
     return _turned(la, u) * B.outer(), _turned(lb, -u) * B.outer(), rod
 
 
-LINK4_INNER = 130.0  # 第 4 の連絡棒のくの字の内角(2026-12-06。150 では回転子と重なる。曲げ R5 を入れて、静止のとき回転子と 0.1 以上 → 130)
+LINK4_INNER = 123.0  # 第 4 の連絡棒のくの字の内角(2026-12-06。150 → 135 → 130 → 123: 曲げを対称に置き、静止のとき回転子と 0.1 以上)
 LINK4_BEND_R = 5.0  # 連絡棒の曲げの芯線の R(下限、2026-12-06)
 
 
 def _link4_shapes(la, lb):
-    """第 4 の連絡棒(くの字、2026-12-06): 回転子側の外輪+軸の軸の端面の中心から、芯線 R LINK4_BEND_R の円弧で曲げ始め、
-    直線でレバー側の軸の端面へ。2 本の接線の交点 V(A から ROD_END + R·tan(曲げ/2))で、三角形 A V B の V の角を LINK4_INNER にする
-    (A–B の距離はそのまま)。V は A → B の向きから時計回りの側(静止のとき +X 側: 回転子側のベアリングが +X 側へ倒れる)。
-    レバー側の外輪+軸は B → V に向ける。戻り値: (回転子側の外輪+軸, レバー側の外輪+軸, 連絡棒, A での振れ(度))。"""
+    """第 4 の連絡棒(くの字、2026-12-06): 2 つのベアリングに対して対称。2 本の直線の交点 V は AB の垂直二等分線の上、
+    三角形 A V B の V の角が LINK4_INNER(A・B での AB からの振れは (180 - 内角)/2 ずつ)。V は A → B の向きから時計回りの側
+    (静止のとき +X 側: 回転子側のベアリングが +X 側へ倒れる)。2 つの外輪+軸は V に向け、軸の端面から直線、V のところを
+    芯線 R LINK4_BEND_R の円弧で曲げ、直線でもう一方の端面へ(φ LINK_D)。戻り値: (回転子側の外輪+軸, レバー側の外輪+軸, 連絡棒, A での振れ(度))。"""
     import math
 
     import numpy as np
@@ -208,21 +208,18 @@ def _link4_shapes(la, lb):
     L = float(np.linalg.norm(b - a))
     u = (b - a) / L
     n = np.array([u[1], -u[0], 0.0])  # A → B から時計回り(水平)
-    kk = math.radians(LINK4_INNER)
-    t = LINK4_BEND_R * math.tan((math.pi - kk) / 2)  # 交点から円弧の端まで
-    dv = B.ROD_END + t
-    tb = math.asin(dv * math.sin(kk) / L)  # B の角
-    ta = math.pi - kk - tb  # A の角(振れ)
-    u1 = math.cos(ta) * u + math.sin(ta) * n
-    v = a + dv * u1
-    u2 = (v - b) / np.linalg.norm(v - b)
+    ta = (math.pi - math.radians(LINK4_INNER)) / 2  # A・B での振れ
+    v = (a + b) / 2 + L / 2 * math.tan(ta) * n
+    u1, u2 = (v - a) / np.linalg.norm(v - a), (v - b) / np.linalg.norm(v - b)
+    t = LINK4_BEND_R * math.tan(ta)  # 交点から円弧の端まで(曲げ角 = 2·ta)
     e1, e2 = a + B.ROD_END * u1, b + B.ROD_END * u2
-    t2 = v - t * u2  # 円弧の終わり(レバー側の直線の始まり)
-    bis = (-u1 - u2) / np.linalg.norm(-u1 - u2)  # 交点から円弧の中心への向き(内角の二等分線)
-    oc = v + LINK4_BEND_R / math.cos((math.pi - kk) / 2) * bis
-    mid = oc - LINK4_BEND_R * bis
+    t1, t2 = v - t * u1, v - t * u2
+    if np.linalg.norm(t1 - a) < B.ROD_END:
+        raise ValueError("bend starts inside the bearing rod")
+    bis = (-u1 - u2) / np.linalg.norm(-u1 - u2)
+    mid = v + (LINK4_BEND_R / math.cos(ta) - LINK4_BEND_R) * bis
     P = lambda q: Vector(*map(float, q))  # noqa: E731
-    path = Wire([ThreePointArc(P(e1), P(mid), P(t2)), Line(P(t2), P(e2))])
+    path = Wire([Line(P(e1), P(t1)), ThreePointArc(P(t1), P(mid), P(t2)), Line(P(t2), P(e2))])
     rod = sweep(Plane(origin=P(e1), z_dir=P(u1)) * Circle(LINK_D / 2), path=path)
     return _turned(la, u1) * B.outer(), _turned(lb, u2) * B.outer(), rod, math.degrees(ta)
 
@@ -376,7 +373,7 @@ def main():
           f"lever 4 turns {mi['lever_turn']:.4f} deg (range {np.round(mi['lever_range'], 4).tolist()})")
 
     oa4, ob4, link4, ta4 = _link4_shapes(Pos(*c4), Pos(*b4))  # くの字の連絡棒(2026-12-06)
-    print(f"lever 4 link: bent from the rotor-side rod end, centreline R {LINK4_BEND_R:g}, inner {LINK4_INNER:g} deg; rotor-side rod {ta4:.4f} deg off A->B "
+    print(f"lever 4 link: symmetric bend, centreline R {LINK4_BEND_R:g}, inner {LINK4_INNER:g} deg; each rod {ta4:.4f} deg off A-B "
           f"({mi['deg'] + ta4:+.4f} deg from +Y at rest); valid {link4.is_valid}, volume {link4.volume:.4f}")
     aux4 = [(n, oa4 if n == "valve4_lever_bearing_outer" else sh) for n, sh in aux4]
     aux4 += [("lever4_bearing_ball", Pos(*b4) * B.bearing()), ("lever4_bearing_outer", ob4), ("lever4_link_rod", link4)]
