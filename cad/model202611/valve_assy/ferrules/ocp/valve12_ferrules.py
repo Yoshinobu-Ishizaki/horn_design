@@ -207,6 +207,10 @@ def lever_parts(js=None):
     from build123d import Pos
 
     fh.append(("lever4_key_tube", Pos(*L4H.pivot(p, t)) * Pos(0, 0, -L.THICK / 2) * K.key_tube()))
+    # 第 4 レバーの芯線(2026-12-06、z = 34 の面): 鍵管に外接する R12 の円弧(170°〜270°)
+    import lever4 as L4
+
+    fh.append(("lever4_centerline", L4.centerline(L4H.pivot(p, t))))
     return fh
 
 
