@@ -12,6 +12,9 @@
   a・b・s1・s2 は、曲率が円弧(1/12)を超えず、補助管 bb_return の外面との距離が CLEAR_MIN = 4 以上で、曲げのエネルギー ∫κ² ds が最小の値。
 - ソリッド(2026-12-06、lever_solid): 芯線(直線 + 円弧 + スプライン + ベアリングの直線)に沿って φROD_D = 4 の円の断面でスイープし、
   鍵管と重なる部分は鍵管の外面(φ lever2.HOLE_D の円筒)で切る。
+- 先端の斜めのカット(2026-12-06): Z の向きに見て、直線の先(+Y 側の先端)で残りの厚さが TIP_T = 0.5 になるように、
+  芯線に対して TIP_ANGLE = 20° の Z に平行な面で切り、X の小さい側を取る。
+- ベアリング側の端(2026-12-06): ソリッドはベアリングの直線を円筒の端面から ROD_GAP = 5 の位置で切る(芯線は球の中心まで)。
 
     表示はレバー周りの表示(cad/lever_bearing/ocp/bearing_on_valve2.py)。
 """
@@ -30,6 +33,8 @@ ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
 BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
 ROD_D = 4.0  # レバーの断面の直径
+ROD_GAP = 5.0  # ソリッドのベアリング側の端: 円筒の端面からの距離
+TIP_T, TIP_ANGLE = 0.5, 20.0  # 先端のカット: 先端での残りの厚さ、芯線との角度
 CLEAR_MIN = 4.0  # スプラインと補助管 bb_return の外面との距離の下限
 
 
@@ -126,8 +131,35 @@ def lever_solid(cl, to_bearing_wire, pivot):
 
     import lever2 as L
 
-    path = Wire(list(cl.edges()) + list(to_bearing_wire.edges()))
+    import bearing as B
+    from build123d import Line
+
+    es = list(to_bearing_wire.edges())
+    q0, q1 = es[-1].position_at(0), es[-1].position_at(1)  # ベアリングの直線: 先 → 球の中心
+    end = q1 + (q0 - q1).normalized() * (B.ROD_END + ROD_GAP)
+    path = Wire(list(cl.edges()) + es[:-1] + [Line(q0, end)])
     prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2)
     rod = sweep(prof, path=path, transition=Transition.RIGHT)
     cut = Pos(*pivot) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-    return rod - cut
+    return rod - cut - tip_cut(path)
+
+
+def tip_cut(path):
+    """先端(直線の先、+Y 側)の斜めのカットで取る部分(Z に平行な面の X の小さい側、直線の範囲だけ)。"""
+    import numpy as np
+    from build123d import Align, Box, Plane
+
+    tip = np.array(list(path.position_at(0)))
+    d = -np.array(list(path.tangent_at(0)))  # 先端へ向かう芯線の向き
+    nx = np.array([d[1], -d[0], 0.0])  # 芯線に直角、X の大きい側
+    if nx[0] < 0:
+        nx = -nx
+    a = math.radians(TIP_ANGLE)
+    p = tip + (ROD_D / 2 - TIP_T) * nx  # 先端で X の大きい側の面から TIP_T
+    e = -math.cos(a) * d - math.sin(a) * nx  # 先端から根元へ、X の小さい側へ寄っていく
+    m = np.cross(e, [0, 0, 1.0])
+    if m @ nx > 0:
+        m = -m
+    L = (ROD_D - TIP_T) / math.sin(a) + 2
+    pl = Plane(origin=tuple(p - 3 * e), x_dir=tuple(e), z_dir=tuple(m))
+    return pl * Box(L + 3, 4 * ROD_D, 3 * ROD_D, align=(Align.MIN, Align.CENTER, Align.MIN))
