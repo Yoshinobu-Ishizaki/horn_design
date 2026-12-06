@@ -10,6 +10,10 @@
 - 笹葉のカット(2026-12-03): X 方向から見て(YZ 面)、C の部分を、C の頂点 y = 9.8 から先端に向かって細くなる笹葉形に切る。
   左右の輪郭は幅 8 の側面(z = 0, 8)に y = 9.8 で接する円弧、先端は R LEAF_TIP_R = 1(円弧に接する)。先端の R の下端を C の先端の y
   (内側の円弧の端 6.8·cos 80° = 1.181)にそろえる。円弧の半径は、先端の R の中心との距離が R - 1 になる条件から決める。板の部分は幅 8 のまま。
+- 楕円のカット(2026-12-06 採用。既定 CUT = "ellipse"。笹葉は cut="leaf" で残す): 笹葉の代わりに、X 方向から見て半楕円で切る。中心は (幅の中央, C の頂点 y = 9.8)、
+  半軸は幅方向 WIDTH/2 = 4、y 方向 9.8 − C の先端の y(1.181)= 8.619。y = 9.8 で側面に接し(楕円のいちばん広い所)、下端が C の先端の y。
+  先端の丸みは楕円そのもの(先端の曲率半径 4²/8.619 = 1.856)。`--compare` で笹葉と並べて表示する。
+  第 4 レバーホルダの掴む部分も side_face() で同じカットを使う。
 - 孔(2026-12-03): 板の先(C と反対の端)から HOLE_FROM_END = 4 の位置を中心に φ HOLE_D = 4 の通し孔。軸は X(板の厚さ方向)、z は幅の中央。
   実際は M4 のねじだが、簡略表示で円筒の孔にする。
 
@@ -27,6 +31,7 @@ BAR_T, BAR_L = 3.0, 9.0  # 長さ: 24 → 9(2026-12-05、指板の先をベル�
 WIDTH = 8.0
 BAR_ROOT = TUBE_D / 2 + 1.0  # 板の長方形の下端(C の中)
 LEAF_TIP_R = 1.0  # X 方向から見た笹葉の先端の丸み
+CUT = "ellipse"  # X 方向から見たカットの形: "ellipse"(2026-12-06 採用)または "leaf"
 HOLE_D, HOLE_FROM_END = 4.0, 4.0  # 板の先の孔(M4 の簡略表示)
 
 
@@ -96,14 +101,38 @@ def leaf_side(r=LEAF_TIP_R):
     return pl.location * Face(w), R
 
 
-def lever_base():
+def ellipse_side():
+    """X 方向から見た(YZ 面の)残す形の面: 上は板まで幅 8 の長方形、下は半楕円(中心 (u, v) = (0, C の頂点)、
+    半軸 WIDTH/2 と C の頂点 − C の先端の y)。局所座標は leaf_side と同じ。戻り値は (面, (半軸 u, 半軸 v))。"""
+    from build123d import EllipticalCenterArc, Face, Line, Plane, Wire
+
+    b = WIDTH / 2
+    top = TUBE_D / 2 + C_T_MID
+    v_tip = TUBE_D / 2 * math.cos(math.radians(C_ANGLE / 2))
+    bv = top - v_tip
+    hi = TUBE_D / 2 + C_T_MID + BAR_L + 1.0
+    w = Wire([
+        Line((b, hi), (-b, hi)), Line((-b, hi), (-b, top)),
+        EllipticalCenterArc((0, top), b, bv, 180, arc_size=180),  # 左端 → 下端 → 右端
+        Line((b, top), (b, hi)),
+    ])
+    pl = Plane(origin=(0, 0, b), x_dir=(0, 0, -1), z_dir=(1, 0, 0))
+    return pl.location * Face(w), (b, bv)
+
+
+def side_face(cut: str | None = None):
+    """X 方向から見た残す形の面(CUT の形)。"""
+    return ellipse_side()[0] if (cut or CUT) == "ellipse" else leaf_side()[0]
+
+
+def lever_base(cut: str | None = None):
     """C と板を、どちらも +Z へ WIDTH だけ押し出して 1 つにし(C の面は時計回りで法線が -Z なので、向きを指定する)、
-    X 方向から見た笹葉形(leaf_side)で切る。"""
+    X 方向から見た形(side_face。既定は CUT = 半楕円、cut="leaf" で笹葉)で切る。"""
     from build123d import extrude
 
     c, bar = section_faces()
     out = extrude(c, WIDTH, dir=(0, 0, 1)) + extrude(bar, WIDTH, dir=(0, 0, 1))
-    side, _ = leaf_side()
+    side = side_face(cut)
     keep = extrude(side, TUBE_D, both=True)
     out = out & keep
     out = out - hole()
@@ -142,10 +171,36 @@ def placed_hole(p, tube_dir=(-1.0, 0.0, 0.0), thick_dir=(0.0, 0.0, 1.0)):
     return o + hc[0] * x + hc[1] * y + hc[2] * t, x
 
 
-def main():
+def compare(gap: float = 25.0):
+    """笹葉(x = 0)と楕円(x = gap)のカットを並べて表示する。"""
+    from build123d import Pos
     from ocp_vscode import Camera
 
     from bope_claude_cad.viewer import show
+
+    shapes = []
+    for i, cut in enumerate(("leaf", "ellipse")):
+        lb = lever_base(cut)
+        side = side_face(cut)
+        bb = lb.bounding_box()
+        extra = f"side arcs R {leaf_side()[1]:.4f}, tip R {LEAF_TIP_R:g}" if cut == "leaf" else \
+            "semi-axes {:.4f} x {:.4f}, tip curvature R {:.4f}".format(*ellipse_side()[1], ellipse_side()[1][0] ** 2 / ellipse_side()[1][1])
+        print(f"{cut}: valid {lb.is_valid}, solids {len(lb.solids())}, volume {lb.volume:.4f}; side face area {side.area:.4f}; {extra}; "
+              f"bbox y {bb.min.Y:.3f}..{bb.max.Y:.3f}, z {bb.min.Z:.3f}..{bb.max.Z:.3f}; placed at x {i * gap:g}")
+        shapes.append(Pos(i * gap, 0, 0) * lb)
+    show(*shapes, names=["lever_base_leaf", "lever_base_ellipse"], colors=["#d4b060", "#60a0d4"], reset_camera=Camera.KEEP)
+
+
+def main():
+    import sys
+
+    from ocp_vscode import Camera
+
+    from bope_claude_cad.viewer import show
+
+    if "--compare" in sys.argv:
+        compare()
+        return
 
     e, ro = outer_circle()
     from build123d import Plane
