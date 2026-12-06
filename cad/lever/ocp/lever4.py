@@ -15,6 +15,7 @@
 - 先端の斜めのカット(2026-12-06): Z の向きに見て、直線の先(+Y 側の先端)で残りの厚さが TIP_T = 0.5 になるように、
   芯線に対して TIP_ANGLE = 20° の Z に平行な面で切り、X の小さい側を取る。
 - ベアリング側の端(2026-12-06): ソリッドはベアリングの直線を円筒の端面から ROD_GAP = 5 の位置で切る(芯線は球の中心まで)。
+  そこから円筒の端面までは φNECK_D = 3 の丸棒(2026-12-06)。
 
     表示はレバー周りの表示(cad/lever_bearing/ocp/bearing_on_valve2.py)。
 """
@@ -33,6 +34,7 @@ ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
 BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
 ROD_D = 4.0  # レバーの断面の直径
+NECK_D = 3.0  # φ4 の末端からベアリングの円筒の端面までの丸棒の直径
 ROD_GAP = 5.0  # ソリッドのベアリング側の端: 円筒の端面からの距離
 TIP_T, TIP_ANGLE = 0.5, 20.0  # 先端のカット: 先端での残りの厚さ、芯線との角度
 CLEAR_MIN = 4.0  # スプラインと補助管 bb_return の外面との距離の下限
@@ -127,7 +129,7 @@ def to_bearing(cl, pivot, ball_centre, obstacle, rod_dir=(0.0, 1.0, 0.0)):
 
 def lever_solid(cl, to_bearing_wire, pivot):
     """芯線 cl(直線 + 円弧)と to_bearing の Wire をつないだ芯線に沿う φROD_D の丸棒。鍵管の外面で切る。"""
-    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, Wire, sweep
+    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, Wire, extrude, sweep
 
     import lever2 as L
 
@@ -141,7 +143,9 @@ def lever_solid(cl, to_bearing_wire, pivot):
     prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2)
     rod = sweep(prof, path=path, transition=Transition.RIGHT)
     cut = Pos(*pivot) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-    return rod - cut - tip_cut(path)
+    u = (q1 - q0).normalized()
+    neck = extrude(Plane(origin=end, z_dir=u) * Circle(NECK_D / 2), amount=ROD_GAP)
+    return (rod - cut - tip_cut(path)) + neck
 
 
 def tip_cut(path):
