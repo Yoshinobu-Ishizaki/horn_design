@@ -2,7 +2,8 @@
 
 指掛け座(2026-12-02。最初は「補強板」と呼んでいた。2026-12-03 に指掛け座と呼ぶことにした):
 
-- ブランク(2026-12-03 改): 最大幅 PLATE_W = 10・長さ PLATE_L = 36 の笹葉形。上下それぞれ 1 本の円弧(中央 x = 0 で幅 10)で、
+- ブランク(2026-12-06 から楕円: 長さ PLATE_L 36 × 幅 PLATE_W 10。BLANK = "leaf" で下の笹葉形):
+- 笹葉形(2026-12-03 改): 最大幅 PLATE_W = 10・長さ PLATE_L = 36 の笹葉形。上下それぞれ 1 本の円弧(中央 x = 0 で幅 10)で、
   先端を R TIP_R = 2 で丸める(円弧と先端の R は接する。先端の R の外側の端が全長 36)。中央の幅一定の部分(FLAT_L)は 0(12 にしたのは取りやめ)。
   円弧の半径 R は、先端の R の中心 (a - r, 0) と円弧の中心 (f, b - R) の距離が R - r になる条件から
   R = ((a - r - f)² + b² - r²) / (2(b - r)) = 277/6 ≈ 46.167(a = 18、b = 5、f = 0、r = 2)。
@@ -37,6 +38,7 @@ TIP_R = 2.0  # 先端の丸み
 COLOR = "#d4b060"
 RING_ID, RING_D = 20.0, 3.0  # 指掛けリングの内径と、断面の円の直径
 CUT_T = 1.0  # 写した座を型抜きにするときの、法線の両側への厚さ
+BLANK = "ellipse"  # ブランクの形: "ellipse"(2026-12-06、全部の座を楕円に)または "leaf"
 
 
 def leaf(length=PLATE_L, width=PLATE_W, flat=FLAT_L, r=TIP_R):
@@ -66,6 +68,17 @@ def leaf(length=PLATE_L, width=PLATE_W, flat=FLAT_L, r=TIP_R):
     return Face(Wire(edges))
 
 
+def outline(length=PLATE_L, width=PLATE_W):
+    """座のブランク(XY 平面、中心が原点、長さは X)。BLANK の形。"""
+    if BLANK != "ellipse":
+        return leaf(length, width)
+    from build123d import BuildSketch, Ellipse
+
+    with BuildSketch() as sk:
+        Ellipse(length / 2, width / 2)
+    return sk.sketch.faces()[0]
+
+
 def plate(bow):
     """頭管 bow(ワールド)の頭に指掛け座。戻り値: (板, 報告, 頂点)。"""
     import numpy as np
@@ -81,7 +94,7 @@ def plate(bow):
     cutter = None
     for outward in (True, False):  # 写した座を法線の両側へ厚くした形(型抜き)
         params = SeatParams(point=tuple(top), x_dir=(1.0, 0.0, 0.0), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x")
-        sol, rep = make_seat(face, leaf(), params)
+        sol, rep = make_seat(face, outline(), params)
         cutter = sol if cutter is None else cutter + sol
     n = face.normal_at(top)
     if float(np.dot([n.X, n.Y, n.Z], [0, -1, 0])) < 0:

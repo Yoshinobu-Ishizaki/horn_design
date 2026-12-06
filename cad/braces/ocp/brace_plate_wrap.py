@@ -1,4 +1,4 @@
-"""支柱座のブランクを中管(φ12.8)に巻き付ける。
+"""支柱座のブランク(2026-12-06 から楕円 18×6、brace_plate_blank.SHAPE)を中管(φ12.8)に巻き付ける。
 
 方法(円筒専用で、近似なし):
   1. ブランクの輪郭を、管の外面(R = R管 = 6.4)の (u, v) = (角度, 軸方向) に厳密にマップし、
@@ -30,7 +30,7 @@ from OCP.ShapeFix import ShapeFix_Face
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tubes" / "ocp"))
 from inner_tube import LENGTHS, OD, inner_tube  # noqa: E402
 
-from brace_plate_blank import blank_face  # noqa: E402
+from brace_plate_blank import blank_face, leaf_face  # noqa: E402
 
 R_TUBE = OD / 2  # 6.4
 N_SAMPLE = 200  # 輪郭の辺ごとの標本数(2D 曲線の補間用。円弧なので 1e-6 mm 以下で合う)
@@ -58,7 +58,7 @@ def cylinder_trimmed_face(outline: Face, r: float, u0: float, v0: float) -> Face
 
 def seat_on_cylinder(r_tube: float, u0: float, v0: float, thickness: float, outline: Face | None = None):
     """半径 r_tube の円筒の外面(軸は Z、原点まわり)に、角度 u0・軸方向 v0 を中心に座を巻き付ける。
-    outline を省くと標準の葉形(blank_face())。
+    outline を省くと標準のブランク(blank_face()。2026-12-06 から楕円)。
     戻り値は (座のソリッド, 管の外面で切り取った面)。内面が r_tube、外面が r_tube + thickness。"""
     surf_face = cylinder_trimmed_face(blank_face() if outline is None else outline, r_tube, u0, v0)
     # 面の法線の向きを確かめ、外向き(半径が増える方)へ厚み付けする
@@ -98,7 +98,7 @@ def compare(r_in: float = 13.6 / 2, t: float = 0.4, gap: float = 10.0):
     from brace_plate_blank import ellipse_face
 
     shapes, names = [], []
-    for i, (label, face) in enumerate((("leaf", blank_face()), ("ellipse", ellipse_face(18.0, 6.0)))):
+    for i, (label, face) in enumerate((("leaf", leaf_face()), ("ellipse", ellipse_face(18.0, 6.0)))):
         seat, sf = seat_on_cylinder(r_in, math.pi / 2, i * gap, t, outline=face)
         cyl = sorted((f for f in seat.faces() if f.geom_type == GeomType.CYLINDER), key=lambda f: f.radius)
         rin, rout = cyl[0].radius, cyl[-1].radius

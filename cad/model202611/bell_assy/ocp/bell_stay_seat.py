@@ -3,7 +3,8 @@
 1. 基準点: ベルスクリューの細い端の端面(上端 y = Y_SPLIT + ABOVE = 137、設計の座標)から SCREW_GAP(4)離れた
    y = 141 の平面と、ベルの外面との交線(円)と、ベル芯線の平面(設計の z = 0)との交点(最初は端面の上 y 137)。交点は軸の両側に 2 つあり、SIDE(+1: 組立で x の大きい方)を使う。
 2. その点でのベルの外面の接平面。上(+v)はベル芯線の平面と接平面の交線の向き(+Y の側。2026-12-01 から。以前は +Y を接平面へ投影)、横(u)は n × v(n は外向きの法線)。
-3. ブランク: 支柱座(cad/braces/ocp/brace_plate_blank.py)の笹葉形を大きくした形。高さ SEAT_H(29.6、上下の尖点間)、
+3. ブランク(2026-12-06 から楕円。高さ SEAT_H・幅 SEAT_W はそのまま、下の端を基準点に置く。以前の笹葉形は BLANK = "leaf"):
+   支柱座(cad/braces/ocp/brace_plate_blank.py)の笹葉形を大きくした形。高さ SEAT_H(29.6、上下の尖点間)、
    幅 SEAT_W(15.244、28 × 19.6/36)、中心線(v 方向)に対して左右対称な 2 本の円弧だけ(尖点の丸みはなし)。
    円弧の半径 R = ((H/2)² + (W/2)²) / W(18.9)。下の尖点を基準点に置き、+v へ伸ばす。
 4. 座(2026-11-29): ブランクをベルの外面に wrap(claude_cad_surface_map の section。縦 36・横 28 の長さを保つ)で貼り、
@@ -22,7 +23,7 @@
    (BRepOffsetAPI_MakePipe、discrete trihedron)。座・1番管・ベルで切り、中間曲線の中点を含むかけらを残す。
    両端は、表面(座・1番管)の外向きの法線へ TIP_T(0.5)の点を通り、脚の向きに対して TIP_DEG(30°)の平面で切る。
 
-- 全体(吹込管の支柱 mouthpipe_stay まで)を出したうえで足す。
+- 全体(吹込管の支柱 mouthpipe_stay まで)を出したうえで足す。表示は座と支柱だけ(ブランクの輪郭・C1・C2・芯線は 2026-12-07 から出さない)。
 
     uv run python cad/model202611/bell_assy/ocp/bell_stay_seat.py
 """
@@ -54,7 +55,8 @@ C1_LEG = 4.5  # C1 の脚: P1 からスクリュー側の端までの道のり�
 U_SHAPE_W = 0.001  # 中間曲線の目的の滑らかさの項の重み(吹込管の支柱と同じ)
 CLEAR_MIN = 0.0  # 中間曲線の中の点とベル・1番管・座の外面との最小の離れ(ベル平面の中で)
 SIDE = +1  # 基準点: ベル芯線の平面との 2 つの交点のうち、組立の x が大きい方(+1)/小さい方(-1)
-ARC_R = ((SEAT_H / 2) ** 2 + (SEAT_W / 2) ** 2) / SEAT_W  # 18.3
+ARC_R = ((SEAT_H / 2) ** 2 + (SEAT_W / 2) ** 2) / SEAT_W  # 18.3(笹葉のとき)
+BLANK = "ellipse"  # ブランクの形: "ellipse"(2026-12-06、全部の座を楕円に)または "leaf"
 
 
 def seat_frame(M, bell):
@@ -101,12 +103,17 @@ def seat_frame(M, bell):
 
 
 def blank(P, v, u):
-    """笹葉形のブランク(接平面の上の平らな面)と輪郭のワイヤ。下の尖点が P。"""
-    from build123d import Edge, Face, Vector, Wire
+    """ブランク(接平面の上の平らな面)と輪郭のワイヤ。下の端が P。BLANK = "ellipse" なら楕円(長軸 SEAT_H が v、短軸 SEAT_W が u)、
+    "leaf" なら笹葉形(2 本の円弧)。"""
+    from build123d import Edge, Face, Plane, Vector, Wire
 
     V = lambda a: Vector(*map(float, a))  # noqa: E731
     p0, p1 = P, P + SEAT_H * v
     m = P + SEAT_H / 2 * v
+    if BLANK == "ellipse":
+        e = Edge.make_ellipse(SEAT_H / 2, SEAT_W / 2, Plane(origin=V(m), x_dir=V(v), z_dir=V(np.cross(v, u))))
+        w = Wire([e])
+        return Face(w), w
     e1 = Edge.make_three_point_arc(V(p0), V(m + SEAT_W / 2 * u), V(p1))
     e2 = Edge.make_three_point_arc(V(p1), V(m - SEAT_W / 2 * u), V(p0))
     w = Wire([e1, e2])
@@ -128,9 +135,8 @@ def hook(M, branch, others):
         seat, rod, path = shapes[0], shapes[4], shapes[5]
         print(f"stay seat: from the cache (inputs unchanged); seat volume {seat.volume:.3f}, seat stay valid {rod.is_valid}, "
               f"volume {rod.volume:.2f}, centerline {path.length:.3f}")
-    return (branch, p0 + list(shapes),
-            n0 + ["bell_stay_seat", "bell_stay_seat_blank_outline", "seat_C1", "seat_C2", "seat_stay", "seat_stay_centerline"],
-            c0 + ["#c8a050", "#0060ff", "#00e0ff", "#ff00ff", "#d4b060", "#ffff00"])
+    # 表示は座と支柱だけ(2026-12-07): ブランクの輪郭・C1・C2・支柱の芯線は作図用なので出さない(shapes[1], [2], [3], [5])
+    return (branch, p0 + [shapes[0], shapes[4]], n0 + ["bell_stay_seat", "seat_stay"], c0 + ["#c8a050", "#d4b060"])
 
 
 def build(M, branch, bell, screw):
@@ -144,8 +150,10 @@ def build(M, branch, bell, screw):
     print(f"  normal {np.round(n, 4).tolist()}, up v {np.round(v, 4).tolist()} "
           f"(angle to +Y {np.degrees(np.arccos(np.clip(v[1], -1, 1))):.2f} deg), side u {np.round(u, 4).tolist()}")
     face, w = blank(P, v, u)
-    print(f"  blank: H {SEAT_H:g} x W {SEAT_W:g}, two arcs R {ARC_R:.3f}, area {face.area:.3f} "
-          f"(formula {ARC_R**2 * (2 * np.arcsin(SEAT_H / 2 / ARC_R) - np.sin(2 * np.arcsin(SEAT_H / 2 / ARC_R))):.3f}); "
+    expect = (np.pi * SEAT_H * SEAT_W / 4 if BLANK == "ellipse"
+              else ARC_R**2 * (2 * np.arcsin(SEAT_H / 2 / ARC_R) - np.sin(2 * np.arcsin(SEAT_H / 2 / ARC_R))))
+    print(f"  blank ({BLANK}): H {SEAT_H:g} x W {SEAT_W:g}, area {face.area:.3f} "
+          f"(formula {expect:.3f}); "
           f"gap to bell at the centre {bell.distance_to(Vector(*(P + SEAT_H / 2 * v))):.3f}, at the top tip "
           f"{bell.distance_to(Vector(*(P + SEAT_H * v))):.3f}, at the side tips "
           f"{bell.distance_to(Vector(*(P + SEAT_H / 2 * v + SEAT_W / 2 * u))):.3f} / "
@@ -519,7 +527,7 @@ def c1_c2(M, seat, bell, branch):
 
 def build_seat(bface, P, n, v, u):
     """ブランクをベルの外面に wrap で貼り、外側へ SEAT_T の厚み。"""
-    from build123d import Edge, Face, Vector, Wire
+    from build123d import Edge, Face, Plane, Vector, Wire
 
     from bope_claude_cad.surface_map import SeatParams, make_seat, surface_frame
     from shape_cache import cached
@@ -530,8 +538,11 @@ def build_seat(bface, P, n, v, u):
     sy = 1.0 if np.dot(yf, v) > 0 else -1.0  # 局所の +y が上 v になる向き
     h, m = SEAT_H * sy, SEAT_H / 2 * sy
     V = lambda x, y: Vector(x, y, 0)  # noqa: E731
-    outline = Face(Wire([Edge.make_three_point_arc(V(0, 0), V(SEAT_W / 2, m), V(0, h)),
-                         Edge.make_three_point_arc(V(0, h), V(-SEAT_W / 2, m), V(0, 0))]))
+    if BLANK == "ellipse":  # 2026-12-07: ここも楕円に(12-06 は表示用の輪郭 blank() だけ楕円で、貼る輪郭は笹葉のままだった)
+        outline = Face(Wire([Edge.make_ellipse(SEAT_H / 2, SEAT_W / 2, Plane(origin=(0, m, 0), x_dir=(0, 1, 0), z_dir=(0, 0, 1)))]))
+    else:
+        outline = Face(Wire([Edge.make_three_point_arc(V(0, 0), V(SEAT_W / 2, m), V(0, h)),
+                             Edge.make_three_point_arc(V(0, h), V(-SEAT_W / 2, m), V(0, 0))]))
     params = SeatParams(point=tuple(map(float, P)), x_dir=tuple(map(float, u)), thickness=SEAT_T, mode="wrap",
                         outward=outward, wrap_method="section")
     rep = {}
@@ -541,7 +552,7 @@ def build_seat(bface, P, n, v, u):
         rep.update(r)
         return solid
 
-    key = [np.round(P, 6).tolist(), np.round(u, 6).tolist(), SEAT_H, SEAT_W, SEAT_T, outward, sy]
+    key = [np.round(P, 6).tolist(), np.round(u, 6).tolist(), SEAT_H, SEAT_W, SEAT_T, outward, sy, BLANK]
     seat = cached("bell_stay_seat", key, __file__, build)
     if isinstance(seat, list):
         print(f"  seat: {len(seat)} solids (not fused)")
@@ -551,7 +562,7 @@ def build_seat(bface, P, n, v, u):
               f"surface dev {rep.get('surface_dev', 0):.4f}, warnings {rep.get('warnings')}")
     bb = seat.bounding_box()
     print(f"stay seat: wrapped on bell face (local +y {'+' if sy > 0 else '-'}v, thicken {'+' if outward else '-'}face normal = outward), "
-          f"t {SEAT_T:g}; valid {seat.is_valid}, volume {seat.volume:.3f} (area x t {SEAT_T * outline.area:.3f}), "
+          f"t {SEAT_T:g}; valid {seat.is_valid}, volume {seat.volume:.3f} (area x t {SEAT_T * outline.area:.3f}; blank {BLANK}, area {outline.area:.3f}), "
           f"{len(seat.faces())} faces, bbox {bb.size.X:.2f} x {bb.size.Y:.2f} x {bb.size.Z:.2f}")
     return seat
 

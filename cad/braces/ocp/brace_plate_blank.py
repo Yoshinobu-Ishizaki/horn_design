@@ -1,4 +1,5 @@
-"""支柱座(葉形)の、曲げる前の平らなブランク。
+"""支柱座の、曲げる前の平らなブランク。2026-12-06 から楕円(SHAPE = "ellipse"、長さ CHORD 18 × 幅 WIDTH 6)。
+笹葉形(下の説明)は leaf_face() で残す。
 
 座標: 長手(巻き付ける方向)が X、幅が Y、中心が原点。板の面は z=0、厚みは +Z 側(外向き)に t。
   ※管に貼るときは z=0 の面が管の外面に接する想定(貼り付けは claude_cad_surface_map)。
@@ -20,11 +21,20 @@ CHORD = 18.0
 WIDTH = 6.0
 CORNER_R = 0.8
 THICKNESSES = (0.4, 0.7)
+SHAPE = "ellipse"  # "ellipse"(2026-12-06 採用、全部の座を楕円に)または "leaf"
 SAGITTA = WIDTH / 2
 ARC_R = ((CHORD / 2) ** 2 + SAGITTA**2) / (2 * SAGITTA)  # 15
 
 
-def blank_face(corner_r: float = CORNER_R, chord: float = CHORD, width: float = WIDTH):
+def blank_face(corner_r: float = CORNER_R, chord: float = CHORD, width: float = WIDTH, shape: str | None = None):
+    """標準のブランク(SHAPE の形)。ellipse なら corner_r は使わない。"""
+    if (shape or SHAPE) == "ellipse":
+        return ellipse_face(chord, width)
+    return leaf_face(corner_r, chord, width)
+
+
+def leaf_face(corner_r: float = CORNER_R, chord: float = CHORD, width: float = WIDTH):
+    """笹葉形(2 本の円弧、尖点に R corner_r)。"""
     h, sag = chord / 2, width / 2
     with BuildSketch() as sk:
         with BuildLine():
@@ -57,7 +67,7 @@ def show_size(chord: float, width: float, thickness: float = THICKNESSES[0], ell
 
     from bope_claude_cad.viewer import show
 
-    f = blank_face(chord=chord, width=width)
+    f = leaf_face(chord=chord, width=width)
     s = extrude(f, thickness)
     bb = f.bounding_box()
     r = ((chord / 2) ** 2 + (width / 2) ** 2) / width
@@ -96,9 +106,9 @@ def main():
     # 検算
     phi = math.asin((CHORD / 2) / ARC_R)
     lens = 2 * (ARC_R**2 / 2) * (2 * phi - math.sin(2 * phi))  # 丸みを付ける前の面積
-    f0, f = blank_face(0).area, blank_face().area
+    f0, f = leaf_face(0).area, leaf_face().area
     print(f"ARC_R={ARC_R:.4f}  丸みなし面積={f0:.4f} (式 {lens:.4f})  丸みあり面積={f:.4f}")
-    bb = blank_face().bounding_box()
+    bb = leaf_face().bounding_box()
     print(f"丸みあり: 長さ={bb.size.X:.4f}  幅={bb.size.Y:.4f}")
     for t in THICKNESSES:
         s = brace_plate_blank(t)

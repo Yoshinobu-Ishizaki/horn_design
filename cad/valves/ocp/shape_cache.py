@@ -320,12 +320,18 @@ def _ensure_tool():
     if _TOOL is not None:
         return _TOOL
     M = sys.monitoring
+    # warm.py が作り直したこのモジュールの前の版が取った id("shape_cache")は使い回す(2026-12-06。取りっぱなしで
+    # 5 回作り直すと空きがなくなり、_TOOL が None のまま set_events で止まった)
     for t in (4, 3, 5, 1, 2):
-        if M.get_tool(t) is None:
-            M.use_tool_id(t, "shape_cache")
+        if M.get_tool(t) in (None, "shape_cache"):
+            if M.get_tool(t) is None:
+                M.use_tool_id(t, "shape_cache")
+            M.set_events(t, 0)
             M.register_callback(t, M.events.PY_START, _on_start)
             _TOOL = t
             break
+    if _TOOL is None:
+        raise RuntimeError("no free sys.monitoring tool id for shape_cache")
     if not _AUDIT_ON[0]:
         sys.addaudithook(_audit)
         _AUDIT_ON[0] = True
