@@ -30,6 +30,8 @@ x = STRAIGHT_BOTTOM - ROD_IN 〜 その先 ROD_L(先端の頂 x = 13 まで接�
 指掛け固定台(設計中): スケッチ = 棒の軸を通る XZ に平行な面(y = 棒の軸)の上の楕円。中心は球の中心、
 X 方向の幅 BASE_W、Z 方向の幅 BASE_H(球の中心を通る X・Z の軸にそれぞれ対称)。
 固定台: スケッチを -Y へ BASE_OFFSET 動かした面から、-Y へ BASE_T(暫定)押し出す。
+台座(設計中): ベルの外面のコピーを含む。ブランクのスケッチ = 台の玉と反対側の面(台の底面、y = 棒の軸 − BASE_OFFSET
+− BASE_T)の上の、中心を台に合わせた楕円(X 方向の幅 SEAT_W、Z 方向の長さ SEAT_L)。
 球の受け: 固定台から φBALL_D の球(全球、中心は球の中心)を除く(球の面のくぼみ)。
 棒の逃げ: さらに X 方向の φBASE_ROD_CUT の円(棒の軸と同軸)で貫通の押し出しカット。
 
@@ -57,7 +59,7 @@ ARC_L = 10.0  # スイープする円弧の弧長(XY 平面に対して対称)
 END_R = 5.0  # 両端の R(展開した形での半径)
 THICK = 1.0  # 板厚(芯線の側へ)
 ROD_D = 3.5  # 棒の直径
-ROD_L = 56.0  # 棒の長さ
+ROD_L = 46.0  # 棒の長さ
 ROD_IN = 12.0  # 棒が -Y 側の直線に入る長さ
 ROD_CUT_DEG = 15.0  # 左端の斜めの切り口の角度(軸に対して)
 ROD_TIP = 0.5  # 左端の先端の厚さ(Y 方向)
@@ -69,6 +71,8 @@ BASE_W = 8.0  # 固定台のスケッチの楕円の X 方向の幅
 BASE_H = 24.0  # 固定台のスケッチの楕円の Z 方向の幅
 BASE_OFFSET = 0.5  # スケッチから押し出しの始まりまで(-Y へ)
 BASE_T = 4.0  # 固定台の厚さ(-Y へ、暫定)
+SEAT_W = 16.0  # 台座のブランクの楕円の X 方向の幅
+SEAT_L = 24.0  # 台座のブランクの楕円の Z 方向の長さ
 BASE_ROD_CUT = 5.0  # 固定台の X 方向の押し出しカットの円の直径(棒の軸と同軸)
 LID_OFFSET = 0.5  # スケッチから蓋の底まで(+Y へ)
 LID_T = 2.5  # 蓋の厚さ(+Y へ)
@@ -214,6 +218,15 @@ def _bolt_holes(solid, d: float):
     return solid.clean()
 
 
+def seat_sketch():
+    """台座のブランクのスケッチ: 台の底面の上の楕円(中心 = 台の中心、X 幅 SEAT_W、Z 長さ SEAT_L)。部品の座標。"""
+    from build123d import Edge, Plane, Wire
+
+    yc = -PATH_R + (ARC_R - THICK - ROD_D / 2)
+    pl = Plane(origin=(ball_x(), yc - BASE_OFFSET - BASE_T, 0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+    return Wire([Edge.make_ellipse(SEAT_W / 2, SEAT_L / 2, pl)])
+
+
 def base():
     """固定台: 楕円を -Y へ BASE_OFFSET 動かし、そこから -Y へ BASE_T 押し出し、φBALL_D の全球で切る。"""
     from build123d import Face, Solid, Vector
@@ -289,6 +302,17 @@ def expected_area():
     g = ARC_R * math.sin(b) / b  # 円の中心から弧の図心まで(内側へ)
     straight = sum(ARC_L * (L - END_R) + math.pi * END_R**2 / 2 for L in (STRAIGHT_TOP, STRAIGHT_BOTTOM))
     return ARC_L * math.pi * (PATH_R - g) + straight
+
+
+COLORS = {"finger_hook": "#d4b060", "finger_hook_rod": "#c8c8c8", "finger_hook_ball": "#b08040",
+          "finger_hook_base": "#a0a0d0", "finger_hook_lid": "#90c0a0"}
+
+
+def parts():
+    """指掛けの部品 [(名前, 形, 色)](部品の座標。組立に置くときは Location を掛ける)。"""
+    shapes = {"finger_hook": body(), "finger_hook_rod": rod(), "finger_hook_ball": ball(),
+              "finger_hook_base": base(), "finger_hook_lid": lid()}
+    return [(n, s, COLORS[n]) for n, s in shapes.items()]
 
 
 def main() -> None:
@@ -369,9 +393,8 @@ def main() -> None:
           f"base r {BOLT_BASE_D / 2:g} / lid r {BOLT_LID_D / 2:g}")
     print(f"  dome: offset {lid_dome_t():.4f} (radius {r_dome:.4f}), base radius {math.sqrt(r_dome * r_dome - t * t):.4f} on the lid top (ellipse half width x {BASE_W / 2:g}), "
           f"top hole radius of the ball cut {math.sqrt(max(0.0, (BALL_D / 2) ** 2 - t * t)):.4f}")
-    show(bd, rd, bl, bs, ld,
-         names=["finger_hook", "finger_hook_rod", "finger_hook_ball", "finger_hook_base", "finger_hook_lid"],
-         colors=["#d4b060", "#c8c8c8", "#b08040", "#a0a0d0", "#90c0a0"], reset_camera=Camera.KEEP)
+    names = list(COLORS)
+    show(bd, rd, bl, bs, ld, names=names, colors=[COLORS[n] for n in names], reset_camera=Camera.KEEP)
 
 
 if __name__ == "__main__":
