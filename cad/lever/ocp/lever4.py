@@ -6,6 +6,9 @@
 - 直線(2026-12-06): 円弧の 165° の端から、円弧の接線の向き(円弧から離れる側)に長さ LINE_L = 15。
 - 直線 2(2026-12-06): 円弧の 260° の端から、接線の向き(円弧から離れる側)に長さ LINE2_L = 5。
   芯線の向きは直線の先 → 165° の端 → 円弧 → 260° の端 → 直線 2 の先。
+- ベアリングへ(2026-12-06、to_bearing): 第 4 の回転子のベアリング(補助)の球の中心から、円筒の軸の向き(+Y)に長さ BEARING_LINE_L = 15 の直線。
+  直線 2 の先と、その直線の先を、両端 G2(直線につなぐので両端の曲率 0)の 5 次ベジェのスプラインでつなぐ。
+  制御点: 直線 2 の先 P0 から接線の向きに a・2a、直線の先 P5 から逆向きに b・2b(G2 の条件)。a・b は曲率の最大が最小になる値。
 
     表示はレバー周りの表示(cad/lever_bearing/ocp/bearing_on_valve2.py)。
 """
@@ -22,6 +25,7 @@ ARC_R = 12.0
 ARC_DIR_DEG = 30.0  # 鍵管の軸から円弧の中心への向き(右上。45 → 30 2026-12-06)
 ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
+BEARING_LINE_L = 15.0  # ベアリングの球の中心から円筒の軸の向きの直線
 LINE2_L = 5.0  # 260° の端からの接線の直線(10 → 5 2026-12-06)
 
 
@@ -49,3 +53,45 @@ def centerline(pivot):
     v = (-math.sin(b), math.cos(b))  # 反時計回りの円弧の接線(円弧から離れる向き)
     line2 = Line(p1, (p1[0] + LINE2_L * v[0], p1[1] + LINE2_L * v[1]))
     return Plane.XY.offset(c[2]).location * Wire([line, arc, line2])
+
+
+def _bezier(P, n=400):
+    import numpy as np
+    from math import comb
+
+    u = np.linspace(0, 1, n)[:, None]
+    m = len(P) - 1
+    B = lambda k, d: sum(comb(k, i) * u**i * (1 - u) ** (k - i) * d[i] for i in range(k + 1))  # noqa: E731
+    D1 = [m * (P[i + 1] - P[i]) for i in range(m)]
+    D2 = [(m - 1) * (D1[i + 1] - D1[i]) for i in range(m - 1)]
+    d1, d2 = B(m - 1, D1), B(m - 2, D2)
+    kap = np.linalg.norm(np.cross(d1, d2), axis=1) / np.linalg.norm(d1, axis=1) ** 3
+    return kap
+
+
+def to_bearing(cl, ball_centre, rod_dir=(0.0, 1.0, 0.0)):
+    """芯線 cl の終点(直線 2 の先)からベアリングの直線の先へ G2 のスプライン + ベアリングの直線(球の中心へ)。
+    戻り値: (Wire, 情報)。"""
+    import numpy as np
+    from build123d import Bezier, Line, Wire
+    from scipy.optimize import minimize
+
+    p0 = np.array(list(cl.position_at(1)))
+    t0 = np.array(list(cl.tangent_at(1)))
+    c = np.asarray(ball_centre, float)
+    r = np.asarray(rod_dir, float) / np.linalg.norm(rod_dir)
+    p5 = c + BEARING_LINE_L * r
+    t1 = -r  # スプラインの終点での向き(球の中心へ向かう)
+    chord = float(np.linalg.norm(p5 - p0))
+
+    def pts(ab):
+        a, b = ab
+        return [p0, p0 + a * t0, p0 + 2 * a * t0, p5 - 2 * b * t1, p5 - b * t1, p5]
+
+    res = minimize(lambda ab: float(_bezier(pts(ab)).max()) if min(ab) > 0.5 else 1e9, [chord / 5, chord / 5], method="Nelder-Mead")
+    P = pts(res.x)
+    kap = _bezier(P)
+    spl = Bezier(*[tuple(map(float, q)) for q in P])
+    w = Wire([spl, Line(tuple(map(float, p5)), tuple(map(float, c)))])
+    return w, dict(a=float(res.x[0]), b=float(res.x[1]), spline_len=spl.length, min_R=1 / float(kap.max()), kap_ends=(float(kap[0]), float(kap[-1])),
+                   start=p0, end=p5, chord=chord)

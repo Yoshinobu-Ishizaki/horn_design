@@ -186,10 +186,19 @@ def main():
     lb = parts()
     aux4, c4 = valve4_aux()
     print(f"valve4 bearing (aux): ball centre {[round(v, 4) for v in c4]}, rod +Y")
+    # 第 4 レバーの芯線の先からベアリングへ(補助、2026-12-06): G2 のスプライン + ベアリングの軸の直線 15
+    import lever4 as L4
+
+    cl4 = dict(lv)["lever4_centerline"]
+    w4, inf = L4.to_bearing(cl4, c4)
+    print(f"lever4 → valve4 bearing: spline {inf['spline_len']:.4f} (chord {inf['chord']:.4f}, a {inf['a']:.4f}, b {inf['b']:.4f}), "
+          f"min R {inf['min_R']:.3f}, curvature at the ends {inf['kap_ends'][0]:.1e} / {inf['kap_ends'][1]:.1e}; line {L4.BEARING_LINE_L:g} "
+          f"from {[round(float(v), 4) for v in inf['end']]} to the ball centre")
+    aux4.append(("lever4_centerline_to_bearing", w4))
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0"])
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020"])
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
