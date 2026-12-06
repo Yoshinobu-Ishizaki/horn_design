@@ -7,14 +7,14 @@
 - 足の先の半円(2026-12-06、第 1〜3 のホルダと同じ): 2 枚の足それぞれの先(y = HEIGHT)に、R TOP_R = 4 の半円(奥行き 8 いっぱい)を +Y に足す。
   半円の中心は (x = 0、y = HEIGHT)、厚さは足と同じ 3(Z)。先端は y = 15。
 単品の座標: 奥行きの中央が x = 0、溝の中央が z = 0、底の外面が y = 0。
-- 桂へつなぐ板(2026-12-06、組立の形だけ): 溝の中央(z = 34)から、第 1 の 2 階の補助管の桂(ferrule_bbr_v1、管軸は水平)へ、
+- 桂へつなぐ板(2026-12-06、組立の形だけ): 桂の中央の高さ(z = 34)の面で、第 1 の 2 階の補助管の桂(ferrule_bbr_v1、管軸は水平)へ、
   厚さ PLATE_T = 3(Z、z = 32.5〜35.5)の板を伸ばす。桂を掴む部分はレバーベース(cad/lever_base)と同じ: C(φ13.6 を 160° で掴む、
   厚さ中央 3・端 0.5)、幅 8(管軸方向、中央を桂の中央に)、管軸と直交する方向から見た笹葉形(先端 R1)、厚さ 3 の板(Z)が
   C の中央から管軸と直交する水平の向き(ホルダの側)へ出る。板はどこでも幅 8: +X 側は掴む部分の角から +Y にまっすぐ、
   -X 側はくの字(角から板の向きに伸ばし、R KINK_R = 8 で折って +Y にまっすぐ)。ホルダの底の板の中へ 1 入れて一体にする。
   掴む部分はレバーベースと共通(笹葉の円弧 R12.1753 は C の頂点で幅 8 の側面に接する)。板は C の頂点の辺から始める(はみ出しなし)。
 組立(placed、2026-12-06): 半円の中心を y = 40 に(35 → 40。板の +Y にまっすぐの部分が 5 伸びる)。x は、桂を掴む部分の角(側面と C の頂点、z = 34)から +Y にまっすぐ出した線に
-コの字の +X の側面がそろう値(holder_x。桂を渡さないときは X_ASSY = 42.5)。溝(内のり 18)の中央を z = 34 に置く。向きは単品のまま(開きは +Y)。
+コの字の +X の側面がそろう値(holder_x。桂を渡さないときは X_ASSY = 42.5)。溝(内のり 18)の中央を z = 40 に置く(34 → 40 2026-12-06。板は桂の中央の高さ z = 34 のまま、ホルダの底の板(z 28〜52)の中へ入る)。向きは単品のまま(開きは +Y)。
 
     uv run python cad/lever_holder/ocp/lever4_holder.py
 """
@@ -27,7 +27,7 @@ DEPTH = 8.0
 TOP_R = 4.0  # 足の先の半円
 PLATE_T = 3.0  # 桂へつなぐ板の厚さ(Z)
 KINK_R = 8.0  # 板の -X 側のくの字の折れの R
-X_ASSY, Y_ASSY, Z_ASSY = 42.5, 40.0, 34.0  # 組立での半円の中心の x・y、溝の中央の z(y 35 → 40 2026-12-06)
+X_ASSY, Y_ASSY, Z_ASSY = 42.5, 40.0, 40.0  # 組立での半円の中心の x・y、溝の中央の z(y 35 → 40、z 34 → 40 2026-12-06)
 
 
 def lever4_holder():
@@ -96,7 +96,7 @@ def grip_and_plate(p, t, x=X_ASSY):
     bar = Pos(0, (LB.BAR_ROOT + top) / 2) * Rectangle(LB.BAR_T, top - LB.BAR_ROOT)
     side, _ = LB.leaf_side()
     g = loc * ((extrude(c, LB.WIDTH, dir=(0, 0, 1)) + extrude(bar, LB.WIDTH, dir=(0, 0, 1))) & extrude(side, LB.TUBE_D, both=True))
-    # 板(z = 34 の面、組立の XY)は C の頂点の辺から: +X 側は角から +Y にまっすぐホルダの底の +X 端へ、
+    # 板(桂の中央の高さ z = 34 の面、組立の XY)は C の頂点の辺から: +X 側は角から +Y にまっすぐホルダの底の +X 端へ、
     # -X 側はくの字(角から板の向きに、ホルダの -X の側面の x まで、そこから +Y)
     y_in = Y_ASSY - HEIGHT + 1.0
     xy = lambda y, z: (lambda v: (v.X, v.Y))((loc * Pos(0, y, z)).position)  # noqa: E731
@@ -120,7 +120,7 @@ def grip_and_plate(p, t, x=X_ASSY):
     pts0 = [xy(top, 0.0), (x + DEPTH / 2, y_in), (x - DEPTH / 2, y_in), P(t2)]
     pts1 = ([P(t1)] if np.linalg.norm(t1 - np.array(lp)) >= 1e-3 else []) + [lp, pts0[0]]
     wire = Wire(Polyline(*pts0).edges() + [ThreePointArc(P(t2), P(km), P(t1))] + Polyline(*pts1).edges())
-    plate = extrude(Plane.XY.offset(Z_ASSY).location * Face(wire), PLATE_T / 2, both=True)
+    plate = extrude(Plane.XY.offset(float(p[2])).location * Face(wire), PLATE_T / 2, both=True)
     return g + plate, None
 
 
