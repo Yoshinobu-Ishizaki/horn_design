@@ -119,6 +119,20 @@ def parts():
     return out
 
 
+def valve4_aux():
+    """補助(2026-12-06): 第 4 の回転子の腕の先の円筒(φ6)の軸に球の中心をそろえ、球の -Z のカットの面を回転子の上面(Z1)に載せた
+    ベアリング(玉・外輪+軸)。軸(円筒部)は単品のまま +Y。第 4 は回転子を -90° 回しているので、円筒の軸は植込の軸から (+PIN_C_y, -PIN_C_x)。"""
+    from build123d import Pos
+
+    import bearing as B
+    import revolver as RV
+    import valve_row as VR
+
+    c = (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + B.BALL_H)
+    loc = Pos(*c)
+    return [("valve4_lever_bearing_ball", loc * B.bearing()), ("valve4_lever_bearing_outer", loc * B.outer())], c
+
+
 def bb_return_parts():
     """第 1 の 2 階(valve1_tube_F2_45)から出ている補助管(Bb の戻り、bb_return.hook)と、その両端の桂 {名前: 形}(2026-12-06)。
     全体モデルの hook の前までを組んで(assy_with_valves.setup、表示しない)作る。shape_cache で覚える。"""
@@ -170,10 +184,12 @@ def main():
     rot = RA.parts(["valve1", "valve2", "valve3", "valve4"])
     lv = VF.lever_parts()  # レバー周り(桂の位置は固定の値から)
     lb = parts()
-    names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb]
-    shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb]
+    aux4, c4 = valve4_aux()
+    print(f"valve4 bearing (aux): ball centre {[round(v, 4) for v in c4]}, rod +Y")
+    names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
+    shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS))
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0"])
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
