@@ -16,6 +16,11 @@
   芯線に対して TIP_ANGLE = 20° の Z に平行な面で切り、X の小さい側を取る。
 - ベアリング側の端(2026-12-06): ソリッドはベアリングの直線を円筒の端面から ROD_GAP = 5 の位置で切る(芯線は球の中心まで)。
   そこから円筒の端面までは φNECK_D = 3 の丸棒(2026-12-06)。
+- 第 4 指板(2026-12-06、finger_plate): 芯線の +Y 側の直線に直交する XY 面内の向きで +X 側から見たブランク = 長円(長さ FP_L = 25、
+  幅 FP_W = 16、両端 R8 の半円。長さは直線の向き)。これを φFP_CYL_D = 30 の円筒面に貼り(円筒は展開できるので長さはそのまま)、
+  外側へ板厚 FP_T = 1.5。円筒の軸は直線と平行で、内面(r = 15)が φ4 の丸棒の +X 側に、幅の中央の線で接する(軸は丸棒の軸から -X 側へ 13)。
+  低い側の R8 の端は、直線と円弧の継ぎ目(lever4 の edges_4)から直線に沿って +Y 側へ FP_GAP = 2。指板はそこから +Y 側へ 25。
+  面は円筒の (角度, 軸方向) の面内の線(半円は楕円になる)で切り取った厳密な形。
 
     表示はレバー周りの表示(cad/lever_bearing/ocp/bearing_on_valve2.py)。
 """
@@ -33,6 +38,7 @@ ARC_DIR_DEG = 30.0  # 鍵管の軸から円弧の中心への向き(右上。45 
 ARC_FROM, ARC_TO = 165.0, 260.0  # 170 → 165、270 → 260(2026-12-06)
 LINE_L = 15.0  # 165° の端からの接線の直線(20 → 15 2026-12-06)
 BEARING_LINE_BEYOND = 10.0  # ベアリングの直線: 円筒の端面から先の長さ(2026-12-06。前は球の中心から 15)
+FP_L, FP_W, FP_CYL_D, FP_T, FP_GAP = 25.0, 16.0, 30.0, 1.5, 2.0  # 第 4 指板
 ROD_D = 4.0  # レバーの断面の直径
 NECK_D = 3.0  # φ4 の末端からベアリングの円筒の端面までの丸棒の直径
 ROD_GAP = 5.0  # ソリッドのベアリング側の端: 円筒の端面からの距離
@@ -167,3 +173,39 @@ def tip_cut(path):
     L = (ROD_D - TIP_T) / math.sin(a) + 2
     pl = Plane(origin=tuple(p - 3 * e), x_dir=tuple(e), z_dir=tuple(m))
     return pl * Box(L + 3, 4 * ROD_D, 3 * ROD_D, align=(Align.MIN, Align.CENTER, Align.MIN))
+
+
+def finger_plate(cl):
+    """第 4 指板。cl: 芯線(直線 + 円弧。edges()[0] が直線で、先端 → 円弧の継ぎ目)。"""
+    import numpy as np
+    from build123d import Face, Vector, thicken
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
+    from OCP.BRepLib import BRepLib
+    from OCP.Geom import Geom_CylindricalSurface
+    from OCP.Geom2d import Geom2d_Ellipse, Geom2d_TrimmedCurve, Geom2d_Line
+    from OCP.gp import gp_Ax2d, gp_Ax3, gp_Dir, gp_Dir2d, gp_Elips2d, gp_Pnt, gp_Pnt2d
+
+    line = cl.edges()[0]
+    j = np.array(list(line.position_at(1)))  # 直線と円弧の継ぎ目(丸棒の軸上)
+    d = -np.array(list(line.tangent_at(1)))  # 直線の向き(先端 = +Y 側へ)
+    nx = np.array([d[1], -d[0], 0.0])
+    if nx[0] < 0:
+        nx = -nx
+    R = FP_CYL_D / 2
+    o = j + (ROD_D / 2 - R) * nx  # 円筒の軸上の点(継ぎ目の高さ)
+    surf = Geom_CylindricalSurface(gp_Ax3(gp_Pnt(*o), gp_Dir(*d), gp_Dir(*nx)), R)  # u: 角度(0 が接する線)、v: 直線の向き
+    r = FP_W / 2
+    a = r / R  # 幅の半分の角度
+    v0, v1 = FP_GAP + r, FP_GAP + FP_L - r  # 半円の中心
+    el = lambda vc: Geom2d_Ellipse(gp_Elips2d(gp_Ax2d(gp_Pnt2d(0, vc), gp_Dir2d(0, 1)), r, a))  # noqa: E731  主軸 v 方向 r、副軸 u 方向 a
+    seg = lambda p, q: Geom2d_TrimmedCurve(Geom2d_Line(gp_Pnt2d(*p), gp_Dir2d(q[0] - p[0], q[1] - p[1])), 0.0, math.dist(p, q))  # noqa: E731
+    mw = BRepBuilderAPI_MakeWire()
+    for e in (BRepBuilderAPI_MakeEdge(el(v0), surf, math.pi / 2, 3 * math.pi / 2).Edge(),
+              BRepBuilderAPI_MakeEdge(seg((a, v0), (a, v1)), surf).Edge(),
+              BRepBuilderAPI_MakeEdge(el(v1), surf, -math.pi / 2, math.pi / 2).Edge(),
+              BRepBuilderAPI_MakeEdge(seg((-a, v1), (-a, v0)), surf).Edge()):
+        mw.Add(e)
+    w = mw.Wire()
+    BRepLib.BuildCurves3d_s(w)
+    f = Face(BRepBuilderAPI_MakeFace(surf, w, True).Face())
+    return thicken(f, FP_T, normal_override=Vector(*nx)), f

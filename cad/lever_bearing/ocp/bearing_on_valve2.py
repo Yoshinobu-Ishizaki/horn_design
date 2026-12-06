@@ -203,10 +203,15 @@ def main():
     lever4 = L4.lever_solid(cl4, w4, L4H.pivot(*VF.bbr_v1_joint()))  # φ4 の丸棒、鍵管の外面で切る(2026-12-06)
     print(f"lever4 solid: valid {lever4.is_valid}, solids {len(lever4.solids())}, volume {lever4.volume:.4f}")
     aux4.append(("lever4", lever4))
+    fp4, fpf = L4.finger_plate(cl4)  # 第 4 指板(2026-12-06)
+    fb = fp4.bounding_box()
+    print(f"lever4 finger plate: valid {fp4.is_valid}, solids {len(fp4.solids())}, volume {fp4.volume:.4f}, inner face area {fpf.area:.4f}; "
+          f"bbox x {fb.min.X:.3f}..{fb.max.X:.3f}, y {fb.min.Y:.3f}..{fb.max.Y:.3f}, z {fb.min.Z:.3f}..{fb.max.Z:.3f}")
+    aux4.append(("lever4_finger_plate", fp4))
     names = [n for n, _ in base] + [n for n, _, _ in rot] + [n for n, _ in lv] + [n for n, _ in lb] + [n for n, _ in aux4]
     shapes = [s for _, s in base] + [s for _, s, _ in rot] + [s for _, s in lv] + [s for _, s in lb] + [s for _, s in aux4]
     colors = (["#c8a040" if n.startswith("valve") else "#d8b860" for n, _ in base] + [c for _, _, c in rot] + [VF.COLOR] * len(lv)
-              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020", "#c8c8c8"])
+              + (["#c8c8c8", "#e0e0e0"] * 2 + ["#a0a0a0"]) * len(LA.LEVERS) + ["#c8c8c8", "#e0e0e0", "#ff2020", "#c8c8c8", "#c8c8c8"])
     for name, (_, valve, _, _) in LA.LEVERS.items():
         ta, tb, a, b, (p0, p1) = link(name)
         q = lever_location(name)
