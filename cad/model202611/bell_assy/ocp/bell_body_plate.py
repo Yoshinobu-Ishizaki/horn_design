@@ -44,14 +44,15 @@ def apex(M, bell):
     from build123d import Vector
     from scipy.optimize import minimize_scalar
 
-    from mouthpipe_stay import bell_plane, edge_frame, section_edges
+    from mouthpipe_stay import bell_plane, edge_frame, sample_points, section_edges
 
     o, nb = bell_plane(M)
     best = None
     for f in bell.faces():
         for e in section_edges(f, o, nb):
             ss = np.linspace(0, e.length, 4001)
-            ys = [edge_frame(e, s)[0][1] for s in ss]
+            # 最大の y の近くを探す粗い点(区間を決めるだけ。最大は下の minimize_scalar で edge_frame から)。edge_frame と同じく曲線の始点(向きによらない)から
+            ys = sample_points(e, 4001, oriented=False)[:, 1]
             k = int(np.argmax(ys))
             r = minimize_scalar(lambda s: -edge_frame(e, s)[0][1], bounds=(ss[max(k - 1, 0)], ss[min(k + 1, len(ss) - 1)]),
                                 method="bounded", options={"xatol": 1e-10})

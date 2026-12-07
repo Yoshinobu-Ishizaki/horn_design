@@ -56,7 +56,9 @@ def branch_exit(shape):
     c0 = np.array([VK.X_VALVE4, 0.0, VK.Z_F2])
     faces = [f for f in shape.faces() if f.geom_type.name == "PLANE"]
     f = max(faces, key=lambda f: np.linalg.norm(vec(f.center()) - c0))
-    E = vec(f.center())
+    # 面の重心(数値積分)は、作った直後の形とキャッシュから読んだ形とで最後の桁(1e-14 mm)が違い、下流の管のキャッシュの
+    # キー(形の指紋)が実行ごとに変わっていた。1e-9 mm に丸めて決める(2026-12-08)
+    E = np.round(vec(f.center()), 9) + 0.0
     th = math.radians(VK.THETA)
     ps = math.degrees(math.acos(-1.0 / math.tan(th)))
     u = np.array(VK.exit_axis_world(VK.THETA, ps, 45.0))

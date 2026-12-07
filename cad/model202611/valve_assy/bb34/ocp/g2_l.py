@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from math import comb
+
 import numpy as np
 
 EN_MIN = 4.0  # 枝管側の直線の最小長さ(ユーザー指示)
@@ -36,16 +39,21 @@ def ctrl(p_start, ex, ey, F, d2, v):
 
 
 def curvature(P2, n=600):
-    t = np.linspace(0, 1, n)
-    from math import comb
-
     k = len(P2) - 1
-    Bn = lambda m, tt: np.array([comb(m, i) * tt**i * (1 - tt) ** (m - i) for i in range(m + 1)]).T  # noqa: E731
     d1, d2_ = k * np.diff(P2, axis=0), k * (k - 1) * np.diff(P2, n=2, axis=0)
-    f1, f2 = Bn(k - 1, t) @ d1, Bn(k - 2, t) @ d2_
+    f1, f2 = _bn(k - 1, n) @ d1, _bn(k - 2, n) @ d2_
     kap = (f1[:, 0] * f2[:, 1] - f1[:, 1] * f2[:, 0]) / np.linalg.norm(f1, axis=1) ** 3
-    pts = Bn(k, t) @ P2
+    pts = _bn(k, n) @ P2
     return kap, pts
+
+
+@lru_cache(maxsize=64)
+def _bn(m, n):
+    """t = linspace(0, 1, n) でのベルンシュタイン基底 (n, m+1)。同じ (m, n) は 1 度だけ作る(2026-12-08。値は毎回作るのと同じ)。"""
+    t = np.linspace(0, 1, n)
+    B = np.array([comb(m, i) * t**i * (1 - t) ** (m - i) for i in range(m + 1)]).T
+    B.flags.writeable = False
+    return B
 
 
 def solve(p_start, ex, F, d2, st_min=ST_MIN, en_min=EN_MIN, seed=0):

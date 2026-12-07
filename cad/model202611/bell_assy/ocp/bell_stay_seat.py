@@ -128,7 +128,7 @@ def hook(M, branch, others):
     branch, p0, n0, c0 = MPS.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
     screw = dict(others)["bellscrew"]
-    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in (bell, screw, branch)]
+    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in (bell, screw, branch)] + [MPS.checks_enabled()]
     built = []
     shapes = cached("bell_stay_seat_step", key, __file__, lambda: built.append(1) or build(M, branch, bell, screw))
     if not built:
@@ -287,15 +287,19 @@ def build_stay(path, uc, seat, bell, branch):
     pts = np.array([list(path.position_at(t)) for t in np.linspace(0, 1, 21)])
     key = [np.round(pts, 6).tolist(), STAY_D, TIP_T, TIP_DEG, [round(c.volume, 6) for c in cutters], "pipe discrete, tips"]
     stay = cached("bell_seat_stay", key, __file__, build)
-    gaps = []
-    for x in np.arange(0.25, path.length, 0.5):
-        pq = path.position_at(x, position_mode=PositionMode.LENGTH)
-        tq = path.tangent_at(x, position_mode=PositionMode.LENGTH)
-        if not section_edges(stay, list(pq), list(tq)):
-            gaps.append(round(float(x), 2))
+    from mouthpipe_stay import checks_enabled
+
+    gaps = None
+    if checks_enabled():  # 断面の途切れの確認は --check のときだけ(2026-12-08、約 1 分かかるため)
+        gaps = []
+        for x in np.arange(0.25, path.length, 0.5):
+            pq = path.position_at(x, position_mode=PositionMode.LENGTH)
+            tq = path.tangent_at(x, position_mode=PositionMode.LENGTH)
+            if not section_edges(stay, list(pq), list(tq)):
+                gaps.append(round(float(x), 2))
     print(f"seat stay: D {STAY_D:g} along the {path.length:.3f} centerline, cut by the seat, branch 1 and the bell, tips {TIP_DEG:g} deg / "
-          f"{TIP_T:g}; valid {stay.is_valid}, volume {stay.volume:.2f}; cross-sections every 0.5: {len(gaps)} empty"
-          + (f" at {gaps[:20]}" if gaps else ""))
+          f"{TIP_T:g}; valid {stay.is_valid}, volume {stay.volume:.2f}"
+          + ("" if gaps is None else f"; cross-sections every 0.5: {len(gaps)} empty" + (f" at {gaps[:20]}" if gaps else "")))
     return stay
 
 
@@ -437,7 +441,9 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
 
     ti = np.linspace(0.02, 0.98, 49)
     pts = bez(cp, ti)
-    for nm, sh in (("bell", bell), ("branch 1", branch), ("seat", seat)):
+    from mouthpipe_stay import checks_enabled
+
+    for nm, sh in ((("bell", bell), ("branch 1", branch), ("seat", seat)) if checks_enabled() else ()):  # 確認は --check のときだけ(2026-12-08)
         dd = np.array([sh.distance_to(Vertex(*q)) for q in pts])
         ins = sum(bool(sh.is_inside(Vector(*q))) for q in pts)
         print(f"  U curve (t 0.02..0.98) to {nm}: min {dd.min():.3f} at t {ti[dd.argmin()]:.2f}, points inside {ins}")

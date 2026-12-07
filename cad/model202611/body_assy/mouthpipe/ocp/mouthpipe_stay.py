@@ -59,6 +59,13 @@ P2_FROM_END = 30.0  # P2: マゼンタの線の −Y 側の端から(道のり)
 STAY_FERRULE_GAP = 10.0  # 補強管側のラインの始まりを、吹込桂の太い端の端面から離す距離(軸方向)
 
 
+def checks_enabled():
+    """確認(距離・断面の途切れ)をするか: --check、または OCP_CHECK=1 のとき(branch2_l.checks_enabled と同じ)。"""
+    import branch2_l as B2
+
+    return B2.checks_enabled()
+
+
 def section_edges(face, origin, normal) -> list:
     """面と平面の交線のエッジ。"""
     from build123d import Edge
@@ -94,6 +101,23 @@ def bez_curv(cp, t):
     d1, d2 = bez(cp, t, 1), bez(cp, t, 2)
     sp = np.linalg.norm(d1, axis=1)
     return np.linalg.norm(np.cross(d1, d2), axis=1) / sp**3, sp
+
+
+def sample_points(e, n, oriented=True):
+    """[e.position_at(t) for t in np.linspace(0, 1, n)] と同じ点(差は 1e-12 mm 程度)を、1 回の走査で(GCPnts_UniformAbscissa、2026-12-08)。
+    position_at は 1 点ごとに曲線の全長と始点からの弧長を積分し直すので、数千点では数十秒かかっていた。
+    oriented=False: 辺の向きによらず曲線の始点から(edge_frame と同じ並び)。"""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_UniformAbscissa
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    ad = BRepAdaptor_Curve(e.wrapped)
+    ua = GCPnts_UniformAbscissa(ad, int(n), 1e-9)
+    if not ua.IsDone() or ua.NbPoints() != n:
+        P = np.array([list(e.position_at(t)) for t in np.linspace(0, 1, n)])
+        return P[::-1].copy() if not oriented and e.wrapped.Orientation() == TopAbs_REVERSED else P
+    P = np.array([[q.X(), q.Y(), q.Z()] for q in (ad.Value(ua.Parameter(i)) for i in range(1, n + 1))])
+    return P[::-1].copy() if oriented and e.wrapped.Orientation() == TopAbs_REVERSED else P
 
 
 def edge_frame(e, s):
@@ -206,7 +230,7 @@ def hook(M, branch, others):
     branch, p0, n0, c0 = MPL.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
     d = dict(zip(n0, p0))
-    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in [bell] + [d[k] for k in STAY_INPUTS]]
+    key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in [bell] + [d[k] for k in STAY_INPUTS]] + [checks_enabled()]
     built = []
     stay, path = cached("mouthpipe_stay_step", key, __file__, lambda: built.append(1) or build(M, d, bell))
     if not built:
@@ -231,7 +255,7 @@ def build(M, d, bell):
     ys = d["mouthpipe_sleeve"].bounding_box().center().Y
 
     def x_at(e):
-        pts = np.array([list(e.position_at(u)) for u in np.linspace(0, 1, 4001)])
+        pts = sample_points(e, 4001)
         pts = pts[pts[:, 0] > 0]
         return float(pts[np.argmin(np.abs(pts[:, 1] - ys)), 0]) if len(pts) else -np.inf
 
@@ -245,7 +269,7 @@ def build(M, d, bell):
     # 補強管の x の範囲と y ≥ 0 でトリム(補強管の中心の y に最も近い点を含む連続した区間)
     sb = d["mouthpipe_sleeve"].bounding_box()
     u = np.linspace(0, 1, 20001)
-    pp = np.array([list(full.position_at(t)) for t in u])
+    pp = sample_points(full, len(u))  # 範囲の端の決め方(下の brentq)は元の position_at のまま
     px, py = pp[:, 0], pp[:, 1]
     inside = (px >= sb.min.X) & (px <= sb.max.X) & (py >= BELL_Y_MIN)
     if not inside.any():
@@ -362,8 +386,8 @@ def build(M, d, bell):
 
     ti = np.linspace(0.02, 0.98, 49)
     pts = bez(cp, ti)
-    for nm, sh in (("sleeve", d["mouthpipe_sleeve"]), ("receiver ferrule", d["mouthpipe_receiver_ferrule"]),
-                   ("mouthpipe", d["mouthpipe_wall"]), ("bell", bell)):
+    for nm, sh in ((("sleeve", d["mouthpipe_sleeve"]), ("receiver ferrule", d["mouthpipe_receiver_ferrule"]),
+                    ("mouthpipe", d["mouthpipe_wall"]), ("bell", bell)) if checks_enabled() else ()):  # 確認は --check のときだけ(2026-12-08)
         dd = np.array([sh.distance_to(Vertex(*q)) for q in pts])
         ins = [bool(sh.is_inside(Vector(*q))) for q in pts]
         print(f"  U curve (t 0.02..0.98) to {nm}: min {dd.min():.3f} at t {ti[dd.argmin()]:.2f}, points inside {sum(ins)}")
@@ -448,13 +472,14 @@ def build(M, d, bell):
     A1 = np.array(list(path.end_point()))
     _, jb = tree.query(A1)  # ベルの外向きの法線(faces_4 の点群)
     stay = tip_cut(stay, A1, -np.array(list(path.tangent_at(1.0))), normals[jb], "bell side")
-    # 芯線に垂直な断面が途切れていないか(全長を 0.5 mm ごと)
-    gaps = []
-    for x in np.arange(0.25, path.length, 0.5):
-        pq, tq = path.position_at(x, position_mode=PositionMode.LENGTH), path.tangent_at(x, position_mode=PositionMode.LENGTH)
-        if not section_edges(stay, list(pq), list(tq)):
-            gaps.append(round(float(x), 2))
-    print(f"  stay cross-sections every 0.5 along the centerline: {len(gaps)} empty" + (f" at {gaps[:20]}" if gaps else ""))
+    # 芯線に垂直な断面が途切れていないか(全長を 0.5 mm ごと)。--check のときだけ(2026-12-08、約 2 分かかるため)
+    if checks_enabled():
+        gaps = []
+        for x in np.arange(0.25, path.length, 0.5):
+            pq, tq = path.position_at(x, position_mode=PositionMode.LENGTH), path.tangent_at(x, position_mode=PositionMode.LENGTH)
+            if not section_edges(stay, list(pq), list(tq)):
+                gaps.append(round(float(x), 2))
+        print(f"  stay cross-sections every 0.5 along the centerline: {len(gaps)} empty" + (f" at {gaps[:20]}" if gaps else ""))
     print(f"stay step 4: centerline {seg1.length:.3f} + {ucurve.length:.3f} + {seg3.length:.3f} = {path.length:.3f}, "
           f"D {STAY_D:g}, cut by the sleeve, the mouthpipe and the bell walls; outer piece valid {stay.is_valid}, volume {stay.volume:.2f}")
     return stay, path

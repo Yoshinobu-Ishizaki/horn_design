@@ -54,13 +54,11 @@ def fixed_ends(M, T):
     import shape_cache as SC
 
     bd = MP.bell_data(M)
-    psi = SC.memo_value("mouthpipe_psi", [round(float(v), 6) for v in (*T, *M.ravel())] + [MP.CLEAR, MP.LEFT_X, MP.LEN_XY, MP.INNER_DEG],
-                        MP.__file__, lambda: MP.solve_psi(bd, T)[0])
-    d = SC.memo_value("mouthpipe_design", [round(float(v), 6) for v in (*T, *M.ravel(), psi)] + [MP.LEFT_X, MP.LEN_XY, MP.INNER_DEG],
-                      MP.__file__, lambda: MP.design(bd, T, psi))
     X = np.array([1.0, 0.0, 0.0])
-    T0 = d["A"] + d["x"][0] * X
     if ENTRY_CLEAR is not None and "--old-psi" not in sys.argv:
+        # 太い端 T0 は T そのもの: 旧設計(mouthpipe.py)の T0 = A + s1·X で、A = T − s1·X(mouthpipe.ctrl2 の始点)。
+        # 旧設計の ψ の探索と曲線の差分進化(キャッシュなしで約 260 秒)は、ここでは T を作り直すだけなので省く(2026-12-08)。
+        T0 = np.asarray(T, float)
         # 2026-11-27: ψ は、入口側の直線の管の外面とベル・1番管の表面の近接距離が ENTRY_CLEAR になる値(ベルへ傾ける)
         follow = (arg("--follow-x-end", FOLLOW_X_END), arg("--thick-x-end", THICK_X_END), arg("--offset-out", OFFSET_OUT))
         clr = arg("--entry-clear", ENTRY_CLEAR)
@@ -69,6 +67,11 @@ def fixed_ends(M, T):
         en = MP.entry(bd, T0, psi)
         nrm = np.cross(X, en["Yp"])
         return T0, en["M"], nrm / np.linalg.norm(nrm), psi
+    psi = SC.memo_value("mouthpipe_psi", [round(float(v), 6) for v in (*T, *M.ravel())] + [MP.CLEAR, MP.LEFT_X, MP.LEN_XY, MP.INNER_DEG],
+                        MP.__file__, lambda: MP.solve_psi(bd, T)[0])
+    d = SC.memo_value("mouthpipe_design", [round(float(v), 6) for v in (*T, *M.ravel(), psi)] + [MP.LEFT_X, MP.LEN_XY, MP.INNER_DEG],
+                      MP.__file__, lambda: MP.design(bd, T, psi))
+    T0 = d["A"] + d["x"][0] * X
     nrm = np.cross(X, d["en"]["Yp"])
     return T0, d["en"]["M"], nrm / np.linalg.norm(nrm), psi
 

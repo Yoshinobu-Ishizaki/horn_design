@@ -207,12 +207,22 @@ def frame(e, u):
     return np.array([p.X(), p.Y(), p.Z()]), np.array([tg.X(), tg.Y(), tg.Z()]), K
 
 
+_BEZ_W = {}
+
+
 def bez(cp, s):
+    """ベジェの点。項の重み comb·s^i·(1−s)^(n−i) は、同じ (n, s) なら 1 度だけ作る(2026-12-08。足す順も同じなので値は前と同じ)。"""
     from math import comb
 
     n = len(cp) - 1
     s = np.atleast_1d(s)[:, None]
-    return sum(comb(n, i) * s**i * (1 - s) ** (n - i) * cp[i] for i in range(n + 1))
+    k = (n, s.shape, s.tobytes())
+    W = _BEZ_W.get(k)
+    if W is None:
+        W = [comb(n, i) * s**i * (1 - s) ** (n - i) for i in range(n + 1)]
+        if len(_BEZ_W) < 64:
+            _BEZ_W[k] = W
+    return sum(W[i] * cp[i] for i in range(n + 1))
 
 
 def curv3(p):
@@ -248,7 +258,8 @@ def g2_join(A, t0, K0, B, t1, K1, n=401, w_xy=0.0, obstacles=()):
             kxy = curv3(np.column_stack([p[:, 0], p[:, 1], np.zeros(len(p))]))[2:-2]
             val += w_xy * (kxy.max() * L0) ** 2
         for tree, dmin in obstacles:
-            val += 1e3 * max(0.0, dmin - float(tree.query(p)[0].min())) ** 2
+            # dmin より遠い点は探さない(distance_upper_bound、2026-12-08)。遠ければ距離は inf で罰則は 0 のまま、近ければ最小は同じ値
+            val += 1e3 * max(0.0, dmin - float(tree.query(p, distance_upper_bound=dmin)[0].min())) ** 2
         return val
 
     best = min((minimize(f, np.log(np.array(x0)), method="Nelder-Mead", options=dict(maxiter=4000, xatol=1e-6, fatol=1e-10))

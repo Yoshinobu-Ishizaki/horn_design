@@ -69,12 +69,20 @@ D_TARGET = 10.0
 
 
 def bow_total(name):
-    """切り詰める前の頭管の中心線の長さ(スプライン版。胃袋形は表面最近接距離 3.4)。"""
-    import bow_spline as B
+    """切り詰める前の頭管の中心線の長さ(スプライン版。胃袋形は表面最近接距離 3.4)。
+    戻り値: (長さ, cfg)。cfg は 2 本の直管の長さ l_in・l_out だけを持つ(頭管の解は shape_cache で覚える、2026-12-08)。"""
+    from types import SimpleNamespace
 
-    cfg, v, ref, crv, wire = B.bow_curve(name, B.W_DEFAULT, S.GAPS.get(name))
-    a = B.analyze(cfg, v, ref, B.W_DEFAULT)
-    return cfg.l_in + cfg.l_out + a["L"], cfg
+    import bow_spline as B
+    from shape_cache import memo_value
+
+    def solve():
+        cfg, v, ref, crv, wire = B.bow_curve(name, B.W_DEFAULT, S.GAPS.get(name))
+        a = B.analyze(cfg, v, ref, B.W_DEFAULT)
+        return [float(cfg.l_in + cfg.l_out + a["L"]), float(cfg.l_in), float(cfg.l_out)]
+
+    tot, l_in, l_out = memo_value("f_slide_bow_total", [name, S.GAPS.get(name), B.W_DEFAULT], __file__, solve)
+    return tot, SimpleNamespace(l_in=l_in, l_out=l_out)
 
 
 def design_free(name, need, step=0.5, drop=0.0):
@@ -126,24 +134,31 @@ def build_free(valve, bow_name, mirror, need, pipe_gap=None):
     """pipe_gap: d=0 まで差し込んだとき、頭管と「延長した上側の枝管」の最小距離をこの値以上にする(頭を 0.5 mm 単位で下げる)。"""
     from valve_row import VALVES
 
+    from shape_cache import memo_value
+
     x_c = VALVES[valve]
-    drop = 0.0
-    j, bow_len, d, j_exact, cfg = design_free(bow_name, need, step=0.1)
+
+    def find_drop():
+        drop = 0.0
+        j, _, _, _, _ = design_free(bow_name, need, step=0.1)
+        bow, _, _ = S.trimmed_bow(bow_name, mirror, j=j)
+        dist0 = None
+        if pipe_gap is not None:
+            pipes = extended_pipes(x_c)
+            y_j0 = S.Y_STUB - S.G_GAP - L_TUBE  # d=0 の継ぎ目
+            while True:
+                b = Pos(x_c, y_j0 + j - drop, Z_F) * bow
+                dist = min(b.distance_to(p) for p in pipes)
+                if dist0 is None:
+                    dist0 = dist
+                if dist >= pipe_gap or drop > 40:
+                    break
+                drop = round(drop + 0.1, 3)
+        return [drop, dist0]
+
+    # 頭を下げる量の探し(距離を 0.1 mm ごと)は、条件と使った関数・値が同じなら覚えた値を使う(2026-12-08)
+    drop, dist0 = memo_value("f_slide_free_drop", [valve, bow_name, mirror, need, pipe_gap], __file__, find_drop)
+    j, bow_len, d, j_exact, cfg = design_free(bow_name, need, step=0.1, drop=drop)
     bow, _, _ = S.trimmed_bow(bow_name, mirror, j=j)
-    dist0 = None
-    if pipe_gap is not None:
-        pipes = extended_pipes(x_c)
-        y_j0 = S.Y_STUB - S.G_GAP - L_TUBE  # d=0 の継ぎ目
-        while True:
-            b = Pos(x_c, y_j0 + j - drop, Z_F) * bow
-            dist = min(b.distance_to(p) for p in pipes)
-            if dist0 is None:
-                dist0 = dist
-            if dist >= pipe_gap or drop > 40:
-                break
-            drop = round(drop + 0.1, 3)
-        if drop:
-            j, bow_len, d, j_exact, cfg = design_free(bow_name, need, step=0.1, drop=drop)
-            bow, _, _ = S.trimmed_bow(bow_name, mirror, j=j)
     parts, info = parts_free(x_c, bow, j, d)
     return parts, info, dict(j=j, j_exact=j_exact, bow_len=bow_len, d=d, need=need, l_in=cfg.l_in, l_out=cfg.l_out, L=L_TUBE, drop=drop, dist0=dist0, pipe_gap=pipe_gap)

@@ -8,6 +8,7 @@ d・a・b は最小曲げ半径が最大になるように決める(d は、A �
 
 from __future__ import annotations
 
+from functools import lru_cache
 from math import comb
 
 import numpy as np
@@ -28,13 +29,20 @@ def ctrl(Q, tA, tB, d, a, b):
 
 
 def curvature(P, n=600):
-    t = np.linspace(0, 1, n)
     k = len(P) - 1
-    Bn = lambda m, tt: np.array([comb(m, i) * tt**i * (1 - tt) ** (m - i) for i in range(m + 1)]).T  # noqa: E731
     d1, d2 = k * np.diff(P, axis=0), k * (k - 1) * np.diff(P, n=2, axis=0)
-    f1, f2 = Bn(k - 1, t) @ d1[:, :2], Bn(k - 2, t) @ d2[:, :2]
+    f1, f2 = _bn(k - 1, n) @ d1[:, :2], _bn(k - 2, n) @ d2[:, :2]
     kap = (f1[:, 0] * f2[:, 1] - f1[:, 1] * f2[:, 0]) / np.linalg.norm(f1, axis=1) ** 3
-    return kap, Bn(k, t) @ P
+    return kap, _bn(k, n) @ P
+
+
+@lru_cache(maxsize=64)
+def _bn(m, n):
+    """t = linspace(0, 1, n) でのベルンシュタイン基底 (n, m+1)。同じ (m, n) は 1 度だけ作る(2026-12-08。値は毎回作るのと同じ)。"""
+    t = np.linspace(0, 1, n)
+    B = np.array([comb(m, i) * t**i * (1 - t) ** (m - i) for i in range(m + 1)]).T
+    B.flags.writeable = False
+    return B
 
 
 def solve(A, tA, B, tB, st_min=ST_MIN):

@@ -124,14 +124,31 @@ def spline_kmax(crv, n=3000):
     return max(GeomLProp_CLProps(crv, u, 2, 1e-9).Curvature() for u in np.linspace(u0, u1, n))
 
 
-def u_bow(pitch: float, h: float | None = None, rmin: float | None = None):
+_UB = {}  # (ピッチ, h, rmin) → (芯線, 情報)。同じプロセスの中で 1 度だけ求める(2026-12-08)
+
+
+def u_bow(pitch: float, h: float | None = None, rmin: float | None = None, with_solid: bool = True):
     """戻り値: (管のソリッド, 情報の dict)。ピッチ 30 は真円の半円、40 以上はスプライン。
     スプラインの最小曲げ半径(実際の曲線の曲率の最大の逆数)を rmin 以上にする: 設計の角の半径 rc に余裕を持たせ、
-    実際の曲線が rmin を下回れば rc を大きくしてやり直す。解がなければ高さ h を 0.5 ずつ上げる。"""
-    from build123d import BuildLine, CenterArc, Edge, Line, Vector, Wire
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    実際の曲線が rmin を下回れば rc を大きくしてやり直す。解がなければ高さ h を 0.5 ずつ上げる。
+    with_solid=False: 芯線と情報だけ(ソリッドは None)。芯線と情報は、同じ引数なら 1 度だけ求める(2026-12-08。
+    芯線だけ使う branch2_u.u_wire_local が、1 回の表示で 5 回、管のソリッドまで作り直していた)。"""
+    from build123d import Vector
 
     P = float(pitch)
+    key = (P, h, rmin)
+    if key not in _UB:
+        _UB[key] = _u_bow_wire(P, h, rmin)
+    wire, info = _UB[key]
+    solid = planar_tube(wire, Vector(-P / 2, 0, 0), Vector(0, 1, 0)) if with_solid else None
+    return solid, dict(info)
+
+
+def _u_bow_wire(P, h, rmin):
+    """u_bow の芯線と情報。"""
+    from build123d import BuildLine, CenterArc, Edge, Line, Wire
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+
     assert P > 2 * 6.4, "ピッチは管の外径(12.8)より大きく"
     if U_ARC_MAX + 1e-9 < P < SIMILAR_TO - 1e-9 and h is None and rmin is None:
         return _similar(P)
@@ -163,21 +180,20 @@ def u_bow(pitch: float, h: float | None = None, rmin: float | None = None):
         wire = Wire([Edge.make_line((-P / 2, 0, 0), (-P / 2, LEG, 0)), e2, Edge.make_line((P / 2, LEG, 0), (P / 2, 0, 0))])
         info = dict(kind="spline", curve_len=float(ss[-1]), h=float(pts[:, 1].max() - LEG), h_req=h, kmax=float(km), rmin=float(1 / km),
                     rc=rc, params=p, geom=geo, s=ss, k=kk, pts=pts, crv=crv, apex_y=float(pts[:, 1].max()))
-    solid = planar_tube(wire, Vector(-P / 2, 0, 0), Vector(0, 1, 0))
-    return solid, info
+    return wire, info
 
 
 def _similar(P):
     """ピッチ SIMILAR_TO の曲線(直線の端 → 頂点 → 直線の端)を、直線の端を基準に P/SIMILAR_TO 倍した相似形の U(2026-11-27)。
     曲率は SIMILAR_TO/P 倍(最小曲げ半径 21.61·P/50、高さ 25·P/50)。直線 LEG は 5 のまま。"""
-    from build123d import Edge, Vector, Wire
+    from build123d import Edge, Wire
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
     from OCP.collections import Array1_gp_Pnt
     from OCP.GeomAPI import GeomAPI_PointsToBSpline
     from OCP.GeomAbs import GeomAbs_Shape
     from OCP.gp import gp_Pnt
 
-    _, base = u_bow(SIMILAR_TO)
+    _, base = u_bow(SIMILAR_TO, with_solid=False)
     f = P / SIMILAR_TO
     pts = np.column_stack([base["pts"][:, 0] * f, LEG + (base["pts"][:, 1] - LEG) * f])
     ss, kk = base["s"] * f, base["k"] / f
@@ -194,8 +210,7 @@ def _similar(P):
     wire = Wire([Edge.make_line((-P / 2, 0, 0), (-P / 2, LEG, 0)), e2, Edge.make_line((P / 2, LEG, 0), (P / 2, 0, 0))])
     info = dict(kind="similar", curve_len=float(ss[-1]), h=float(pts[:, 1].max() - LEG), h_req=base["h"] * f, kmax=float(km), rmin=float(1 / km),
                 rc=base["rc"] * f, params=None, geom=None, s=ss, k=kk, pts=pts, crv=crv, apex_y=float(pts[:, 1].max()), scale=f)
-    solid = planar_tube(wire, Vector(-P / 2, 0, 0), Vector(0, 1, 0))
-    return solid, info
+    return wire, info
 
 
 def curve_ends(crv):

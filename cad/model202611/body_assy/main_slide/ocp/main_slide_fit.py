@@ -74,7 +74,8 @@ def hook(M, branch, others):
     import bearing_on_valve2 as BV
 
     lb = BV.parts()
-    l4, _, _, _ = BV.lever4_parts(dict(zip(n0, p0))["lever4_centerline"])
+    d0 = dict(zip(n0, p0))
+    l4, _, _, _ = BV.lever4_parts(d0["lever4_centerline"], {k: d0[k] for k in ("bb_return_centerline", "bb_return_wall")})
     lb += [(n, x) for n, x in l4 if n != "lever4_centerline_to_bearing"]
     p0, n0, c0 = p0 + [x for _, x in lb], n0 + [n for n, _ in lb], c0 + ["#c8c8c8"] * len(lb)
     return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],

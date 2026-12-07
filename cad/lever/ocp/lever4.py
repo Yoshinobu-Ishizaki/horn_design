@@ -76,13 +76,28 @@ def centerline(pivot):
     return Plane.XY.offset(c[2]).location * Wire([line, arc])
 
 
-def _bezier(P, n=400, points=False):
+_BW = {}
+
+
+def _bez_weights(n, m):
+    """u = linspace(0, 1, n) での comb(k, i)·u^i·(1−u)^(k−i)(k = m, m−1, m−2)。(n, m) ごとに 1 度だけ作る。"""
     import numpy as np
     from math import comb
 
-    u = np.linspace(0, 1, n)[:, None]
+    W = _BW.get((n, m))
+    if W is None:
+        u = np.linspace(0, 1, n)[:, None]
+        W = {k: [comb(k, i) * u**i * (1 - u) ** (k - i) for i in range(k + 1)] for k in (m, m - 1, m - 2)}
+        _BW[(n, m)] = W
+    return W
+
+
+def _bezier(P, n=400, points=False):
+    import numpy as np
+
     m = len(P) - 1
-    B = lambda k, d: sum(comb(k, i) * u**i * (1 - u) ** (k - i) * d[i] for i in range(k + 1))  # noqa: E731
+    W = _bez_weights(n, m)
+    B = lambda k, d: sum(W[k][i] * d[i] for i in range(k + 1))  # noqa: E731  項の重みは覚えたもの(値は同じ、2026-12-08)
     D1 = [m * (P[i + 1] - P[i]) for i in range(m)]
     D2 = [(m - 1) * (D1[i + 1] - D1[i]) for i in range(m - 1)]
     d1, d2 = B(m - 1, D1), B(m - 2, D2)
@@ -157,7 +172,15 @@ def lever_end(b):
 
 def rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
     """静止のときの連絡棒 A → B の向き(XY、単位ベクトル)と情報(四節リンク: 鍵管の軸 P、植込の軸 V、A、B)。
-    押し切ったとき(回転子 ROTOR_TURN)の B の x が植込の軸の x にそろう向き(2026-12-06。前は、連絡棒と +Y の角の平均が 0 の向き)。"""
+    押し切ったとき(回転子 ROTOR_TURN)の B の x が植込の軸の x にそろう向き(2026-12-06。前は、連絡棒と +Y の角の平均が 0 の向き)。
+    結果はディスクに覚える(2026-12-08、shape_cache.memo_value。入力と使った関数・値が同じなら探索しない)。"""
+    from shape_cache import memo_value
+
+    key = [[round(float(v), 9) for v in pivot[:2]], [round(float(v), 9) for v in ball_centre[:2]], [round(float(v), 9) for v in rotor_axis_xy], n]
+    return memo_value("lever4_rod_direction", key, Path(__file__), lambda: _rod_direction(pivot, ball_centre, rotor_axis_xy, n))
+
+
+def _rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
     import numpy as np
     from scipy.optimize import brentq
 
@@ -200,9 +223,22 @@ def rod_direction(pivot, ball_centre, rotor_axis_xy, n=361):
 
 def to_bearing(cl, pivot, end_point, obstacle, rod_dir=(0.0, 0.0, -1.0)):
     """芯線 cl の円弧の終点から、末端 end_point の直線(end_point から rod_dir へ END_LINE)の先へ G2 のスプライン + 直線(末端へ)。
-    obstacle: (芯線の Wire, 外半径) よける管(補助管 bb_return)。戻り値: (Wire, 情報)。"""
+    obstacle: (芯線の Wire, 外半径) よける管(補助管 bb_return)。戻り値: (Wire, 情報)。
+    探索(_to_bearing_solve)の結果はディスクに覚える(2026-12-08、shape_cache.memo_value。cl・obstacle の形は指紋でキーになる)。"""
     import numpy as np
     from build123d import Bezier, Line, Wire
+    from shape_cache import memo_value
+
+    P, info = memo_value("lever4_to_bearing", [], Path(__file__), lambda: _to_bearing_solve(cl, end_point, obstacle, rod_dir))
+    c = np.asarray(end_point, float)
+    spl = Bezier(*[tuple(map(float, q)) for q in P])
+    w = Wire([spl, Line(tuple(map(float, P[-1])), tuple(map(float, c)))])
+    return w, dict(info, spline_len=spl.length)
+
+
+def _to_bearing_solve(cl, end_point, obstacle, rod_dir):
+    """to_bearing の探索: (ベジェの制御点、情報)。"""
+    import numpy as np
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
 
@@ -220,14 +256,15 @@ def to_bearing(cl, pivot, end_point, obstacle, rod_dir=(0.0, 0.0, -1.0)):
         a, b, s1, s2 = x
         return [p0, p0 + a * t0, p0 + (2 * a + s1) * t0, p5 + (2 * b + s2) * r, p5 + b * r, p5]
 
-    def ev(x):
+    def ev(x, bound=np.inf):
         X, kap, ds = _bezier(pts(x), points=True)
-        return kap, float((kap**2 * ds).sum()), float(tree.query(X)[0].min() - orad)
+        return kap, float((kap**2 * ds).sum()), float(tree.query(X, distance_upper_bound=bound)[0].min() - orad)
 
     def f(x):
         if min(x[0], x[1]) < 0.5:
             return 1e9
-        kap, en, clr = ev(x)
+        # 罰則が効く距離(CLEAR_MIN + 0.02 + orad)より遠い点は探さない(2026-12-08)。遠ければ inf で罰則は 0 のまま、近ければ同じ値
+        kap, en, clr = ev(x, CLEAR_MIN + 0.02 + orad)
         return en + 1e3 * max(0.0, kap.max() - k0 * (1 + 1e-6)) + 1e3 * max(0.0, CLEAR_MIN + 0.02 - clr)
 
     import itertools
@@ -241,9 +278,7 @@ def to_bearing(cl, pivot, end_point, obstacle, rod_dir=(0.0, 0.0, -1.0)):
             best = res
     P = pts(best.x)
     kap, en, clr = ev(best.x)
-    spl = Bezier(*[tuple(map(float, q)) for q in P])
-    w = Wire([spl, Line(tuple(map(float, p5)), tuple(map(float, c)))])
-    return w, dict(x=best.x, spline_len=spl.length, min_R=1 / float(kap.max()), kap_ends=(float(kap[0]), float(kap[-1])), energy=en,
+    return P, dict(x=best.x, min_R=1 / float(kap.max()), kap_ends=(float(kap[0]), float(kap[-1])), energy=en,
                    clear=clr, start=p0, end=p5, chord=float(np.linalg.norm(p5 - p0)))
 
 

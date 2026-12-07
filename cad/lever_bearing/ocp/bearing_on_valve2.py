@@ -328,7 +328,7 @@ def pressed(names, shapes, piv4, a4, b4):
     return [d[n] for n in names]
 
 
-def lever4_parts(cl4):
+def lever4_parts(cl4, bbr=None):
     """第 4 レバーの組(2026-12-06): 回転子のベアリング A —くの字の連絡棒— レバー側のベアリング B、レバー(芯線は G2 のスプライン + B の下の
     Z に平行な直線)、指板。cl4: 第 4 レバーの芯線(直線 + 円弧、valve12_ferrules.lever_parts の lever4_centerline)。
     戻り値: ([(名前, 形)], 鍵管の軸の点, A, B)。全体の表示(main_slide_fit)でも使う。"""
@@ -343,7 +343,8 @@ def lever4_parts(cl4):
 
     from build123d import Pos
 
-    bbr = bb_return_parts()
+    if bbr is None:  # 全体モデル(main_slide_fit)からは、組立に既にある補助管を渡す(作り直さない、2026-12-08)
+        bbr = bb_return_parts()
     piv4 = L4H.pivot(*VF.bbr_v1_joint())
     _, c4 = valve4_aux()
     r4, mi = L4.rod_direction(piv4, c4, (VR.VALVES["valve4"], 0.0))  # 押し切ったとき B の x が植込の軸の x(2026-12-06)

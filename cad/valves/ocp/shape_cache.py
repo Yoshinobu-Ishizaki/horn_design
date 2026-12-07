@@ -28,6 +28,7 @@ import importlib
 import json
 import os
 import pickle
+import re
 import sys
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ ROOT = HERE.parents[2]
 CACHE = ROOT / "output" / "cache"
 CACHE2 = CACHE / "v2"
 KEEP = 4  # 1 段目のキーごとに残すエントリの数
+KEY_DIGITS = 9  # キーにする浮動小数の桁(小数点以下)
 _TRACE_PREFIXES = (str(ROOT / "cad") + os.sep, str(ROOT / "src") + os.sep)
 _SELF = str(Path(__file__).resolve())
 _DATA_SUFFIX = {".csv", ".dxf", ".json", ".txt", ".step", ".stp", ".brep", ".npz", ".npy", ".cad"}
@@ -58,6 +60,7 @@ def _loc_matrix(shape):
 
 
 _GFP = {}
+_NUM = re.compile(rb"-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?")  # テキストの BRep の中の数
 
 
 def geom_fingerprint(shape) -> str:
@@ -68,14 +71,20 @@ def geom_fingerprint(shape) -> str:
         return hit[1]
     import io
 
-    from OCP.BinTools import BinTools, BinTools_FormatVersion
     from OCP.BRepTools import BRepTools
     from OCP.TopLoc import TopLoc_Location
 
     BRepTools.Clean_s(shape.wrapped)  # 三角形分割の有無で指紋が変わらないように
+    # テキストの BRep の数をすべて小数 9 桁に丸めて指紋にする(2026-12-08)。同じ作り方の形でも、上流を作り直した実行と
+    # キャッシュから読んだ実行とで座標の最後の桁(1e-16)が違うことがあり(吹込管の壁)、バイト列のままの指紋ではキーが変わって
+    # 下流(吹込管の支柱など)を毎回作り直していた。書き出しは 0 を整数の「0」、ごく小さい値を小数で書くので、整数も丸めて同じ形にする。
     buf = io.BytesIO()
-    BinTools.Write_s(shape.wrapped.Located(TopLoc_Location()), buf, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
-    h = hashlib.sha1(buf.getvalue()).hexdigest()
+    BRepTools.Write_s(shape.wrapped.Located(TopLoc_Location()), buf)
+    import numpy as np
+
+    raw = buf.getvalue()
+    vals = np.round(np.array(_NUM.findall(raw)).astype(np.float64), KEY_DIGITS) + 0.0  # 数だけまとめて丸める(1 つずつより速い)
+    h = hashlib.sha1(_NUM.sub(b"#", raw) + vals.tobytes()).hexdigest()
     _GFP[k] = (shape, h)
     return h
 
@@ -106,16 +115,22 @@ def _vhash(v, frame=None, depth=0, seen=None):
         seen = set()
     if depth > 6:
         return "deep"
-    if v is None or isinstance(v, (bool, int, float, str, bytes)):
+    # 浮動小数は小数 9 桁に丸めて指紋にする(2026-12-08): 上流を作り直した実行と、キャッシュから読んだ実行とで、同じ値の
+    # 最後の桁(1e-14 mm 程度)が違うことがあり(f_route_r_joinA の E1)、丸めないとキーが変わって下流まで毎回作り直していた。
+    if isinstance(v, float):
+        return repr(round(v, KEY_DIGITS) + 0.0)
+    if v is None or isinstance(v, (bool, int, str, bytes)):
         return repr(v)
     if isinstance(v, Path):
         return f"path:{v}"
     if isinstance(v, np.ndarray):
         if frame is not None and v.shape == (4, 4) and np.allclose(v, frame, atol=1e-12):
             return "FRAME"  # frame そのもの(builder が M を閉じ込めていても、frame で使うときはキーを変えない)
+        if v.dtype.kind in "fc":
+            v = np.round(v, KEY_DIGITS) + 0.0  # + 0.0 で -0.0 を 0.0 に
         return "nd:" + hashlib.sha1(np.ascontiguousarray(v).tobytes() + str(v.shape).encode() + str(v.dtype).encode()).hexdigest()
     if isinstance(v, np.generic):
-        return repr(v.item())
+        return _vhash(v.item())
     if _is_shape(v):
         return "shape:" + fingerprint(v, frame)
     if isinstance(v, type):
@@ -132,13 +147,13 @@ def _vhash(v, frame=None, depth=0, seen=None):
         w = getattr(v, "wrapped", None)
         if hasattr(w, "Transformation"):  # Location: 行列をそのまま(repr は丸める)
             t = w.Transformation()
-            return "loc:" + repr([t.Value(i, j) for i in range(1, 4) for j in range(1, 5)])
+            return "loc:" + _vhash([t.Value(i, j) for i in range(1, 4) for j in range(1, 5)])
         if hasattr(v, "origin") and hasattr(v, "z_dir"):  # Plane
-            return "plane:" + repr([tuple(v.origin), tuple(v.x_dir), tuple(v.z_dir)])
+            return "plane:" + _vhash([list(v.origin), list(v.x_dir), list(v.z_dir)])
         if hasattr(v, "X") and hasattr(v, "Z") and not hasattr(v, "direction"):  # Vector
-            return "vec:" + repr((v.X, v.Y, v.Z))
+            return "vec:" + _vhash([v.X, v.Y, v.Z])
         if hasattr(v, "position") and hasattr(v, "direction"):  # Axis
-            return "axis:" + repr((tuple(v.position), tuple(v.direction)))
+            return "axis:" + _vhash([list(v.position), list(v.direction)])
         return f"unknown:{type(v).__name__}:{os.urandom(8).hex()}"  # 中身が分からない値: 当てない(安全側)
     if id(v) in seen:
         return "cycle"
@@ -721,6 +736,54 @@ def install_geometry_cache():
         return v
 
     Mixin1D.length = property(length)
+
+    # Edge.param_at(弧長の割合 → 曲線の媒介変数)は、呼ぶたびに曲線の全長(GCPnts_AbscissaPoint.Length_s)を積分し直す。
+    # Wire.position_at もこれを使う(曲面への貼り付けの断面線で 1 万回以上)。全長は辺ごとに 1 度だけ求める(2026-12-08。値は同じ、1.7 倍速い)
+    from build123d.topology.one_d import Edge
+    from OCP.GCPnts import GCPnts_AbscissaPoint
+
+    len_memo = {}
+
+    def _abscissa(shape, curve, frac):
+        """辺の全長の割合 frac の点の媒介変数(build123d と同じく始点から)。全長は辺ごとに 1 度だけ求める。"""
+        k = hash(shape)
+        hit = len_memo.get(k)
+        if hit is None or not hit[0].IsSame(shape):
+            if len(len_memo) > 20000:
+                len_memo.clear()
+            hit = (shape, GCPnts_AbscissaPoint.Length_s(curve))
+            len_memo[k] = hit
+        return GCPnts_AbscissaPoint(curve, hit[1] * frac, curve.FirstParameter()).Parameter()
+
+    def param_at(self, position):
+        return _abscissa(self.wrapped, self.geom_adaptor(), position)
+
+    Edge.param_at = param_at
+
+    # Edge.position_at・tangent_at が使う Edge._occt_param_at も同じ(全長を毎回積分する)。build123d の今の実装と同じ式で、全長だけ覚える。
+    # build123d が変わって式が違えば差し替えない(値が変わらないように)
+    import inspect
+
+    from build123d import PositionMode
+
+    src = inspect.getsource(Edge._occt_param_at)
+    expect = ("length = GCPnts_AbscissaPoint.Length_s(comp_curve)", "position = 1 - position", "position = self.length - position",
+              "value = position / self.length", "comp_curve, length * value, comp_curve.FirstParameter()")
+    if all(x in src for x in expect):
+        def _occt_param_at(self, position, position_mode=PositionMode.PARAMETER):
+            comp_curve = self.geom_adaptor()
+            if position_mode == PositionMode.PARAMETER:
+                if not self.is_forward:
+                    position = 1 - position
+                value = position
+            else:
+                if not self.is_forward:
+                    position = self.length - position
+                value = position / self.length
+            occt_param = _abscissa(self.wrapped, comp_curve, value)
+            return comp_curve, occt_param, self.is_forward
+
+        Edge._occt_param_at = _occt_param_at
 
     # 三角形分割(Shape.tessellate)は、形の指紋(位置を含む)+ 許容差ごとにディスクに覚える
     orig_tess = Shape.tessellate
