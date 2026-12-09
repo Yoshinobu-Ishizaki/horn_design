@@ -543,6 +543,17 @@ $ U(x) = - lambda(u)/L dot (D'(x))/(D(x)) $ <eq-webU>
   caption: [Depth of the mouthpipe well $c sqrt(-U)\/(2 pi)$ at the entry ($x = 0$) and the exit ($x = 450$), and the integral of $U$.],
 ) <tab-webmp>
 
+*What a deep well means acoustically.* @eq-schr can be rewritten as $psi'' + k^2 n(x)^2 psi = 0$ with
+
+$ n(x)^2 = 1 - U(x)/k^2 = 1 + (f_U (x)/f)^2 quad (U < 0) $
+
+$n$ plays the role of the refractive index in optics, and $k n$ is the effective local wavenumber. A well ($U < 0$) is a place with $n > 1$, "slow" for sound:
+the phase advances more while crossing it, so the pipe looks acoustically longer. The deeper the well (the larger $f_U$), the stronger this effect.
+Since $n^2 - 1 = (f_U\/f)^2$, *the same well acts more strongly the lower the frequency*, and hardly at all at high frequencies (dispersion).
+For example, at the entry for $Lambda$ = 1.75 ($f_U$ = 340 Hz), $n^2 approx 9.4$ for the 2nd partial (117 Hz), 1.9 for f' (351 Hz) and 1.2 for the 13th partial (781 Hz).
+The bulge makes the region near the entry a "longer" pipe for the low partials only. This view agrees with the low partials going flatter relative to f' the lower they are (@sec-imp; the 2nd partial by −45 cents at $Lambda$ = 3).
+Near the entry, however, $n$ departs far from 1 and the wavenumber changes abruptly between inside and outside the well, so the premise of slow variation does not hold.
+
 - The mouthpipe well is deep at the entry and shallow, 40–90 Hz, at the exit (@fig-webster (a)(b)). At the entry $D$ is small and $lambda$ is large ($p > -1$), so both factors of @eq-webU are large together.
   Increasing $Lambda$ deepens the entry well rapidly, from 87 Hz ($Lambda$ = 0.5) to 1044 Hz ($Lambda$ = 3).
 - $U$ matters when $abs(U)$ is not negligible against $k^2$, that is, at frequencies not above about $f_U$. At $Lambda$ = 1.75 the entry value is 340 Hz,
