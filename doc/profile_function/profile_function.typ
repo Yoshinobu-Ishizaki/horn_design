@@ -342,11 +342,33 @@ $ u_h^psi = 1 - u_h - h $
 
 = 小さな $Lambda$ での展開 <sec-small>
 
-@eq-lamk を $Lambda$ で展開すると
+$Lambda$ が小さいときに、傾き減衰率 $lambda(u)$ がどう振る舞うかを調べる。$p$ を固定して $a = p + 1$ とおくと、@eq-lamk は
 
-$ lambda(u) = Lambda + Lambda^2/(p+1) (1/2 - u) + O(Lambda^3) $
+$ lambda(u) = (a k)/(1 + k u), quad k = e^(Lambda\/a) - 1 $
 
-で、*1 次ではどの $p$ でも $lambda = Lambda$(一定)*。$p$ は 2 次の「傾き」$1\/(p+1)$ として初めて出る。これを @eq-recon に入れると
+である。$Lambda -> 0$ で $k -> 0$ なので、それぞれを $Lambda$ のべきで展開する。まず $k$ は、指数関数の展開 $e^z = 1 + z + z^2\/2 + O(z^3)$ から
+
+$ k = Lambda/a + Lambda^2/(2a^2) + O(Lambda^3), quad
+  a k = Lambda + Lambda^2/(2a) + O(Lambda^3) $
+
+次に分母は $k u$ が小さいので $1\/(1 + k u) = 1 - k u + O(k^2)$ で、$k u = Lambda u\/a + O(Lambda^2)$ だから
+
+$ 1/(1 + k u) = 1 - (Lambda u)/a + O(Lambda^2) $
+
+2 つを掛けて、$Lambda^2$ までの項を残すと
+
+$ lambda(u) = (Lambda + Lambda^2/(2a)) (1 - (Lambda u)/a) + O(Lambda^3)
+  = Lambda + Lambda^2/(2a) - (Lambda^2 u)/a + O(Lambda^3) $
+
+すなわち
+
+$ lambda(u) = Lambda + Lambda^2/(p+1) (1/2 - u) + O(Lambda^3) $ <eq-lamexp>
+
+となる。$integral_0^1 (1\/2 - u) dif u = 0$ なので、右辺を積分すると確かに $Lambda$ に戻る(2 次の項は平均を変えず、配り方だけを変える)。
+指数型($p -> infinity$)では 2 次の項が消え、$lambda = Lambda$ が厳密に成り立つことと合う。
+
+この式から、*1 次ではどの $p$ でも $lambda = Lambda$(一定)* で、$p$ は 2 次の「傾き」$1\/(p+1)$ として初めて出る。
+$p > -1$ なら入口側($u < 1\/2$)で $lambda$ が平均より大きく、$p < -1$ なら出口側で大きい。これを @eq-recon に入れると
 
 $ phi_p (u) = u + Lambda/2 u(1-u) + (dots.c)_(p "によらない") + Lambda^2/(12(p+1)) u(1-u)(1-2u) + O(Lambda^3) $ <eq-expand>
 
