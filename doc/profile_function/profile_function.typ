@@ -2,7 +2,7 @@
 // コンパイル(リポジトリのルートで): typst compile --root . doc/profile_function/profile_function.typ
 // 数値と図は impedance/profile_function/(sweep.py → analysis.py)で作り直す。
 
-#set document(title: "メンズールの関数族と傾き減衰量 Λ")
+#set document(title: "メンズールの関数族と傾き減衰量 Λ", author: "Yoshinobu Ishizaki")
 #set page(paper: "a4", margin: (x: 20mm, y: 22mm), numbering: "1")
 #set text(font: ("New Computer Modern", "IPAexMincho"), size: 10pt, lang: "ja")
 #set par(justify: true, leading: 0.8em, first-line-indent: 0em)
@@ -24,7 +24,10 @@
   #v(0.2em)
   #text(size: 10.5pt)[逆べき型・log 型・指数型を 1 つの族として見る(ベルと吹込管)] \
   #v(0.3em)
-  #text(size: 9pt)[horn_design — 2026-12-09]
+  #text(size: 10pt)[Yoshinobu Ishizaki] \
+  #text(size: 8.5pt)[執筆・計算支援: Claude(Anthropic、Claude Opus 5.5)] \
+  #v(0.2em)
+  #text(size: 9pt)[2026-12-10]
 ]
 
 #v(0.5em)
@@ -381,7 +384,10 @@ $ phi_p (u) = u + Lambda/2 u(1-u) + (dots.c)_(p "によらない") + Lambda^2/(1
    $Lambda$ = 0.01 で数値と比べると、比は $p$ によって 1.001〜1.007 で、近似はよく合う。
 3. *吹込管とベルの違い*:吹込管の $Lambda tilde 1.75$ では log 型と指数型の差は $phi$ で約 0.025、径で約 0.1 mm。
    ベルの $Lambda approx 7.6$ では差は $Lambda^2$ に比例して約 20 倍になり、$phi$ で 0.3 を超える(@fig-scaling)。
-   このため、両端と途中の 1 点の 3 点を通す条件では、吹込管なら $p$ を変えても形はほとんど同じだが、ベルでは $p$ で形が大きく変わり、リムの角度などもう 1 つの条件が要る。
+   このことは、メンズールを数値で指定して形を決めるときに効いてくる。設計では、両端の径 $D_0$、$D_1$ に加えて、途中の 1 か所の径(たとえば入口から 150 mm での径)を
+   決めて形を定めることが多い。$phi_p$ の形のパラメータは $(Lambda, p)$ の 2 つなので、途中の 1 点だけでは 1 つ($p$)が決まらずに残る。
+   吹込管では、途中の 1 点を通るように $Lambda$ を合わせれば、$p$ をどう選んでも形はほとんど同じになる($p$ の違いが $Lambda^2$ の次数の小さな差にとどまる)ので、
+   $p$ を決めなくても実用上困らない。ベルでは $p$ で形が大きく変わるので、リムの角度など、もう 1 つの条件を与えて $p$ も決める必要がある。
 
 #figure(
   image("fig/scaling.png", width: 100%),
@@ -603,6 +609,6 @@ $K^2 < 0$ の側では指数関数的に減衰するので、$K = 0$ の点(反�
 - 関数形の選択は「傾き減衰率 $lambda(u)$ の配り方」の選択で、$phi_p$ 族は配り方を 1 パラメータ $p$ で動かす族。
   $Lambda$ は傾きの減衰の総量で、膨らみの大きさの指標になる($h approx Lambda\/8$)。
 - log 型($mu$ 一定)と指数型($lambda$ 一定)は双対で、双曲線はその真ん中(自分自身に双対)。$p < -1$ を許せば、出口に減衰を集めた上に凸の形(2 次式など)も同じ式で作れる。
-- 3 点を通す条件で吹込管では $p$ が効かず、ベルでは効くことは、@eq-expand の $Lambda^2\/(p+1)$ の大きさで説明できる。
+- 両端と途中の 1 点の径で形を決めるとき、吹込管では $p$ を決めなくても形がほとんど変わらず、ベルでは $p$ も決める必要がある。この違いは @eq-expand の $Lambda^2\/(p+1)$ の大きさで説明できる(@sec-small)。
 - Webster 方程式のホーン関数は $U = -(lambda\/L)(D'\/D)$ と傾き減衰率で書け、円錐管($lambda = 0$)で 0 になる。
   吹込管では入口に深い井戸、ベルではリムに障壁を作り、ベルの音程とピークの高さの傾向は障壁の高さと反射点の位置で説明できる。
