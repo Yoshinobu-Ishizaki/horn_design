@@ -264,7 +264,7 @@ def tables(res, shapes, ratio):
     t = {"shape": [], "mp": [], "bell": [], "ratio": ratio, "check": res["check"], "bell_base": res["bell_base"], "base": {}}
     for r in shapes:
         t["shape"].append([f"{r['Lam']:.2f}", r["name"], pfmt(r["p"]), f"{r['m'] + 0.0:.3g}", f"{r['k']:.4g}", f"{r['dphi0']:.4g}", f"{r['dphi1']:.4f}",
-                           f"{r['rho']:.4g}", f"{r['M']:.4g}", f"{r['h']:.4f}", f"{r['u_h']:.3f}", f"{r['KL']:.4f}"])
+                           f"{r['h']:.4f}", f"{r['Lam'] / 8:.4f}", f"{r['u_h']:.3f}"])
     for key in ("Bb", "F"):
         ref = 6 if key == "Bb" else 8
         t["base"][key] = {"ref_cents": pk(base, key, ref)["cents"], "ref_dB": pk(base, key, ref)["dB"]}
