@@ -463,12 +463,13 @@ Bb 管の f'(第6倍音)は #num(tj.base.ref_cents, 1) セント・#num(tj.base.
     ..hd[組][形][$p$][$Lambda$][$k$][リム [°]][$Lambda_D$][f' [セント]][Δf' [セント]][低 [dB]][高 [dB]],
     ..tj.bell.flatten(),
   ),
-  caption: [ベルの $phi_p$ を替えたときの Bb 管の値(差は基準のベル $p$ = 1.587、$Lambda$ = 7.639 との差)。組 d: $Lambda$ をそろえて $p$ を変える、e: $p$ = 1.587 で $Lambda$ を ±10 %。
+  caption: [ベルの $phi_p$ を替えたときの Bb 管の値。吹込管はどれも基準の直線のテーパー。差は基準のベル($p$ = 1.587、$Lambda$ = 7.639)との差。
+    組 d: $Lambda$ をそろえて $p$ を変える、e: $p$ = 1.587 のまま $Lambda$ を −10 %。
     $Lambda_D = ln(D'(0)\/D'(L))$ は 1 次の項を含めた径そのものの値。リムはリムの開き角。],
 ) <tab-bell>
 
-#figure(image("fig/bell_shape.png", width: 100%), caption: [ベルの径。左はリムから 400 mm、右は全体(対数軸)。]) <fig-bellshape>
-#figure(image("fig/bell_abs.png", width: 75%), caption: [ベルを替えたときの Bb 管のピークの高さ(上)と平均律からのずれ(下)。]) <fig-bellabs>
+#figure(image("fig/bell_shape.png", width: 100%), caption: [ベルの径。左はリムから 400 mm、右は全体(対数軸)。破線は $p$ = 1.587 のまま $Lambda$ を −10 % にしたもの。]) <fig-bellshape>
+#figure(image("fig/bell_abs.png", width: 75%), caption: [ベルを替えたときの Bb 管のピークの高さ(上)と平均律からのずれ(下)。吹込管は基準の直線のテーパー。]) <fig-bellabs>
 #figure(image("fig/bell_diff.png", width: 75%), caption: [@fig-bellabs の、基準のベル($p$ = 1.587、$Lambda$ = 7.639)との差。下は f' に対するセントの差。]) <fig-belldiff>
 
 *分かったこと*
@@ -476,8 +477,8 @@ Bb 管の f'(第6倍音)は #num(tj.base.ref_cents, 1) セント・#num(tj.base.
 1. *ベルでは $Lambda$ をそろえても形は大きく違う*。$Lambda$ = 7.64 で $p$ = 0.5 → $infinity$ と変えると、リムの開き角は 83.4° → 36.9° と動き、
    Bb f' は基準から −56 セント($p$ = 0.5)〜 +58 セント($p$ = 4)動く。$p$ が大きい(リムが開かない)ほど高い倍音が下がり、指数型(リム 36.9°)では第8〜10 倍音が 5.1 dB 下がる。
    @sec-small のとおり、$Lambda approx 7.6$ では $p$ が形の主な部分を決める。
-2. *$Lambda$ もよく効く*。$p$ を保って $Lambda$ を ±10 % 動かすとリムは 64.5° / 75.5° になる。
-   +10 % ではリムから 100〜900 mm の径が細くなり(@fig-bellshape)、倍音の並びそのものが変わる(第2倍音が 118.1 → 87.2 Hz、f' は −121 セント)。
+2. *$Lambda$ もよく効く*。$p$ を保って $Lambda$ を −10 % にするとリムは 70.7° → 64.5° になり、径は全体に太くなって(@fig-bellshape)、
+   f' は +25 セント、第8〜10 倍音は −1.0 dB。第8〜10 倍音の下がりは、$Lambda$ を保って $p$ を 2.5 にしたとき(−1.0 dB)とほぼ同じで、ピークの高さの図でも 2 本はほとんど重なる。
 3. ベルの設計の条件(リムの角度、途中の径、⌀12 になる位置)は $(Lambda, p)$ と一対一に対応する。
    ベルについては「$Lambda$ が同じなら似た音」とは言えず、$(Lambda, p)$ の組、あるいはリムの角度と喉の形で考える必要がある。
 

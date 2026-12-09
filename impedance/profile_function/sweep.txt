@@ -24,5 +24,4 @@ d    bell p=2.5      Λ 7.6386  rim 62.68 deg  Bb f' +29.1 85.56 dB
 d    bell p=4        Λ 7.6386  rim 54.80 deg  Bb f' +48.7 84.88 dB
 d    bell exp        Λ 7.6386  rim 36.86 deg  Bb f' +22.5 81.39 dB
 e    bell p=1.587    Λ 6.8747  rim 64.46 deg  Bb f' +16.4 85.59 dB
-e    bell p=1.587    Λ 8.4025  rim 75.50 deg  Bb f' -130.2 86.99 dB
 -> /home/yoshinobu/horn/horn_design/impedance/profile_function/result_sweep.json

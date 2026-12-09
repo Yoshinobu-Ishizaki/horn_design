@@ -292,6 +292,15 @@ def fig_mp(res):
         plt.close(fig)
 
 
+def bell_label(c):
+    lam = c["spec"]["Lam"]
+    if c["group"] == "e":
+        return f"p=1.587 Λ {lam:.2f}(Λ −10 %)"
+    if c["spec"]["p"] is not None and abs(c["spec"]["p"] - P_BELL) < 1e-9:
+        return f"p=1.587 Λ {lam:.2f}(基準)"
+    return f"{c['label']} Λ {lam:.2f}"
+
+
 def fig_bell(res):
     b = res["bell"]
     x = np.linspace(0, b["L"], 2901)
@@ -300,14 +309,14 @@ def fig_bell(res):
     cs = by(res, "d") + by(res, "e")
 
     def style(c):
-        return (COL.get(pval(c["spec"]["p"]), "k"), "-") if c["group"] == "d" else (COL[P_BELL], ":")
+        return (COL.get(pval(c["spec"]["p"]), "k"), "-") if c["group"] == "d" else ("#8c8c00", "--")
 
     fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
     for c in cs:
         s = {"p": pval(c["spec"]["p"]), "Lam": c["spec"]["Lam"]}
         col, ls = style(c)
         d = W.bell_d(x, s)
-        ax[0].plot(x, d, ls, color=col, label=f"{c['label']} Λ {s['Lam']:.2f}(リム {c['rim_deg']:.1f}°)")
+        ax[0].plot(x, d, ls, color=col, label=f"{bell_label(c)}(リム {c['rim_deg']:.1f}°)")
         ax[1].plot(x, d, ls, color=col)
     ax[0].set_xlim(0, 400)
     ax[0].set_title("ベル(リムから 400 mm)")
@@ -322,7 +331,7 @@ def fig_bell(res):
     plt.close(fig)
 
     base = next(c for c in res["cases"] if c["group"] == "base")
-    items = [(c, *style(c), f"{c['label']} Λ {c['spec']['Lam']:.2f}") for c in cs]
+    items = [(c, *style(c), bell_label(c)) for c in cs]
     for diff, fn in ((False, "bell_abs.png"), (True, "bell_diff.png")):
         fig, ax = plt.subplots(2, 1, figsize=(8, 6.5), sharex=True)
         peak_rows(ax[0], ax[1], items, base, diff)
