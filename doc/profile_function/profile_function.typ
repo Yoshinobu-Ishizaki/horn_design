@@ -264,20 +264,62 @@ $p -> 0$ の log 型では $s = ln(1+k) -> -s$、指数型では $kappa -> -kapp
 
 == 双対(反対角線についての折り返し)
 
-グラフを反対角線 $u + phi = 1$ について折り返す変換
+*変換の定義*。グラフを反対角線 $u + phi = 1$ について折り返す。この線について鏡映すると、点 $(u, phi)$ は $(1 - phi, thin 1 - u)$ に移る。
+元のグラフの点 $(t, phi(t))$ は $(1 - phi(t), thin 1 - t)$ に移るので、折り返した関数 $psi$ は $psi(1 - phi(t)) = 1 - t$ を満たす。
+$u = 1 - phi(t)$ とおけば $t = phi^(-1)(1 - u)$ だから
 
-$ cal(R)[phi](u) = 1 - phi^(-1)(1 - u) $ <eq-dual>
+$ psi(u) = cal(R)[phi](u) = 1 - phi^(-1)(1 - u) $ <eq-dual>
 
-は上に凸を上に凸に移す。$mu = -phi''\/phi'^2$ とおくと、逆関数の微分から $cal(R)[phi]$ の $lambda$ は元の $mu$ を並べ替えたもの
+となる。$psi(0) = 1 - phi^(-1)(1) = 0$、$psi(1) = 1 - phi^(-1)(0) = 1$ で、$psi$ も単調に増える正規化した関数である。
+2 回折り返すと元に戻る($cal(R)[cal(R)[phi]] = phi$)。
 
-$ lambda_cal(R) (u) = mu(t), quad t = phi^(-1)(1-u) $
+*微分*。以下 $t = phi^(-1)(1 - u)$ とする。$phi(t) = 1 - u$ を $u$ で微分すると $phi'(t) thin dif t\/dif u = -1$、すなわち $dif t\/dif u = -1\/phi'(t)$。これを使うと
 
-になり、$Lambda_cal(R) = integral mu(t) phi'(t) dif t = integral lambda(t) dif t = Lambda$。*双対は $Lambda$ を保ち、$lambda$ と $mu$ を入れ替える*。
-@eq-ode の指数は $m -> 3 - m$ に移り、$phi_p$ 族の中では
+$ psi'(u) = - (dif t)/(dif u) = 1/(phi'(t)), quad
+  psi''(u) = dif/(dif u) 1/(phi'(t)) = - (phi''(t))/(phi'(t)^2) (dif t)/(dif u) = (phi''(t))/(phi'(t)^3) $
 
-$ cal(R)[phi_p] = phi_(1\/p) quad (Lambda "は同じ") $ <eq-dualp>
+$phi' > 0$ なので $psi''$ と $phi''$ は同符号で、*上に凸は上に凸に移る*(裏返しとの違い)。
 
-となる。直線からの最大のずれ(反対角線方向の距離)も保たれるので、*双対の組は $Lambda$ と膨らみ $h$ が同じで、膨らみの位置 $u_h$ だけが違う*。
+*$lambda$ と $mu$ の入れ替え*。$mu = -phi''\/phi'^2$ とおく。上の式から
+
+$ lambda_psi (u) = - (psi'')/(psi') = - (phi''(t))/(phi'(t)^2) = mu_phi (t), quad
+  mu_psi (u) = - (psi'')/(psi'^2) = - (phi''(t))/(phi'(t)) = lambda_phi (t) $ <eq-dualswap>
+
+で、*双対は傾き減衰率 $lambda$ と $mu$ を入れ替える*(位置は $u <-> t = phi^(-1)(1-u)$ で対応する)。
+
+*$Lambda$ は変わらない*。両端の傾きは $psi'(0) = 1\/phi'(1)$、$psi'(1) = 1\/phi'(0)$ なので
+
+$ Lambda_psi = ln (psi'(0))/(psi'(1)) = ln (phi'(0))/(phi'(1)) = Lambda_phi $
+
+積分で確かめると、$u = 1 - phi(t)$、$dif u = -phi'(t) dif t$($u: 0 -> 1$ で $t: 1 -> 0$)から
+$Lambda_psi = integral_0^1 mu_phi (t) phi'(t) dif t = integral_0^1 (-phi''\/phi') dif t = Lambda_phi$ と同じ結果になる。
+
+*$phi_p$ 族の中での行き先*。$phi$ が @eq-ode の $-phi'' = c thin phi'^m$ を満たすとき、
+
+$ -psi'' = -(phi'')/(phi'^3) = c thin phi'^(m-3) = c thin psi'^(3-m) $
+
+($psi' = 1\/phi'$ を使った)で、$psi$ は指数 $3 - m$ の同じ形の方程式を満たす。$m = (p+2)\/(p+1)$ を $3 - m$ に移す $p'$ を求めると
+
+$ (p' + 2)/(p' + 1) = 3 - (p+2)/(p+1) = (2p + 1)/(p + 1)
+  quad <==> quad 1 + 1/(p'+1) = 2 - 1/(p+1)
+  quad <==> quad 1/(p' + 1) = p/(p + 1)
+  quad <==> quad p' = 1/p $
+
+$m$ を決めると、正規化した解は 1 つのパラメータ($k$)だけを持ち、それは $Lambda$ で決まる(@eq-lamk)。$Lambda$ は保たれるので
+
+$ cal(R)[phi_p (dot; Lambda)] = phi_(1\/p) (dot; Lambda) $ <eq-dualp>
+
+となる。$p = 0$(log 型、$m = 2$)は $p = infinity$(指数型、$m = 1$)に、$p = 1$(双曲線、$m = 3\/2$)は自分自身に移る。
+双曲線が自分自身に移るのは、@sec-derive で見たとおり、直角双曲線の中心が反対角線の上にあり、この線について対称だからである。
+
+*膨らみ*。グラフ上の点から直線 $phi = u$ までの距離は $(phi - u)\/sqrt(2)$ で、直線 $phi = u$ は反対角線と直交して交わるので、
+反対角線についての折り返しで自分自身に移り、点からこの直線までの距離も変わらない。したがって膨らみの大きさは保たれ($h_psi = h_phi$)、
+最大になる点 $(u_h, phi(u_h)) = (u_h, u_h + h)$ は $(1 - u_h - h, thin 1 - u_h)$ に移るので、膨らみの位置は
+
+$ u_h^psi = 1 - u_h - h $
+
+になる。たとえば $Lambda$ = 1.75 の log 型は $u_h$ = 0.361、$h$ = 0.210 なので、双対の指数型は $u_h$ = 1 − 0.361 − 0.210 = 0.429(@tab-shape と一致)。
+*双対の組は $Lambda$ と膨らみ $h$ が同じで、膨らみの位置 $u_h$ だけが違う*。
 
 #figure(
   table(
