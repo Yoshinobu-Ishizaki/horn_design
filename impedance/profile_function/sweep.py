@@ -129,7 +129,7 @@ def main() -> None:
     fdet = MI.f_detour()
     out = {"check": {"bell": e_bell, "mouthpipe": e_mp}, "mp_base": MP_BASE, "bell_base": BELL_BASE,
            "mp": {"d0": MP_D0, "d1": MP_D1, "L": MP_L}, "bell": {"D0": BELL_D0, "DL": BELL_DL, "L": BELL_L, "q": BELL_Q, "k": BELL_K},
-           "cases": []}
+           "cases": [], "f_detour": sum(r[2] for r in fdet)}
     base_tail_rh = None
     for case in [{"group": "base", "part": "base", "spec": MP_BASE}] + cases():
         mp_spec = case["spec"] if case["part"] == "mp" else MP_BASE

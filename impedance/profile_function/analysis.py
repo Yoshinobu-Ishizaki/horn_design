@@ -337,6 +337,7 @@ def tables(res, shapes, ratio):
                                and c["spec"]["p"] is not None and abs(c["spec"]["p"] - P_BELL) < 1e-9)["lam_D"]
     t["checks"] = [[n, f"{v:.1e}"] for n, v in F.checks()]
     t["check_str"] = {k: f"{v:.1e}" for k, v in res["check"].items()}
+    t["f_detour"] = res.get("f_detour", 0.0)
     return t
 
 
