@@ -18,4 +18,6 @@ This is a hobby project to design a Horn from start to end.
 
 [doc](doc) folder is for various documents and notes.
 
+- [Bore profile functions and the slope decay Λ](doc/profile_function/profile_function.pdf) (PDF, in Japanese): the inverse-power, log and exponential profiles as one family φ_p, the slope decay Λ as a bulge measure, input impedance of a virtual horn, and the relation to the Webster horn equation.
+
 
