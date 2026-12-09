@@ -372,6 +372,89 @@ def tables(res, shapes, ratio):
     return t
 
 
+C_SOUND = 345.8e3  # 24 ℃ の音速 [mm/s]
+
+
+def horn_U(res, part, spec, n=14501):
+    """Webster のホーン関数 U = D''/D [1/mm²](x, U, D)。D'' = −(λ/L) D'(@eq-webU)。"""
+    u = np.linspace(0, 1, n)
+    if part == "mp":
+        L, D0, dD, q = res["mp"]["L"], res["mp"]["d0"], res["mp"]["d1"] - res["mp"]["d0"], 0.0
+    else:
+        b = res["bell"]
+        L, D0, q = b["L"], b["D0"], b["q"]
+        dD = b["DL"] - D0 - q * L
+    x = u * L
+    D = D0 + dD * F.phi(u, spec) + q * x
+    d2 = -dD * F.lam_local(u, spec) * F.dphi(u, spec) / L**2
+    return x, d2 / D, D
+
+
+def f_of_U(U):
+    """U を周波数に換算 c√|U|/(2π)(符号は U の符号)。"""
+    return np.sign(U) * C_SOUND * np.sqrt(np.abs(U)) / (2 * math.pi)
+
+
+def fig_webster(res):
+    base = next(c for c in res["cases"] if c["group"] == "base")
+    fn = [pk(base, "Bb", m)["f"] for m in N_PART]
+    fig, ax = plt.subplots(1, 3, figsize=(14, 4.2))
+    cmap = plt.get_cmap("viridis")
+    lams = (0.5, 1.0, LAM_MP, 2.5, 3.0)
+    for i, lam in enumerate(lams):
+        x, U, _ = horn_U(res, "mp", sp(0.0, lam), 4501)
+        ax[0].plot(x, -f_of_U(U), color=cmap(i / (len(lams) - 1)), label=f"log Λ = {lam:g}")
+    for p in (-0.5, 0.0, 1.0, F.INF, -2.0):
+        x, U, _ = horn_U(res, "mp", sp(p, LAM_MP), 4501)
+        ax[1].plot(x, -f_of_U(U), color=COL[p], label=name(p))
+    ax[0].set_title("(a) 吹込管 log 型: 井戸の深さ c√(−U)/2π")
+    ax[1].set_title(f"(b) 吹込管 Λ = {LAM_MP}: p による違い")
+    for a in ax[:2]:
+        a.set_yscale("log")
+        a.set_ylim(20, 1500)
+        a.set_xlabel("x [mm](マウスピースの出口から)")
+        a.set_ylabel("周波数換算 [Hz]")
+        for f in fn[::2]:
+            a.axhline(f, color="0.6", lw=0.5, ls=":")
+        a.legend(fontsize=7)
+    for p in (0.5, 1.0, P_BELL, 2.5, 4.0, F.INF):
+        x, U, _ = horn_U(res, "bell", sp(p, LAM_BELL))
+        col = "k" if p == P_BELL else COL.get(p, "k")
+        ax[2].plot(x, f_of_U(U), color=col, label=f"{name(p)}" + ("(基準)" if p == P_BELL else ""))
+    for m, f in zip(N_PART, fn):
+        if m % 2 == 0:
+            ax[2].axhline(f, color="0.6", lw=0.5, ls=":")
+            ax[2].text(1300, f, f"第{m}", fontsize=6, va="bottom", ha="right", color="0.4")
+    ax[2].set_yscale("log")
+    ax[2].set_ylim(30, 6000)
+    ax[2].set_xlim(0, 1450)
+    ax[2].set_title(f"(c) ベル Λ = {LAM_BELL:.2f}: 局所カットオフ f_c = c√U/2π")
+    ax[2].set_xlabel("x [mm](リムから)")
+    ax[2].set_ylabel("f_c [Hz]")
+    ax[2].legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(FIG / "webster.png", dpi=150)
+    plt.close(fig)
+
+    rows_mp, rows_bell = [], []
+    for g, p, lam in [("a", 0.0, l_) for l_ in lams] + [("b", p_, LAM_MP) for p_ in (-0.5, 1.0, F.INF, -2.0)]:
+        x, U, _ = horn_U(res, "mp", sp(p, lam), 4501)
+        rows_mp.append([g, name(p), f"{lam:g}", f"{-f_of_U(U[0]):.0f}", f"{-f_of_U(U[-1]):.0f}", f"{np.trapezoid(U, x) * 1e3:.2f}"])
+    for p in (0.5, 1.0, P_BELL, 2.5, 4.0, F.INF):
+        x, U, _ = horn_U(res, "bell", sp(p, LAM_BELL))
+        f = f_of_U(U)
+
+        def turn(ft):
+            j = np.where(f >= ft)[0]
+            return f"{x[j.max()]:.0f}" if len(j) else "なし"
+        c = next(c for c in res["cases"] if c["part"] == "bell" and (c["spec"]["p"] is None if math.isinf(p) else
+                                                                     c["spec"]["p"] is not None and abs(c["spec"]["p"] - p) < 1e-9))
+        rows_bell.append([name(p) + ("(基準)" if p == P_BELL else ""), pfmt(p), f"{f[0]:.0f}", turn(fn[0]), turn(fn[4]), turn(fn[8]),
+                          f"{pk(c, 'Bb', REF_N)['cents'] - pk(base, 'Bb', REF_N)['cents']:+.1f}",
+                          f"{np.mean([pk(c, 'Bb', m)['dB'] - pk(base, 'Bb', m)['dB'] for m in (8, 9, 10)]):+.2f}"])
+    return {"mp": rows_mp, "bell": rows_bell, "f_partials": [round(v, 1) for v in fn]}
+
+
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
     fig_types()
@@ -384,6 +467,7 @@ def main() -> None:
     fig_mp(res)
     fig_bell(res)
     t = tables(res, shapes, ratio)
+    t["webster"] = fig_webster(res)
     (HERE / "tables.json").write_text(json.dumps(t, ensure_ascii=False, indent=1), encoding="utf-8")
     print("ratio (numeric / 2nd-order prediction at Λ = 0.01):", {k: round(v, 4) for k, v in ratio.items()})
     print(f"-> {FIG}, tables.json")
