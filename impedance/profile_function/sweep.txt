@@ -1,0 +1,29 @@
+check: bell 1.3e-13 mm, mouthpipe 1.8e-15 mm; bell Λ = 7.638596, k = 18.157343
+base base log        Λ 1.7500  h 0.945 mm at 162.5  Bb f' +9.1 86.61 dB  F f' +22.2 84.23 dB
+a    mp   linear     Λ 0.0000  h 0.000 mm at 0.0  Bb f' -1.6 85.74 dB  F f' +14.8 83.26 dB
+a    mp   log        Λ 0.5000  h 0.280 mm at 206.3  Bb f' +0.8 86.19 dB  F f' +16.4 83.75 dB
+a    mp   log        Λ 1.0000  h 0.555 mm at 188.1  Bb f' +4.0 86.49 dB  F f' +18.6 84.08 dB
+a    mp   log        Λ 1.7500  h 0.945 mm at 162.5  Bb f' +9.1 86.61 dB  F f' +22.2 84.23 dB
+a    mp   log        Λ 2.5000  h 1.299 mm at 139.8  Bb f' +13.9 86.39 dB  F f' +25.6 84.03 dB
+a    mp   log        Λ 3.0000  h 1.511 mm at 126.4  Bb f' +16.4 86.12 dB  F f' +27.5 83.77 dB
+b    mp   p=-0.5     Λ 1.7500  h 0.792 mm at 145.8  Bb f' +7.6 86.29 dB  F f' +21.2 83.89 dB
+b    mp   hyperbola  Λ 1.7500  h 0.969 mm at 176.6  Bb f' +9.0 86.81 dB  F f' +22.1 84.44 dB
+b    mp   exp        Λ 1.7500  h 0.945 mm at 193.0  Bb f' +8.0 86.98 dB  F f' +21.4 84.61 dB
+b    mp   quadratic  Λ 1.7500  h 0.792 mm at 225.0  Bb f' +4.8 87.04 dB  F f' +19.1 84.66 dB
+b    mp   p=-0.5     Λ 3.0000  h 1.018 mm at 123.2  Bb f' +10.5 86.02 dB  F f' +23.3 83.63 dB
+b    mp   hyperbola  Λ 3.0000  h 1.613 mm at 144.4  Bb f' +17.6 86.53 dB  F f' +28.3 84.21 dB
+b    mp   exp        Λ 3.0000  h 1.511 mm at 172.5  Bb f' +15.6 87.11 dB  F f' +26.9 84.80 dB
+b    mp   quadratic  Λ 3.0000  h 1.018 mm at 225.0  Bb f' +6.9 87.36 dB  F f' +20.6 85.01 dB
+c    mp   p=-0.5     Λ 2.4433  h 0.945 mm at 130.5  Bb f' +9.7 86.13 dB  F f' +22.6 83.74 dB
+c    mp   hyperbola  Λ 1.7057  h 0.945 mm at 177.7  Bb f' +8.6 86.80 dB  F f' +21.9 84.43 dB
+c    mp   exp        Λ 1.7500  h 0.945 mm at 193.0  Bb f' +8.0 86.98 dB  F f' +21.4 84.61 dB
+c    mp   quadratic  Λ 2.4433  h 0.945 mm at 225.0  Bb f' +6.2 87.26 dB  F f' +20.1 84.90 dB
+d    bell p=0.5      Λ 7.6386  rim 83.36 deg  Bb f' -55.7 87.32 dB  F f' -26.7 84.85 dB
+d    bell hyperbola  Λ 7.6386  rim 77.37 deg  Bb f' -41.0 87.00 dB  F f' -15.7 84.58 dB
+d    bell p=1.587    Λ 7.6386  rim 70.66 deg  Bb f' +9.1 86.61 dB  F f' +22.2 84.23 dB
+d    bell p=2.5      Λ 7.6386  rim 62.68 deg  Bb f' +49.8 86.35 dB  F f' +53.8 84.04 dB
+d    bell p=4        Λ 7.6386  rim 54.80 deg  Bb f' +68.7 85.80 dB  F f' +68.4 83.65 dB
+d    bell exp        Λ 7.6386  rim 36.86 deg  Bb f' +37.0 81.63 dB  F f' +43.5 80.37 dB
+e    bell p=1.587    Λ 6.8747  rim 64.46 deg  Bb f' +34.8 86.26 dB  F f' +42.0 83.96 dB
+e    bell p=1.587    Λ 8.4025  rim 75.50 deg  Bb f' -129.3 87.44 dB  F f' -76.5 84.94 dB
+-> /home/yoshinobu/horn/horn_design/impedance/profile_function/result_sweep.json
