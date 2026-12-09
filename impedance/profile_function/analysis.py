@@ -237,6 +237,21 @@ def fig_mp(res):
     base = next(c for c in res["cases"] if c["group"] == "base")
     log175 = by(res, "a", LAM_MP)[0]
     groups = [("b", LAM_MP, f"Λ = {LAM_MP}"), ("b", 3.0, "Λ = 3.0"), ("c", None, "h をそろえる(0.945 mm)")]
+    # メンズール D(x) そのもの(直線のテーパーの基準も)
+    fig, ax = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
+    for a, (g, lam, title) in zip(ax, groups):
+        a.plot(x, lin, color="k", lw=1.0, label="直線のテーパー(基準)")
+        for c in by(res, "a", lam or LAM_MP)[:1] + by(res, g, lam):
+            s = {"p": pval(c["spec"]["p"]), "Lam": c["spec"]["Lam"]}
+            a.plot(x, d0 + (d1 - d0) * F.phi(x / L, s), color=COL.get(s["p"], "k"), label=f"{c['label']} (Λ {s['Lam']:.2f})")
+        a.set_title(title)
+        a.set_xlabel("x [mm](マウスピースの出口から)")
+        a.legend(fontsize=7)
+    ax[0].set_ylabel("D [mm]")
+    fig.tight_layout()
+    fig.savefig(FIG / "mp_D.png", dpi=150)
+    plt.close(fig)
+
     fig, ax = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
     for a, (g, lam, title) in zip(ax, groups):
         ref = by(res, "a", lam or LAM_MP)[0]

@@ -434,6 +434,7 @@ Bb 管の f'(第6倍音)は #num(tj.base.ref_cents, 1) セント・#num(tj.base.
     c: 膨らみ $h$ を log 型 $Lambda$ = 1.75 の 0.945 mm にそろえて $p$ を変える。],
 ) <tab-mp>
 
+#figure(image("fig/mp_D.png", width: 100%), caption: [吹込管のメンズール $D(x)$。黒が基準の直線のテーパー。区間 0〜450 mm を示す(その先は ⌀12)。]) <fig-mpD>
 #figure(image("fig/mp_shape.png", width: 100%), caption: [吹込管の直線のテーパーからの差。点は $(x_h, h)$。]) <fig-mpshape>
 #figure(image("fig/mp_abs.png", width: 100%), caption: [Bb 管のピークの高さ(上)と平均律からのずれ(下)。黒が基準(直線のテーパー)。]) <fig-mpabs>
 #figure(image("fig/mp_diff.png", width: 100%), caption: [@fig-mpabs の、基準(直線のテーパー)との差。上はピークの高さの差、下は倍音の並びの差(f' に対するセントの差)。]) <fig-mpdiff>
