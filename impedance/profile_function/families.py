@@ -154,7 +154,7 @@ def checks() -> list[tuple[str, float]]:
     _ = k
     # 双対(グラフを反対角線 u + φ = 1 について折り返す): R[φ_p] = φ_{1/p}、Λ は同じ
     uf = np.linspace(0.0, 1.0, 400001)
-    for p_, lm in ((0.0, 3.0), (-0.5, 3.0), (-0.25, 2.0), (1.0, 3.0), (1.5869990410476502, 7.638596)):
+    for p_, lm in ((0.0, 3.0), (-0.5, 3.0), (-0.25, 2.0), (1.0, 3.0), (2.0, 3.0)):
         pd = INF if p_ == 0.0 else 1.0 / p_
         out.append((f"R[φ_{p_:g}] = φ_{pd:g}(Λ = {lm:g})", np.abs(dual(uf, phi(uf, {"p": p_, "Lam": lm})) - phi(uf, {"p": pd, "Lam": lm})).max()))
     return out

@@ -29,8 +29,8 @@ LAM_BELL = 7.638596
 LAM_MP = 1.75
 C2 = math.sqrt(3) / 216  # max|φ_p − φ_∞| ≈ C2 Λ²/|p+1|(2 次の近似)
 
-PS = [-0.5, 0.0, 1.0, P_BELL, 4.0, F.INF, -4.0, -2.0]  # 図と表に出す p
-COL = {-0.5: "#7b3294", 0.0: "#1f77b4", 1.0: "#2ca02c", P_BELL: "#bcbd22", 4.0: "#ff7f0e", F.INF: "#d62728",
+PS = [-0.5, 0.0, 1.0, 2.0, 4.0, F.INF, -4.0, -2.0]  # 図と表に出す p
+COL = {-0.5: "#7b3294", 0.0: "#1f77b4", 1.0: "#2ca02c", P_BELL: "#bcbd22", 2.0: "#bcbd22", 4.0: "#ff7f0e", F.INF: "#d62728",
        -2.0: "#555555", -4.0: "#e377c2", 0.5: "#17becf", 2.5: "#8c564b", None: "#d62728"}
 plt.rcParams.update({"font.family": "IPAexGothic", "font.size": 9, "axes.grid": True, "grid.linewidth": 0.3})
 
