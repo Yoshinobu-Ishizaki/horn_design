@@ -8,11 +8,13 @@
 from __future__ import annotations
 
 import json
+import re
 import math
 import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.text
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -33,6 +35,47 @@ PS = [-0.5, 0.0, 1.0, 2.0, 4.0, F.INF, -4.0, -2.0]  # 図と表に出す p
 COL = {-0.5: "#7b3294", 0.0: "#1f77b4", 1.0: "#2ca02c", P_BELL: "#bcbd22", 2.0: "#bcbd22", 4.0: "#ff7f0e", F.INF: "#d62728",
        -2.0: "#555555", -4.0: "#e377c2", 0.5: "#17becf", 2.5: "#8c564b", None: "#d62728"}
 plt.rcParams.update({"font.family": "IPAexGothic", "font.size": 9, "axes.grid": True, "grid.linewidth": 0.3})
+
+
+FIG_EN = ROOT / "doc/profile_function/fig_en"  # 英語版の文書の図(文字だけ置き換える)
+EN = [  # 長いものから順に置き換える
+    ("ピークの高さ [dB]", "peak height [dB]"), ("Δ ピークの高さ [dB]", "Δ peak height [dB]"),
+    ("Δ(セント − f' のセント)", "Δ(cents − cents of f')"), ("平均律からのずれ [セント]", "deviation from equal temperament [cents]"),
+    ("倍音(Bb 管)", "partial (Bb horn)"), ("x [mm](マウスピースの出口から)", "x [mm] (from the mouthpiece exit)"),
+    ("x [mm](リムから)", "x [mm] (from the rim)"), ("D − 直線のテーパー [mm]", "D − linear taper [mm]"),
+    ("直線のテーパー(基準)", "linear taper (reference)"), ("直線(Λ = 0)", "linear (Λ = 0)"), ("直線", "linear"),
+    ("h をそろえる(0.945 mm)", "equal h (0.945 mm)"), ("h をそろえて p を変える", "p varied at equal h"),
+    ("log 型で Λ を振る", "log type, Λ varied"), ("で p を変える", ": p varied"),
+    ("(a) k = 10 で p を変える", "(a) p varied at k = 10"), ("をそろえて p → ∞", " fixed, p → ∞"),
+    ("(c) 双曲線 p = 1: 漸近線(破線)と中心(点)", "(c) hyperbola p = 1: asymptotes (dashed) and center (dot)"),
+    ("指数型 κ", "exponential κ"), ("指数型との差(破線: ", "difference from the exponential (dashed: "),
+    ("膨らみ h と Λ", "bulge h and Λ"), ("(対数軸)", " (log axis)"), ("、点線は反対角線", ", dotted: anti-diagonal"),
+    ("(a) 吹込管 log 型: 井戸の深さ", "(a) mouthpipe, log type: well depth"), ("(b) 吹込管", "(b) mouthpipe"),
+    (": p による違い", ": effect of p"), ("(c) ベル", "(c) bell"), ("局所カットオフ", "local cutoff"),
+    ("周波数換算 [Hz]", "as frequency [Hz]"), ("ベル(リムから 400 mm)", "bell (400 mm from the rim)"),
+    ("ベル全体(対数軸)", "whole bell (log axis)"), ("(基準)", " (base)"), ("(リム ", " (rim "), ("°)", "°)"),
+    ("第", "#"), ("(直線)", " (linear)"), ("(双曲線)", " (hyperbola)"), ("(冪型)", " (power)"), ("(log 型)", " (log)"),
+]
+JA = re.compile(r"[぀-ヿ一-鿿]")
+
+
+def save(fig, name):
+    """日本語の図を FIG に、文字を英語に置き換えた図を FIG_EN に保存する。"""
+    fig.savefig(FIG / name, dpi=150)
+    FIG_EN.mkdir(parents=True, exist_ok=True)
+    left = set()
+    for t in fig.findobj(matplotlib.text.Text):
+        txt = t.get_text()
+        if not JA.search(txt):
+            continue
+        for a, b in sorted(EN, key=lambda ab: -len(ab[0])):
+            txt = txt.replace(a, b)
+        t.set_text(txt)
+        if JA.search(txt):
+            left.add(txt)
+    fig.savefig(FIG_EN / name, dpi=150)
+    if left:
+        print(f"untranslated in {name}: {sorted(left)}")
 
 
 def sp(p, lam):
@@ -95,7 +138,7 @@ def fig_types():
         a.legend(fontsize=7)
     ax[0].set_ylabel("φ(u)")
     fig.tight_layout()
-    fig.savefig(FIG / "types.png", dpi=150)
+    save(fig, "types.png")
     plt.close(fig)
 
 
@@ -121,7 +164,7 @@ def fig_phi_lambda():
         a.set_xlabel("u")
     ax[0, 0].legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(FIG / "phi_lambda.png", dpi=150)
+    save(fig, "phi_lambda.png")
     plt.close(fig)
 
 
@@ -149,7 +192,7 @@ def fig_dual():
         a.set_xlabel("u")
         a.legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(FIG / "dual.png", dpi=150)
+    save(fig, "dual.png")
     plt.close(fig)
 
 
@@ -176,7 +219,7 @@ def fig_scaling():
     ax[1].set_title("膨らみ h と Λ")
     ax[1].legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(FIG / "scaling.png", dpi=150)
+    save(fig, "scaling.png")
     plt.close(fig)
     lm = 0.01  # 近似の確かめ(小さな Λ での比)
     uf = np.linspace(0, 1, 200001)
@@ -249,7 +292,7 @@ def fig_mp(res):
         a.legend(fontsize=7)
     ax[0].set_ylabel("D [mm]")
     fig.tight_layout()
-    fig.savefig(FIG / "mp_D.png", dpi=150)
+    save(fig, "mp_D.png")
     plt.close(fig)
 
     fig, ax = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
@@ -265,7 +308,7 @@ def fig_mp(res):
         a.legend(fontsize=7)
     ax[0].set_ylabel("D − 直線のテーパー [mm]")
     fig.tight_layout()
-    fig.savefig(FIG / "mp_shape.png", dpi=150)
+    save(fig, "mp_shape.png")
     plt.close(fig)
 
     cmap = plt.get_cmap("viridis")
@@ -288,7 +331,7 @@ def fig_mp(res):
                 ax[0, j].set_ylabel("")
                 ax[1, j].set_ylabel("")
         fig.tight_layout()
-        fig.savefig(FIG / fn, dpi=150)
+        save(fig, fn)
         plt.close(fig)
 
 
@@ -329,7 +372,7 @@ def fig_bell(res):
         a.set_ylabel("D [mm]")
     ax[0].legend(fontsize=7)
     fig.tight_layout()
-    fig.savefig(FIG / "bell_shape.png", dpi=150)
+    save(fig, "bell_shape.png")
     plt.close(fig)
 
     base = next(c for c in res["cases"] if c["group"] == "base")
@@ -339,7 +382,7 @@ def fig_bell(res):
         peak_rows(ax[0], ax[1], items, base, diff)
         ax[0].legend(fontsize=7, ncol=2)
         fig.tight_layout()
-        fig.savefig(FIG / fn, dpi=150)
+        save(fig, fn)
         plt.close(fig)
 
 
@@ -434,7 +477,7 @@ def fig_webster(res):
     ax[2].set_ylabel("f_c [Hz]")
     ax[2].legend(fontsize=7)
     fig.tight_layout()
-    fig.savefig(FIG / "webster.png", dpi=150)
+    save(fig, "webster.png")
     plt.close(fig)
 
     rows_mp, rows_bell = [], []
