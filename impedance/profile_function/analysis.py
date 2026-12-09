@@ -234,7 +234,7 @@ def fig_mp(res):
     d0, d1, L = res["mp"]["d0"], res["mp"]["d1"], res["mp"]["L"]
     x = np.linspace(0, L, 1801)
     lin = d0 + (d1 - d0) * x / L
-    base = next(c for c in res["cases"] if c["group"] == "base")
+    base = by(res, "a", 0.0)[0]  # 吹込管どうしの比較の相手: 直線のテーパー(ベルは基準のまま)
     log175 = by(res, "a", LAM_MP)[0]
     groups = [("b", LAM_MP, f"Λ = {LAM_MP}"), ("b", 3.0, "Λ = 3.0"), ("c", None, "h をそろえる(0.945 mm)")]
     # メンズール D(x) そのもの(直線のテーパーの基準も)
@@ -269,7 +269,7 @@ def fig_mp(res):
     plt.close(fig)
 
     cmap = plt.get_cmap("viridis")
-    a_cases = by(res, "a")
+    a_cases = [c for c in by(res, "a") if c["spec"]["Lam"] > 0]
     sets = [
         ("log 型で Λ を振る", [(base, "k", "-", "直線(Λ = 0)")] + [(c, cmap((i + 1) / len(a_cases)), "-", f"log Λ = {c['spec']['Lam']:g}")
                                                                     for i, c in enumerate(a_cases)]),
@@ -344,27 +344,28 @@ def fig_bell(res):
 
 
 def tables(res, shapes, ratio):
-    base = next(c for c in res["cases"] if c["group"] == "base")
+    base = next(c for c in res["cases"] if c["group"] == "base")  # 基準の仮想ホルン(log 型 Λ 1.75 + ベル)
+    lin = by(res, "a", 0.0)[0]  # 吹込管の比較の相手(直線のテーパー)
     t = {"shape": [], "mp": [], "bell": [], "ratio": ratio, "check": res["check"], "bell_base": res["bell_base"]}
     for r in shapes:
         t["shape"].append([f"{r['Lam']:.2f}", r["name"], pfmt(r["p"]), f"{r['m'] + 0.0:.3g}", f"{r['k']:.4g}", f"{r['dphi0']:.4g}", f"{r['dphi1']:.4f}",
                            f"{r['h']:.4f}", f"{r['Lam'] / 8:.4f}", f"{r['u_h']:.3f}"])
     t["base"] = {"ref_cents": pk(base, "Bb", REF_N)["cents"], "ref_dB": pk(base, "Bb", REF_N)["dB"]}
 
-    def summary(c):
-        lo = np.mean([pk(c, "Bb", m)["dB"] - pk(base, "Bb", m)["dB"] for m in (2, 3, 4)])
-        hi = np.mean([pk(c, "Bb", m)["dB"] - pk(base, "Bb", m)["dB"] for m in (8, 9, 10)])
-        return [f"{pk(c, 'Bb', REF_N)['cents']:+.1f}", f"{pk(c, 'Bb', REF_N)['cents'] - pk(base, 'Bb', REF_N)['cents']:+.1f}",
+    def summary(c, ref):
+        lo = np.mean([pk(c, "Bb", m)["dB"] - pk(ref, "Bb", m)["dB"] for m in (2, 3, 4)])
+        hi = np.mean([pk(c, "Bb", m)["dB"] - pk(ref, "Bb", m)["dB"] for m in (8, 9, 10)])
+        return [f"{pk(c, 'Bb', REF_N)['cents']:+.1f}", f"{pk(c, 'Bb', REF_N)['cents'] - pk(ref, 'Bb', REF_N)['cents']:+.1f}",
                 f"{lo:+.2f}", f"{hi:+.2f}"]
 
     for c in res["cases"]:
         s = c["spec"]
-        if c["part"] in ("mp", "base"):
-            grp = "基準" if c["part"] == "base" else c["group"]
-            t["mp"].append([grp, c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['h_mm']:.3f}", f"{c['x_h']:.0f}" if c["h_mm"] else "–"] + summary(c))
+        if c["part"] == "mp":
+            grp = "比較の相手" if c is lin else c["group"]
+            t["mp"].append([grp, c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['h_mm']:.3f}", f"{c['x_h']:.0f}" if c["h_mm"] else "–"] + summary(c, lin))
         elif c["part"] == "bell":
             t["bell"].append([c["group"], c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['features']['k']:.3g}",
-                              f"{c['rim_deg']:.1f}", f"{c['lam_D']:.2f}"] + summary(c))
+                              f"{c['rim_deg']:.1f}", f"{c['lam_D']:.2f}"] + summary(c, base))
     t["bell_lamD_base"] = next(c for c in res["cases"] if c["part"] == "bell" and c["group"] == "d"
                                and c["spec"]["p"] is not None and abs(c["spec"]["p"] - P_BELL) < 1e-9)["lam_D"]
     t["checks"] = [[n, f"{v:.1e}"] for n, v in F.checks()]

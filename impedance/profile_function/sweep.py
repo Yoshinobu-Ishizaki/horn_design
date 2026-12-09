@@ -4,7 +4,7 @@
 右手補正はベル側だけ、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz)。全長・F 迂回路は変えない(音程の合わせ直しはしない)。
 
 - 吹込管: D = d0 + (d1 − d0) φ(u)、u = (入口からの長さ − 差込 18)/450、d0 = 7.5、d1 = 12、その先 ⌀12。シャンクは変えない。
-  基準は直線のテーパー(Λ = 0)。
+  基準の仮想ホルンの吹込管は log 型 Λ = 1.75。吹込管どうしの比較は直線のテーパー(Λ = 0)との差で見る。
   (a) log 型の Λ を振る、(b) Λ = 1.75・3.0 で p を変える(p = −0.5、1、∞、−2)、(c) 膨らみ h を log 型 Λ = 1.75 にそろえて p を変える。
 - 比べるのは Bb 管だけ(F 管は計算しない)。
 - ベル: D = D0 + (D_L − D0 − qL) φ(u) + qLu、u = リムからの長さ/1450。bell03 の 1 次の項 q は残し、摂動 δD は入れない。
@@ -96,7 +96,7 @@ def lam_for_h(p, h) -> float:
 
 def cases() -> list[dict]:
     c = []
-    for lam in (0.5, 1.0, MT.LOG_S, 2.5, 3.0):
+    for lam in (0.0, 0.5, 1.0, MT.LOG_S, 2.5, 3.0):
         c.append({"group": "a", "part": "mp", "spec": {"p": 0.0, "Lam": lam}})
     for lam in (MT.LOG_S, 3.0):
         for p in MP_P:
@@ -130,8 +130,8 @@ def main() -> None:
            "mp": {"d0": MP_D0, "d1": MP_D1, "L": MP_L}, "bell": {"D0": BELL_D0, "DL": BELL_DL, "L": BELL_L, "q": BELL_Q, "k": BELL_K},
            "cases": []}
     base_tail_rh = None
-    for case in [{"group": "base", "part": "base", "spec": MP_BASE}] + cases():
-        mp_spec = case["spec"] if case["part"] == "mp" else MP_BASE
+    for case in [{"group": "base", "part": "base", "spec": MP_LOG}] + cases():
+        mp_spec = case["spec"] if case["part"] in ("mp", "base") else MP_LOG
         bell_spec = case["spec"] if case["part"] == "bell" else BELL_BASE
         head, tail = rows(L, mp_spec, bell_spec)
         if case["part"] == "bell" or base_tail_rh is None:
