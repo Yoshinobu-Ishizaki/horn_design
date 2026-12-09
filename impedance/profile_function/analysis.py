@@ -309,7 +309,9 @@ def fig_bell(res):
     cs = by(res, "d") + by(res, "e")
 
     def style(c):
-        return (COL.get(pval(c["spec"]["p"]), "k"), "-") if c["group"] == "d" else ("#8c8c00", "--")
+        if c["spec"]["p"] is not None and abs(c["spec"]["p"] - P_BELL) < 1e-9:
+            return ("k", "-")  # 基準のベル
+        return (COL.get(pval(c["spec"]["p"]), "k"), "-")
 
     fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
     for c in cs:
