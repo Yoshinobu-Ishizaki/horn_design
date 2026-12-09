@@ -8,7 +8,7 @@
   (a) log 型の Λ を振る、(b) Λ = 1.75・3.0 で p を変える(p = −0.5、1、∞、−2)、(c) 膨らみ h を log 型 Λ = 1.75 にそろえて p を変える。
 - 比べるのは Bb 管だけ(F 管は計算しない)。
 - ベル: D = D0 + (D_L − D0 − qL) φ(u) + qLu、u = リムからの長さ/1450。bell03 の 1 次の項 q は残し、摂動 δD は入れない。
-  基準は φ_p、p = 1.587、Λ = 7.64(bell03 の基本形)。(d) Λ をそろえて p を変える(リムの角度が変わる)、(e) p = 1.587 で Λ を −10 %。
+  基準は φ_p、p = 1.587、Λ = 7.64(bell03 の基本形)。(d) Λ をそろえて p を変える(リムの角度が変わる)。
 
     uv run python impedance/profile_function/sweep.py
 """
@@ -107,8 +107,6 @@ def cases() -> list[dict]:
     lb = BELL_BASE["Lam"]
     for p in (0.5, 1.0, BM.P, 2.5, 4.0, F.INF):
         c.append({"group": "d", "part": "bell", "spec": {"p": p, "Lam": lb}})
-    for f in (0.9,):  # +10 % は倍音の並びそのものが変わり、傾向が極端に違うので入れない
-        c.append({"group": "e", "part": "bell", "spec": {"p": BM.P, "Lam": lb * f}})
     return c
 
 
