@@ -65,7 +65,7 @@ def rim_deg(spec) -> float:
 
 
 def lam_D(fn, a, b) -> float:
-    """径そのものの曲率平均 ln(D'(a)/D'(b))(q や摂動を含めた値)。"""
+    """径そのものの傾き減衰量 ln(D'(a)/D'(b))(q や摂動を含めた値)。"""
     h = 1e-4
     g0 = (float(fn(a + h)) - float(fn(a))) / h
     g1 = (float(fn(b)) - float(fn(b - h))) / h
