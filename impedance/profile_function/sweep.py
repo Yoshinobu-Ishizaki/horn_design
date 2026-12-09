@@ -1,13 +1,14 @@
-"""吹込管とベルの φ を族ごとに差し替え、model202611 の入力インピーダンスのピーク(dB と音程)を比べる。
+"""仮想のホルン(model202611 の構成)で吹込管とベルの φ を族ごとに差し替え、入力インピーダンスのピーク(dB と音程)を比べる。
 
 構成は impedance/model202611/model_imp.py と同じ(カップ関数のマウスピース、CAD の芯線の長さ、F 迂回路、
 右手補正はベル側だけ、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz)。全長・F 迂回路は変えない(音程の合わせ直しはしない)。
 
 - 吹込管: D = d0 + (d1 − d0) φ(u)、u = (入口からの長さ − 差込 18)/450、d0 = 7.5、d1 = 12、その先 ⌀12。シャンクは変えない。
-  基準は log 型 Λ = s = 1.75(mouthpipe_try.LOG_S)。
-  (a) log 型の Λ を振る、(b) Λ = 1.75・3.0 で p を変える(p = −0.5、1、∞、−2)、(c) 膨らみ h を基準にそろえて p を変える。
-- ベル(bell03): D = D0 + (D_L − D0 − qL) φ(u) + qLu + δD、u = リムからの長さ/1450。q と摂動 δD はそのまま。
-  基準は φ_p、p = 1.587、Λ = 7.64。(d) Λ をそろえて p を変える(リムの角度が変わる)、(e) p = 1.587 で Λ を ±10 %。
+  基準は直線のテーパー(Λ = 0)。
+  (a) log 型の Λ を振る、(b) Λ = 1.75・3.0 で p を変える(p = −0.5、1、∞、−2)、(c) 膨らみ h を log 型 Λ = 1.75 にそろえて p を変える。
+- 比べるのは Bb 管だけ(F 管は計算しない)。
+- ベル: D = D0 + (D_L − D0 − qL) φ(u) + qLu、u = リムからの長さ/1450。bell03 の 1 次の項 q は残し、摂動 δD は入れない。
+  基準は φ_p、p = 1.587、Λ = 7.64(bell03 の基本形)。(d) Λ をそろえて p を変える(リムの角度が変わる)、(e) p = 1.587 で Λ を ±10 %。
 
     uv run python impedance/profile_function/sweep.py
 """
@@ -35,7 +36,8 @@ RESULT = HERE / "result_sweep.json"
 MP_P = (-0.5, 1.0, F.INF, -2.0)  # 吹込管で基準(log 型)と比べる p。exp は log の、−2 は −0.5 の双対
 
 MP_D0, MP_D1, MP_L = MT.BORE_D0, MT.BORE_OUT, MT.LOG_L
-MP_BASE = {"p": 0.0, "Lam": MT.LOG_S}
+MP_BASE = {"p": 0.0, "Lam": 0.0}  # 直線のテーパー
+MP_LOG = {"p": 0.0, "Lam": MT.LOG_S}  # 例の log 型(膨らみ h をそろえる相手)
 BELL_L, BELL_D0, BELL_DL, BELL_Q = BM.X_END, BM.DF, BM.D_END, BM.Q
 BELL_K = 1.0 / BM.coefficients()[1] * BELL_L  # k = L/b
 BELL_BASE = {"p": BM.P, "Lam": (BM.P + 1.0) * math.log1p(BELL_K)}
@@ -54,11 +56,11 @@ def bell_d(x, spec):
     xc = np.minimum(np.asarray(x, float), BELL_L)
     u = xc / BELL_L
     a = BELL_DL - BELL_D0 - BELL_Q * BELL_L
-    return BELL_D0 + a * F.phi(u, spec) + BELL_Q * xc + BM.perturbation(xc)
+    return BELL_D0 + a * F.phi(u, spec) + BELL_Q * xc  # 摂動 δD は入れない
 
 
 def rim_deg(spec) -> float:
-    """リムの開き角 [deg](D'(0) = 2 tan(−θ)。基準は 70.66)。"""
+    """リムの開き角 [deg](D'(0) = 2 tan(−θ))。"""
     h = 1e-4
     dd = (float(bell_d(h, spec)) - float(bell_d(0.0, spec))) / h
     return math.degrees(math.atan(-dd / 2.0))
@@ -94,12 +96,12 @@ def lam_for_h(p, h) -> float:
 
 def cases() -> list[dict]:
     c = []
-    for lam in (0.0, 0.5, 1.0, MT.LOG_S, 2.5, 3.0):
+    for lam in (0.5, 1.0, MT.LOG_S, 2.5, 3.0):
         c.append({"group": "a", "part": "mp", "spec": {"p": 0.0, "Lam": lam}})
     for lam in (MT.LOG_S, 3.0):
         for p in MP_P:
             c.append({"group": "b", "part": "mp", "spec": {"p": p, "Lam": lam}})
-    ht = h_target(MP_BASE)
+    ht = h_target(MP_LOG)
     for p in MP_P:
         c.append({"group": "c", "part": "mp", "spec": {"p": p, "Lam": lam_for_h(p, ht)}})
     lb = BELL_BASE["Lam"]
@@ -120,16 +122,15 @@ def main() -> None:
     MI.OUT.mkdir(exist_ok=True)
     # 基準の形が元の式と一致することの確認
     xs = np.linspace(0, BELL_L, 14501)
-    e_bell = float(np.abs(bell_d(xs, BELL_BASE) - BM.diameter(xs)).max())
+    e_bell = float(np.abs(bell_d(xs, BELL_BASE) - BM.diameter(xs, perturb=[])).max())
     ds = np.linspace(0, 520, 5201)
-    e_mp = float(np.abs(mp_bore(ds, MP_BASE) - MT.bore(ds)).max())
+    e_mp = float(np.abs(mp_bore(ds, MP_LOG) - MT.bore(ds)).max())
     print(f"check: bell {e_bell:.1e} mm, mouthpipe {e_mp:.1e} mm; bell Λ = {BELL_BASE['Lam']:.6f}, k = {BELL_K:.6f}")
 
     L = MI.lengths()
-    fdet = MI.f_detour()
     out = {"check": {"bell": e_bell, "mouthpipe": e_mp}, "mp_base": MP_BASE, "bell_base": BELL_BASE,
            "mp": {"d0": MP_D0, "d1": MP_D1, "L": MP_L}, "bell": {"D0": BELL_D0, "DL": BELL_DL, "L": BELL_L, "q": BELL_Q, "k": BELL_K},
-           "cases": [], "f_detour": sum(r[2] for r in fdet)}
+           "cases": []}
     base_tail_rh = None
     for case in [{"group": "base", "part": "base", "spec": MP_BASE}] + cases():
         mp_spec = case["spec"] if case["part"] == "mp" else MP_BASE
@@ -142,7 +143,7 @@ def main() -> None:
         else:
             tail_rh = base_tail_rh
         t = tag(case) if case["part"] != "base" else "base"
-        res = {"Bb": MI.run(f"{t}_Bb", head + tail_rh), "F": MI.run(f"{t}_F", head + fdet + tail_rh)}
+        res = {"Bb": MI.run(f"{t}_Bb", head + tail_rh)}  # 比べるのは Bb 管だけ
         ft = F.features(case["spec"])
         item = {"group": case["group"], "part": case["part"], "label": F.label(case["spec"]),
                 "spec": {**case["spec"], "p": None if math.isinf(case["spec"]["p"]) else case["spec"]["p"]},
@@ -155,10 +156,9 @@ def main() -> None:
             item["x_h"] = ft["u_h"] * MP_L
         out["cases"].append(item)
         b6 = next(z for z in res["Bb"] if z["n"] == 6)
-        f8 = next(z for z in res["F"] if z["n"] == 8)
         extra = f"rim {item['rim_deg']:.2f} deg" if "rim_deg" in item else f"h {item['h_mm']:.3f} mm at {item['x_h']:.1f}"
         print(f"{case['group']:4s} {case['part']:4s} {item['label']:10s} Λ {case['spec']['Lam']:.4f}  {extra}  "
-              f"Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB  F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
+              f"Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB")
     RESULT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {RESULT}")
 

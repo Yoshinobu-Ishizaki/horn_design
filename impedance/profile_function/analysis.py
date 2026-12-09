@@ -201,20 +201,50 @@ def pk(case, key, n):
     return next(z for z in case["peaks"][key] if z["n"] == n)
 
 
+N_PART = np.arange(2, 17)  # 図に出す倍音(Bb 管)
+REF_N = 6  # Bb 管の f'
+
+
+def by(res, group, lam=None):
+    return [c for c in res["cases"] if c["group"] == group and (lam is None or abs(c["spec"]["Lam"] - lam) < 1e-9)]
+
+
+def peak_rows(ax_db, ax_ct, items, base, diff):
+    """items: (case, color, linestyle, label)。diff なら基準との差(dB と、f' に対するセントの差)。"""
+    for c, col, ls, lab in items:
+        if diff:
+            db = [pk(c, "Bb", m)["dB"] - pk(base, "Bb", m)["dB"] for m in N_PART]
+            ct = [(pk(c, "Bb", m)["cents"] - pk(c, "Bb", REF_N)["cents"]) - (pk(base, "Bb", m)["cents"] - pk(base, "Bb", REF_N)["cents"])
+                  for m in N_PART]
+        else:
+            db = [pk(c, "Bb", m)["dB"] for m in N_PART]
+            ct = [pk(c, "Bb", m)["cents"] for m in N_PART]
+        ax_db.plot(N_PART, db, "o", ls=ls, ms=2.5, lw=1, color=col, label=lab)
+        ax_ct.plot(N_PART, ct, "o", ls=ls, ms=2.5, lw=1, color=col)
+    ax_db.set_ylabel("Δ ピークの高さ [dB]" if diff else "ピークの高さ [dB]")
+    ax_ct.set_ylabel("Δ(セント − f' のセント)" if diff else "平均律からのずれ [セント]")
+    for a in (ax_db, ax_ct):
+        a.set_xticks(N_PART)
+        if diff:
+            a.axhline(0, color="k", lw=0.6)
+    ax_ct.set_xlabel("倍音(Bb 管)")
+
+
 def fig_mp(res):
     d0, d1, L = res["mp"]["d0"], res["mp"]["d1"], res["mp"]["L"]
     x = np.linspace(0, L, 1801)
     lin = d0 + (d1 - d0) * x / L
     base = next(c for c in res["cases"] if c["group"] == "base")
+    log175 = by(res, "a", LAM_MP)[0]
     groups = [("b", LAM_MP, f"Λ = {LAM_MP}"), ("b", 3.0, "Λ = 3.0"), ("c", None, "h をそろえる(0.945 mm)")]
     fig, ax = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
     for a, (g, lam, title) in zip(ax, groups):
-        ref = next(c for c in res["cases"] if c["group"] == "a" and abs(c["spec"]["Lam"] - (lam or LAM_MP)) < 1e-9)
-        cs = [ref] + [c for c in res["cases"] if c["group"] == g and (lam is None or abs(c["spec"]["Lam"] - lam) < 1e-9)]
-        for c in cs:
+        ref = by(res, "a", lam or LAM_MP)[0]
+        for c in [ref] + by(res, g, lam):
             s = {"p": pval(c["spec"]["p"]), "Lam": c["spec"]["Lam"]}
             a.plot(x, (d1 - d0) * F.phi(x / L, s) + d0 - lin, color=COL.get(s["p"], "k"), label=f"{c['label']} (Λ {s['Lam']:.2f})")
             a.plot(c["x_h"], c["h_mm"], "o", ms=3, color=COL.get(s["p"], "k"))
+        a.axhline(0, color="k", lw=0.8, label="直線のテーパー(基準)")
         a.set_title(title)
         a.set_xlabel("x [mm](マウスピースの出口から)")
         a.legend(fontsize=7)
@@ -223,32 +253,25 @@ def fig_mp(res):
     fig.savefig(FIG / "mp_shape.png", dpi=150)
     plt.close(fig)
 
-    n = np.arange(2, 17)
-    sets = [("a", None, "log 型で Λ を振る"), ("b", LAM_MP, f"Λ = {LAM_MP} で p を変える"), ("c", None, "h をそろえて p を変える")]
-    for item, fn in (("dB", "mp_db.png"), ("cents", "mp_cents.png")):
+    cmap = plt.get_cmap("viridis")
+    a_cases = by(res, "a")
+    sets = [
+        ("log 型で Λ を振る", [(base, "k", "-", "直線(Λ = 0)")] + [(c, cmap((i + 1) / len(a_cases)), "-", f"log Λ = {c['spec']['Lam']:g}")
+                                                                    for i, c in enumerate(a_cases)]),
+        (f"Λ = {LAM_MP} で p を変える", [(base, "k", "-", "直線"), (log175, COL[0.0], "-", "log")]
+         + [(c, COL.get(pval(c["spec"]["p"]), "k"), "-", c["label"]) for c in by(res, "b", LAM_MP)]),
+        ("h をそろえて p を変える", [(base, "k", "-", "直線"), (log175, COL[0.0], "-", "log (Λ 1.75)")]
+         + [(c, COL.get(pval(c["spec"]["p"]), "k"), "-", f"{c['label']} (Λ {c['spec']['Lam']:.2f})") for c in by(res, "c")]),
+    ]
+    for diff, fn in ((False, "mp_abs.png"), (True, "mp_diff.png")):
         fig, ax = plt.subplots(2, 3, figsize=(13, 6.5), sharex=True, sharey="row")
-        for j, (g, lam, title) in enumerate(sets):
-            cs = [c for c in res["cases"] if c["group"] == g and (lam is None or abs(c["spec"]["Lam"] - lam) < 1e-9)]
-            cmap = plt.get_cmap("viridis")
-            for i, c in enumerate(cs):
-                s = c["spec"]
-                col = cmap(i / max(1, len(cs) - 1)) if g == "a" else COL.get(pval(s["p"]), "k")
-                lab = f"Λ = {s['Lam']:g}" if g == "a" else f"{c['label']} (Λ {s['Lam']:.2f})"
-                for r, k in enumerate(("Bb", "F")):
-                    if item == "dB":
-                        v = [pk(c, k, m)["dB"] - pk(base, k, m)["dB"] for m in n]
-                    else:  # 倍音の並び: f' に対するセントの差
-                        ref = 6 if k == "Bb" else 8
-                        v = [(pk(c, k, m)["cents"] - pk(c, k, ref)["cents"]) - (pk(base, k, m)["cents"] - pk(base, k, ref)["cents"]) for m in n]
-                    ax[r, j].plot(n, v, "o-", ms=2.5, lw=1, color=col, label=lab)
+        for j, (title, items) in enumerate(sets):
+            peak_rows(ax[0, j], ax[1, j], items, base, diff)
             ax[0, j].set_title(title)
             ax[0, j].legend(fontsize=7)
-            for r, k in enumerate(("Bb", "F")):
-                ax[r, j].axhline(0, color="k", lw=0.6)
-                ylab = "ΔdB" if item == "dB" else "Δ(cents − f' の cents)"
-                ax[r, 0].set_ylabel(f"{k} 管: {ylab}")
-                ax[1, j].set_xlabel("倍音")
-                ax[r, j].set_xticks(n)
+            if j:
+                ax[0, j].set_ylabel("")
+                ax[1, j].set_ylabel("")
         fig.tight_layout()
         fig.savefig(FIG / fn, dpi=150)
         plt.close(fig)
@@ -259,7 +282,7 @@ def fig_bell(res):
     x = np.linspace(0, b["L"], 2901)
     import sweep as W
 
-    cs = [c for c in res["cases"] if c["group"] in ("d", "e")]
+    cs = by(res, "d") + by(res, "e")
 
     def style(c):
         return (COL.get(pval(c["spec"]["p"]), "k"), "-") if c["group"] == "d" else (COL[P_BELL], ":")
@@ -284,52 +307,35 @@ def fig_bell(res):
     plt.close(fig)
 
     base = next(c for c in res["cases"] if c["group"] == "base")
-    n = np.arange(2, 17)
-    fig, ax = plt.subplots(2, 2, figsize=(12, 6.5), sharex=True)
-    for c in cs:
-        col, ls = style(c)
-        for r, k in enumerate(("Bb", "F")):
-            ref = 6 if k == "Bb" else 8
-            ax[r, 0].plot(n, [pk(c, k, m)["dB"] - pk(base, k, m)["dB"] for m in n], "o", ls=ls, ms=2.5, lw=1, color=col,
-                          label=f"{c['label']} Λ {c['spec']['Lam']:.2f}")
-            ax[r, 1].plot(n, [(pk(c, k, m)["cents"] - pk(c, k, ref)["cents"]) - (pk(base, k, m)["cents"] - pk(base, k, ref)["cents"]) for m in n],
-                          "o", ls=ls, ms=2.5, lw=1, color=col)
-            ax[r, 0].set_ylabel(f"{k} 管: ΔdB")
-            ax[r, 1].set_ylabel(f"{k} 管: Δ(cents − f' の cents)")
-    for a in ax.ravel():
-        a.axhline(0, color="k", lw=0.6)
-        a.set_xticks(n)
-    ax[1, 0].set_xlabel("倍音")
-    ax[1, 1].set_xlabel("倍音")
-    ax[0, 0].legend(fontsize=7)
-    fig.tight_layout()
-    fig.savefig(FIG / "bell_db.png", dpi=150)
-    plt.close(fig)
+    items = [(c, *style(c), f"{c['label']} Λ {c['spec']['Lam']:.2f}") for c in cs]
+    for diff, fn in ((False, "bell_abs.png"), (True, "bell_diff.png")):
+        fig, ax = plt.subplots(2, 1, figsize=(8, 6.5), sharex=True)
+        peak_rows(ax[0], ax[1], items, base, diff)
+        ax[0].legend(fontsize=7, ncol=2)
+        fig.tight_layout()
+        fig.savefig(FIG / fn, dpi=150)
+        plt.close(fig)
 
 
 def tables(res, shapes, ratio):
     base = next(c for c in res["cases"] if c["group"] == "base")
-    t = {"shape": [], "mp": [], "bell": [], "ratio": ratio, "check": res["check"], "bell_base": res["bell_base"], "base": {}}
+    t = {"shape": [], "mp": [], "bell": [], "ratio": ratio, "check": res["check"], "bell_base": res["bell_base"]}
     for r in shapes:
         t["shape"].append([f"{r['Lam']:.2f}", r["name"], pfmt(r["p"]), f"{r['m'] + 0.0:.3g}", f"{r['k']:.4g}", f"{r['dphi0']:.4g}", f"{r['dphi1']:.4f}",
                            f"{r['h']:.4f}", f"{r['Lam'] / 8:.4f}", f"{r['u_h']:.3f}"])
-    for key in ("Bb", "F"):
-        ref = 6 if key == "Bb" else 8
-        t["base"][key] = {"ref_cents": pk(base, key, ref)["cents"], "ref_dB": pk(base, key, ref)["dB"]}
+    t["base"] = {"ref_cents": pk(base, "Bb", REF_N)["cents"], "ref_dB": pk(base, "Bb", REF_N)["dB"]}
 
     def summary(c):
-        out = []
-        for key, nlow, nhigh in (("Bb", (2, 3, 4), (8, 9, 10)), ("F", (3, 4, 5), (10, 11, 12))):
-            ref = 6 if key == "Bb" else 8
-            lo = np.mean([pk(c, key, m)["dB"] - pk(base, key, m)["dB"] for m in nlow])
-            hi = np.mean([pk(c, key, m)["dB"] - pk(base, key, m)["dB"] for m in nhigh])
-            out += [f"{pk(c, key, ref)['cents'] - pk(base, key, ref)['cents']:+.1f}", f"{lo:+.2f}", f"{hi:+.2f}"]
-        return out
+        lo = np.mean([pk(c, "Bb", m)["dB"] - pk(base, "Bb", m)["dB"] for m in (2, 3, 4)])
+        hi = np.mean([pk(c, "Bb", m)["dB"] - pk(base, "Bb", m)["dB"] for m in (8, 9, 10)])
+        return [f"{pk(c, 'Bb', REF_N)['cents']:+.1f}", f"{pk(c, 'Bb', REF_N)['cents'] - pk(base, 'Bb', REF_N)['cents']:+.1f}",
+                f"{lo:+.2f}", f"{hi:+.2f}"]
 
     for c in res["cases"]:
         s = c["spec"]
-        if c["part"] == "mp":
-            t["mp"].append([c["group"], c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['h_mm']:.3f}", f"{c['x_h']:.0f}"] + summary(c))
+        if c["part"] in ("mp", "base"):
+            grp = "基準" if c["part"] == "base" else c["group"]
+            t["mp"].append([grp, c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['h_mm']:.3f}", f"{c['x_h']:.0f}" if c["h_mm"] else "–"] + summary(c))
         elif c["part"] == "bell":
             t["bell"].append([c["group"], c["label"], pfmt(s["p"]), f"{s['Lam']:.3f}", f"{c['features']['k']:.3g}",
                               f"{c['rim_deg']:.1f}", f"{c['lam_D']:.2f}"] + summary(c))
@@ -337,7 +343,6 @@ def tables(res, shapes, ratio):
                                and c["spec"]["p"] is not None and abs(c["spec"]["p"] - P_BELL) < 1e-9)["lam_D"]
     t["checks"] = [[n, f"{v:.1e}"] for n, v in F.checks()]
     t["check_str"] = {k: f"{v:.1e}" for k, v in res["check"].items()}
-    t["f_detour"] = res.get("f_detour", 0.0)
     return t
 
 
