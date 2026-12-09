@@ -468,7 +468,7 @@ Bb 管の f'(第6倍音)は #num(tj.base.ref_cents, 1) セント・#num(tj.base.
     $Lambda_D = ln(D'(0)\/D'(L))$ は 1 次の項を含めた径そのものの値。リムはリムの開き角。],
 ) <tab-bell>
 
-#figure(image("fig/bell_shape.png", width: 100%), caption: [ベルの径。左はリムから 400 mm、右は全体(対数軸)。]) <fig-bellshape>
+#figure(image("fig/bell_shape.png", width: 100%), caption: [ベルの径。左はリムから 400 mm、右は全体(対数軸)。黒が基準のベル($p$ = 1.587、$Lambda$ = 7.639)。どれも $Lambda$ = 7.639 で $p$ だけが違う。]) <fig-bellshape>
 #figure(image("fig/bell_abs.png", width: 75%), caption: [ベルを替えたときの Bb 管のピークの高さ(上)と平均律からのずれ(下)。黒が基準のベル($p$ = 1.587、$Lambda$ = 7.639)。吹込管は基準の直線のテーパー。]) <fig-bellabs>
 #figure(image("fig/bell_diff.png", width: 75%), caption: [@fig-bellabs の、基準のベル($p$ = 1.587、$Lambda$ = 7.639)との差。下は f' に対するセントの差。]) <fig-belldiff>
 
