@@ -51,6 +51,54 @@ def pfmt(p):
     return "∞" if p is None or math.isinf(p) else f"{p:.4g}"
 
 
+def phi_k(u, p, k):
+    """φ_p(u; k) を k で直接与える(p = 0 は log 型、p = ∞ は k を κ とした指数型)。"""
+    u = np.asarray(u, float)
+    if math.isinf(p):
+        return np.expm1(-k * u) / math.expm1(-k)
+    if abs(p + 1.0) < 1e-12:
+        return u.copy()
+    return F.phi(u, {"p": p, "Lam": (p + 1.0) * math.log1p(k)})
+
+
+def fig_types():
+    """1.3 の図: (a) k をそろえて p を変える、(b) pk = κ をそろえて p → ∞(指数型への収束)、(c) 双曲線と漸近線。"""
+    u = np.linspace(0, 1, 1001)
+    fig, ax = plt.subplots(1, 3, figsize=(13, 4.2))
+    k = 10.0
+    cmt = plt.get_cmap("plasma")
+    types = ((-1.0, "p = −1(直線)"), (-0.5, "p = −0.5(冪型)"), (1e-9, "p → 0(log 型)"), (0.5, "p = 0.5"),
+             (1.0, "p = 1(双曲線)"), (2.0, "p = 2"), (4.0, "p = 4"))
+    for i, (p, lab) in enumerate(types):
+        ax[0].plot(u, phi_k(u, p, k), color=cmt(i / len(types)), label=lab)
+    ax[0].set_title(f"(a) k = {k:g} で p を変える")
+    kap = 3.0
+    cm = plt.get_cmap("viridis")
+    for i, p in enumerate((0.5, 1.0, 2.0, 4.0, 16.0)):
+        ax[1].plot(u, phi_k(u, p, kap / p), color=cm(i / 5), label=f"p = {p:g}, k = {kap / p:.3g}")
+    ax[1].plot(u, phi_k(u, F.INF, kap), "k--", lw=1.2, label=f"指数型 κ = {kap:g}")
+    ax[1].set_title(f"(b) pk = κ = {kap:g} をそろえて p → ∞")
+    for kk, c in ((1.0, "#9ecae1"), (3.0, "#4292c6"), (10.0, "#08519c")):
+        uu = np.linspace(-1 / kk + 1e-3, 1.6, 2000)
+        ax[2].plot(uu, (1 + kk) * uu / (1 + kk * uu), color=c, lw=0.8, ls=":")
+        ax[2].plot(u, (1 + kk) * u / (1 + kk * u), color=c, lw=1.8, label=f"k = {kk:g}")
+        ax[2].axvline(-1 / kk, color=c, lw=0.6, ls="--")
+        ax[2].axhline(1 + 1 / kk, color=c, lw=0.6, ls="--")
+        ax[2].plot(-1 / kk, 1 + 1 / kk, "o", color=c, ms=3)
+    ax[2].plot([-1.1, 1.6], [2.1, -0.6], "k:", lw=0.6)
+    ax[2].set_xlim(-1.1, 1.6)
+    ax[2].set_ylim(-0.6, 2.1)
+    ax[2].set_aspect("equal")
+    ax[2].set_title("(c) 双曲線 p = 1: 漸近線(破線)と中心(点)")
+    for a in ax:
+        a.set_xlabel("u")
+        a.legend(fontsize=7)
+    ax[0].set_ylabel("φ(u)")
+    fig.tight_layout()
+    fig.savefig(FIG / "types.png", dpi=150)
+    plt.close(fig)
+
+
 def fig_phi_lambda():
     u = np.linspace(0, 1, 2001)
     fig, ax = plt.subplots(2, 2, figsize=(10, 7))
@@ -294,6 +342,7 @@ def tables(res, shapes, ratio):
 
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
+    fig_types()
     fig_phi_lambda()
     fig_dual()
     ratio = fig_scaling()
