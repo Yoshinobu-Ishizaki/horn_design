@@ -77,7 +77,7 @@ $ D(x) = D_0 + (D_1 - D_0) thin phi_p (u), quad phi_p (u; k) = (1 - (1 + k u)^(-
 
 Here $phi_p (0) = 0$ and $phi_p (1) = 1$, and the shape is fixed by the normalized function $phi$ alone.
 The parameters $(a, b, c, p)$ are replaced by the end diameters $(D_0, D_1)$ and two shape parameters $(k, p)$.
-$phi_p$ increases in $u$ and is concave ($phi_p'' < 0$). For a bell ($D_1 < D_0$) the diameter drops quickly near the rim;
+For $k > 0$ and $p > -1$, $phi_p$ increases in $u$ and is concave ($phi_p'' < 0$). For a bell ($D_1 < D_0$) the diameter drops quickly near the rim;
 with $D_1 > D_0$ the same formula describes a mouthpipe (widening from the mouthpiece exit) that opens quickly at the entry and bulges in the middle.
 
 == Limits in $p$
@@ -377,7 +377,7 @@ For $p > -1$, $lambda$ is above its mean on the entry side ($u < 1\/2$); for $p 
 
 $ phi_p (u) = u + Lambda/2 u(1-u) + (dots.c)_(p"-independent") + Lambda^2/(12(p+1)) u(1-u)(1-2u) + O(Lambda^3) $ <eq-expand>
 
-1. *Bulge.* $h = max(phi - u)$ occurs near $u = 1\/2$ and $h = Lambda\/8 + O(Lambda^3)$. Since the flip gives $h(-Lambda) = -h(Lambda)$, there are no even-order terms.
+1. *Bulge.* $h = max(phi - u)$ occurs near $u = 1\/2$ and $h = Lambda\/8 + O(Lambda^3)$. Let $e(Lambda)$ be the signed largest deviation from the straight line; the flip (@sec-sym) changes the sign of $Lambda$ without changing $p$, so $e(-Lambda) = -e(Lambda)$ and there are no even-order terms ($e = h$ for $Lambda > 0$).
    For a mouthpipe, $h_"mm" approx (D_1 - D_0) Lambda \/ 8$: the log form of @sec-imp with $Lambda$ = 0.5 is predicted at 0.281 mm and actually has 0.280 mm.
 2. *The effect of $p$ on the shape* has the form $u(1-u)(1-2u)$ (moving the bulge toward the entry or the exit), and the largest difference from the exponential form is
    $ max abs(phi_p - phi_infinity) approx sqrt(3) / 216 thin Lambda^2 / abs(p+1) $ <eq-c2>
@@ -413,22 +413,23 @@ $ phi_p (u) = u + Lambda/2 u(1-u) + (dots.c)_(p"-independent") + Lambda^2/(12(p+
 == Conditions of the computation
 
 In the bore profile of a virtual horn, only $phi$ of the mouthpipe or of the bell is changed, the input impedance is computed, and the peak heights and pitches of the Bb horn are compared.
-The bore profile is represented as a chain of short conical segments, the input impedance of the joined pipe is computed, and the frequencies and heights of its peaks are read off.
+The bore profile is represented as a chain of short conical segments (about 2 mm long), the input impedance of the joined pipe is computed, and the frequencies and heights of its peaks are read off.
+Viscous and thermal losses at the wall (the formulas of Fletcher and Rossing) and radiation from the open end at the rim (the radiation impedance of an unflanged pipe) are included.
 
-- The horn consists of a mouthpiece, a mouthpipe, tubing mostly of ⌀12 (slides and valve section) and a bell. The Bb horn is 2756.0 mm long, and the total length is not changed (the pitch is not retuned).
-- A right-hand correction (insertion depth 220 mm) is applied to the bell side only. 0–1500 Hz, 24 °C, a' = 442 Hz.
+- The horn consists of a mouthpiece (64 mm long; cup diameter 17.6 mm, throat 4.5 mm, exit 6.5 mm), a mouthpipe, tubing mostly of ⌀12 (slides and valve section) and a bell. The Bb horn is 2756.0 mm long, and the total length is not changed (the pitch is not retuned).
+- The effect of the player's right hand in the bell is approximated by correcting the bore profile within 220 mm of the rim (right-hand correction). Frequencies 0–1500 Hz, air at 24 °C.
 - The mouthpipe is $D = 7.5 + 4.5 thin phi(u)$, $u$ = length from the mouthpiece exit / 450, and ⌀12 beyond.
 - The bell has the form of the example in @sec-derive, $D = D_0 + (D_1 - D_0 - q L) phi_p (u) + q L u$; the linear term $q L u$ is kept and the local perturbation $delta D$ is left out.
   The rim diameter 300 and the position 1450 where it reaches ⌀12 are not changed.
 
 The *base virtual horn*, following the numerical examples of @sec-derive, has a log-form mouthpipe with $Lambda$ = 1.75 and a bell with $p$ = 1.587, $k$ = 18.16 ($Lambda$ = 7.639).
-Its Bb horn f' (6th partial) is at #num(tj.base.ref_cents, 1) cents and #num(tj.base.ref_dB, 2) dB.
+Its Bb horn f' (6th partial; Helmholtz pitch names) is at #num(tj.base.ref_cents, 1) cents and #num(tj.base.ref_dB, 2) dB. Cents are deviations from the nearest note of equal temperament with a' = 442 Hz.
 When mouthpipes are compared the bell is kept at the base, and when bells are compared the mouthpipe is kept at the base.
 Mouthpipes are compared against the straight taper without bulge ($Lambda = 0$) as the reference; bells are compared against the base bell.
 
 The figures first show the peak heights and pitches themselves, then their differences from the reference. The pitch difference is the difference of (cents of each partial − cents of f'),
 which corresponds to the difference in the partial series after retuning the total length to bring f' back.
-In the tables, "f'" is the cents of f' (deviation from equal temperament) and its difference from the reference; "low" and "high" are the mean dB differences of partials 2–4 and 8–10.
+In the tables, "f'" is the cents of f' (deviation from equal temperament) and its difference from the reference; "low" and "mid" are the mean dB differences of partials 2–4 and 8–10. In the text, partials 8–10 are called the "middle partials".
 
 == Mouthpipe
 
@@ -436,7 +437,7 @@ In the tables, "f'" is the cents of f' (deviation from equal temperament) and it
   table(
     columns: 10,
     align: (center, left) + (right,) * 8,
-    ..hd[group][form][$p$][$Lambda$][$h$ [mm]][$x_h$ [mm]][f' [cents]][Δf' [cents]][low [dB]][high [dB]],
+    ..hd[group][form][$p$][$Lambda$][$h$ [mm]][$x_h$ [mm]][f' [cents]][Δf' [cents]][low [dB]][mid [dB]],
     ..tj.mp.flatten().map(en),
   ),
   caption: [Bb horn values for different mouthpipe $phi$ (differences from the straight taper; the bell is the base bell throughout). Group a: log form with $Lambda$ varied; b: $p$ varied at equal $Lambda$;
@@ -456,7 +457,7 @@ In the tables, "f'" is the cents of f' (deviation from equal temperament) and it
 2. *Pitch.* f' rises by about 6.5 cents per unit $Lambda$. Relative to f', the lower the partial the more it drops (the 2nd partial by −45 cents at $Lambda$ = 3),
    and partials above the 8th drop uniformly by 15–25 cents at $Lambda$ = 3.
 3. *Even at equal $Lambda$, $p$ makes a difference of about 0.6 dB* (group b). At $Lambda$ = 1.75 the hyperbola is nearly the same as the log form (within 0.1 dB);
-   the exponential form raises the high partials 0.3 dB less, and the quadratic lowers the low partials 0.4 dB less and raises the high partials 0.6 dB less. At $Lambda$ = 3 the differences grow.
+   the exponential form raises the middle partials 0.3 dB less, and the quadratic lowers the low partials 0.4 dB less and raises the middle partials 0.6 dB less. At $Lambda$ = 3 the differences grow.
 4. *Even at equal $h$, differences remain, ordered by the bulge position $x_h$* (group c). The rise of partials 8–10 is
    +1.35 dB at $x_h$ = 130 ($p = -0.5$), +1.14 at 162 (log), +1.01 at 178 (hyperbola), +0.86 at 193 (exponential) and +0.60 at 225 (quadratic): about −0.008 dB/mm.
    The rise of f' follows the same order, +12.2 → +8.7 cents. The closer the bulge is to the entry, the larger the effect.
@@ -469,7 +470,7 @@ In the tables, "f'" is the cents of f' (deviation from equal temperament) and it
   table(
     columns: 11,
     align: (center, left) + (right,) * 9,
-    ..hd[group][form][$p$][$Lambda$][$k$][rim [°]][$Lambda_D$][f' [cents]][Δf' [cents]][low [dB]][high [dB]],
+    ..hd[group][form][$p$][$Lambda$][$k$][rim [°]][$Lambda_D$][f' [cents]][Δf' [cents]][low [dB]][mid [dB]],
     ..tj.bell.flatten().map(en),
   ),
   caption: [Bb horn values for different bell $phi_p$. The mouthpipe is the base log form with $Lambda$ = 1.75 throughout. Differences are from the base bell ($p$ = 1.587, $Lambda$ = 7.639).
@@ -484,10 +485,11 @@ In the tables, "f'" is the cents of f' (deviation from equal temperament) and it
 *Findings*
 
 1. *For a bell, shapes differ greatly even at equal $Lambda$.* At $Lambda$ = 7.64, changing $p$ from 0.5 to $infinity$ moves the rim opening angle from 83.4° to 36.9°,
-   and Bb f' moves from the base by −55 cents ($p$ = 0.5) to +56 cents ($p$ = 4). The larger $p$ (the less open the rim), the lower the high partials; for the exponential form (rim 36.9°) partials 8–10 drop by 5.1 dB.
+   and Bb f' moves from the base by −55 cents ($p$ = 0.5) to +56 cents ($p$ = 4). The larger $p$ (the less open the rim), the lower the partials above the 8th; for the exponential form (rim 36.9°) partials 8–10 drop by 5.1 dB.
    As in @sec-small, at $Lambda approx 7.6$ it is $p$ that fixes the main part of the shape.
-2. The bell design conditions (rim angle, an intermediate diameter, the position where it reaches ⌀12) correspond one to one to $(Lambda, p)$.
-   For a bell one cannot say "same $Lambda$, similar sound"; one has to think in terms of the pair $(Lambda, p)$, or of the rim angle and the shape of the throat.
+2. With the end diameters and the length fixed, the bell shape is fixed by the two numbers $(Lambda, p)$, so two design conditions (the rim angle and one intermediate diameter, for example) fix $(Lambda, p)$
+   (in the range studied here, the rim angle changes monotonically with $p$ at fixed $Lambda$).
+   For a bell one cannot say "same $Lambda$, similar sound"; one has to think in terms of the pair $(Lambda, p)$, or of the rim angle and the shape of the throat (the narrow side of the bell, roughly 200–700 mm from the rim).
 
 = Relation to the Webster equation <sec-webster>
 
@@ -573,11 +575,11 @@ Near the entry, however, $n$ departs far from 1 and the wavenumber changes abrup
   table(
     columns: 8,
     align: (left, right, right, right, right, right, right, right),
-    ..hd[form][$p$][$f_c$ at rim [Hz]][turning pt. 2nd [mm]][turning pt. 6th [mm]][turning pt. 10th [mm]][Δf' [cents]][high [dB]],
+    ..hd[form][$p$][$f_c$ at rim [Hz]][turning pt. 2nd [mm]][turning pt. 6th [mm]][turning pt. 10th [mm]][Δf' [cents]][mid [dB]],
     ..tj.webster.bell.flatten().map(en),
   ),
   caption: [Local cutoff of the bell ($Lambda$ = 7.639). The turning point is the distance from the rim at which $f_c(x)$ equals the frequency of that partial (farther from the rim, $f_c$ falls below it).
-    Δf' and "high" (dB of partials 8–10) are differences from the base bell of @sec-imp.],
+    Δf' and "mid" (dB of partials 8–10) are differences from the base bell of @sec-imp.],
 ) <tab-webbell>
 
 In the bell, $U$ increases toward the rim and forms a barrier (@fig-webster (c)). A wave of frequency $f$, coming from the mouthpiece side, is reflected near the point where $f_c(x) = f$ (the turning point).
@@ -611,7 +613,7 @@ The computations of @sec-imp include them, so the explanation here is only for u
   align: (left, left, left),
   ..hd[][mouthpipe ($Lambda tilde 1$–$3$)][bell ($Lambda tilde 7$–$8$)],
   [what fixes the shape], [$Lambda$ at first order; $p$ moves the bulge at order $Lambda^2$], [both $Lambda$ and $p$; $p$ changes the main part of the shape],
-  [shape difference due to $p$], [about 0.1–0.3 mm], [tens of degrees in rim angle],
+  [shape difference due to $p$], [about 0.1–0.3 mm at $Lambda$ = 1.75], [tens of degrees in rim angle],
   [acoustic effect (Bb horn)], [$Lambda$: per unit, f' about +6.5 cents, low partials about −1 dB, middle partials about +0.7 dB. $p$ (bulge position): about 0.6 dB in the middle partials], [at equal $Lambda$, $p$ = 0.5–4 moves f' by −55 to +56 cents; the exponential form lowers the middle partials by 5 dB],
   [convenient description], [$(Lambda, p)$, or $(h, x_h)$], [$(Lambda, p)$ ↔ rim angle and throat shape],
 )
