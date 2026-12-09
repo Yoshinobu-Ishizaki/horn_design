@@ -54,6 +54,10 @@ EN = [  # 長いものから順に置き換える
     (": p による違い", ": effect of p"), ("(c) ベル", "(c) bell"), ("局所カットオフ", "local cutoff"),
     ("周波数換算 [Hz]", "as frequency [Hz]"), ("ベル(リムから 400 mm)", "bell (400 mm from the rim)"),
     ("ベル全体(対数軸)", "whole bell (log axis)"), ("(基準)", " (base)"), ("(リム ", " (rim "), ("°)", "°)"),
+    ("x [mm](マウスピースのリムから)", "x [mm] (from the mouthpiece rim)"), ("感度 [セント/mm](δS/S = 1 を 1 mm)", "sensitivity [cents/mm] (δS/S = 1 over 1 mm)"),
+    ("(a) 断面積を太くしたときの感度(灰色: 吹込管、破線: 膨らみの位置)", "(a) sensitivity to widening (gray: mouthpipe, dashed: bulge position)"), (" 倍音", " partial"),
+    ("直線のテーパーとの音程の差 [セント]", "pitch difference from the linear taper [cents]"), ("(b) 計算(実線)と摂動の予測(破線)", "(b) computed (solid) and perturbation estimate (dashed)"),
+    ("計算 [セント]", "computed [cents]"), ("摂動の予測 [セント]", "perturbation estimate [cents]"), ("(c) 全ケース・全倍音(色は Λ)", "(c) all cases and partials (color: Λ)"),
     ("第", "#"), ("(直線)", " (linear)"), ("(双曲線)", " (hyperbola)"), ("(冪型)", " (power)"), ("(log 型)", " (log)"),
 ]
 JA = re.compile(r"[぀-ヿ一-鿿]")
@@ -499,6 +503,57 @@ def fig_webster(res):
     return {"mp": rows_mp, "bell": rows_bell, "f_partials": [round(v, 1) for v in fn]}
 
 
+
+def fig_perturb():
+    """断面積の摂動による音程の予測(perturb.py)と計算の比較。"""
+    r = json.loads((HERE / "result_perturb.json").read_text())
+    ns = r["n"]
+    fig, ax = plt.subplots(1, 3, figsize=(14, 4.2))
+    cm = plt.get_cmap("plasma")
+    for i, (n, d) in enumerate(r["sens"].items()):
+        ax[0].plot(d["x"], d["g"], color=cm(i / len(r["sens"])), label=f"第{n} 倍音")
+    ax[0].axhline(0, color="k", lw=0.6)
+    ax[0].axvspan(r["x_mouthpipe_start"], r["x_mouthpipe_start"] + 450, color="0.9", zorder=0)
+    ax[0].set_xlim(0, 900)
+    ax[0].set_ylim(-1.0, 1.5)
+    ax[0].axvline(r["x_mouthpipe_start"] + 162.5, color="0.4", lw=0.8, ls="--")
+    ax[0].set_xlabel("x [mm](マウスピースのリムから)")
+    ax[0].set_ylabel("感度 [セント/mm](δS/S = 1 を 1 mm)")
+    ax[0].set_title("(a) 断面積を太くしたときの感度(灰色: 吹込管、破線: 膨らみの位置)")
+    ax[0].legend(fontsize=7)
+    sel = [c for c in r["cases"] if (c["group"] == "a" and c["Lam"] in (1.0, 1.75, 3.0)) or (c["group"] == "b" and c["Lam"] == 1.75 and c["label"] in ("exp", "quadratic"))]
+    for c in sel:
+        col = COL.get(math.inf if c["p"] is None else c["p"], "k") if c["group"] == "b" else plt.get_cmap("viridis")(c["Lam"] / 3.2)
+        lab = f"{c['label']} Λ {c['Lam']:g}"
+        ax[1].plot(ns, c["calc"], "o-", ms=2.5, lw=1, color=col, label=lab)
+        ax[1].plot(ns, c["pred"], "--", lw=1, color=col)
+    ax[1].axhline(0, color="k", lw=0.6)
+    ax[1].set_xticks(ns)
+    ax[1].set_xlabel("倍音(Bb 管)")
+    ax[1].set_ylabel("直線のテーパーとの音程の差 [セント]")
+    ax[1].set_title("(b) 計算(実線)と摂動の予測(破線)")
+    ax[1].legend(fontsize=7)
+    for c in r["cases"]:
+        col = plt.get_cmap("viridis")(c["Lam"] / 3.2)
+        ax[2].plot(c["calc"], c["pred"], "o", ms=3, color=col, alpha=0.8)
+    lim = [-30, 40]
+    ax[2].plot(lim, lim, "k-", lw=0.6)
+    ax[2].set_xlim(lim)
+    ax[2].set_ylim(lim)
+    ax[2].set_aspect("equal")
+    ax[2].set_xlabel("計算 [セント]")
+    ax[2].set_ylabel("摂動の予測 [セント]")
+    ax[2].set_title("(c) 全ケース・全倍音(色は Λ)")
+    fig.tight_layout()
+    save(fig, "perturb.png")
+    allc = np.array([v for c in r["cases"] for v in c["calc"]])
+    allp = np.array([v for c in r["cases"] for v in c["pred"]])
+    small = [c for c in r["cases"] if c["Lam"] <= 1.75 + 1e-9]
+    e_small = max(abs(a - b) for c in small for a, b in zip(c["calc"], c["pred"]))
+    e_all = float(np.abs(allc - allp).max())
+    return {"err_small": e_small, "err_all": e_all, "corr": float(np.corrcoef(allc, allp)[0, 1])}
+
+
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
     fig_types()
@@ -512,6 +567,7 @@ def main() -> None:
     fig_bell(res)
     t = tables(res, shapes, ratio)
     t["webster"] = fig_webster(res)
+    t["perturb"] = fig_perturb()
     (HERE / "tables.json").write_text(json.dumps(t, ensure_ascii=False, indent=1), encoding="utf-8")
     print("ratio (numeric / 2nd-order prediction at Λ = 0.01):", {k: round(v, 4) for k, v in ratio.items()})
     print(f"-> {FIG}, tables.json")

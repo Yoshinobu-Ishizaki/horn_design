@@ -51,6 +51,7 @@
     At equal $Lambda$, $p$ moves the bulge and changes the middle partials by up to 0.6 dB. For the bell, changing $p$ at equal $Lambda$ moves the rim (bell exit) angle over 37–83° and f' by −55 to +56 cents from the base (@sec-imp).
   + The horn function of the Webster equation is $U = D''\/D = -(lambda\/L)(D'\/D)$, so the slope decay rate $lambda$ links directly to the acoustic potential (zero for a cone).
     For the bell, $p$ sets the height of the barrier at the rim and the position of the turning points, which explains the trends of pitch and peak height (@sec-webster).
+    The pitch change caused by bulging the mouthpipe is predicted within 1–2 cents by an area perturbation (Rayleigh quotient); f' rises because the bulge lies on the particle-velocity-antinode side of f' (@sec-perturb).
 ]
 
 = From the inverse-power form to $phi(u)$ <sec-derive>
@@ -347,6 +348,8 @@ The flip followed by the duality is the inverse function (exchange of $u$ and $p
 
 = Expansion for small $Lambda$ <sec-small>
 
+== Expansion of $lambda$ and $phi$
+
 We look at how the slope decay rate $lambda(u)$ behaves when $Lambda$ is small. Fix $p$ and let $a = p + 1$; @eq-lamk reads
 
 $ lambda(u) = (a k)/(1 + k u), quad k = e^(Lambda\/a) - 1 $
@@ -395,7 +398,7 @@ $ phi_p (u) = u + Lambda/2 u(1-u) + (dots.c)_(p"-independent") + Lambda^2/(12(p+
     Right: bulge $h$. For $Lambda lt.tilde 1$ all $p$ follow $Lambda\/8$; for large $Lambda$ they separate by $p$. $p = -1\/2$ and the quadratic, and log and exponential, are dual pairs with the same $h$.],
 ) <fig-scaling>
 
-= Table of shape features <sec-table>
+== Shape features at equal $Lambda$ <sec-table>
 
 #figure(
   table(
@@ -564,10 +567,10 @@ Near the entry, however, $n$ departs far from 1 and the wavenumber changes abrup
 - Changing $p$ at equal $Lambda$ changes the shape of the well greatly ($p = -0.5$ is deep and concentrated at the entry, the quadratic is shallow and flat).
   That $p$ affects both the low and the middle partials is presumably because the different well shapes weigh differently at each frequency.
 - Limitation: in perturbation theory, a change $delta U$ of the potential shifts the eigenvalue $k_n^2$ by the mean of $delta U$ weighted by $psi_n^2$.
-  A well ($delta U < 0$) tends to lower resonances, but in the computation bulging raises f', and partials above the 8th go down relative to f'.
+  A well ($delta U < 0$) tends to lower resonances, but in the computation bulging raises f'.
   Because the mouthpipe sits right after the mouthpiece (a closed end), the substitution $P = psi\/D$ makes the end condition itself contain $D'$,
   and the entry well is as deep as frequencies near f' and cannot be treated as a perturbation, the direction of the pitch change is not determined by $U$ alone.
-  What $U$ tells us is only up to which frequency band the shape has an effect.
+  What $U$ tells us is only up to which frequency band the shape has an effect; the direction and size of the pitch change are well explained by the area perturbation of @sec-perturb below.
 
 == Bell: barrier and turning points
 
@@ -603,6 +606,42 @@ Near the rim $U$ changes rapidly and the premise of the approximation breaks dow
    At $Lambda approx 7.6$, as in @sec-small, $p$ changes the distribution of $lambda$ greatly, so the height and spread of the barrier, that is, the positions of the turning points, are fixed mostly by $p$.
    In bell design, reading the pair $(Lambda, p)$ as "the height of the barrier at the rim ($f_c(0)$)" and "the spread of the barrier (positions of the turning points)" makes the acoustic meaning easier to grasp.
 
+== Mouthpipe pitch: area perturbation <sec-perturb>
+
+In @sec-imp, bulging the mouthpipe raised f' and lowered the 2nd partial. Since $U$ of @sec-webster could not explain this direction,
+here we treat the Webster equation @eq-webster with the cross-section $S$ as it is, and estimate how much a small change of the cross-section moves the resonance frequencies.
+
+*Rayleigh quotient.* Multiplying @eq-webster by $S$ gives $(S P')' + k^2 S P = 0$. Multiplying by $P$, integrating over the whole pipe and integrating by parts,
+the boundary terms vanish at the closed end (mouthpiece rim, $P' = 0$) and the open end ($P approx 0$, radiation neglected), and
+
+$ k^2 = (integral S P'^2 dif x)/(integral S P^2 dif x) $ <eq-rayleigh>
+
+(the Rayleigh quotient). A resonance $k^2$ is a stationary value of this quotient, so when $S$ is changed to $S + delta S$, the change of $P$ does not change the quotient to first order. Hence
+
+$ (delta k)/k = (integral delta S (P'^2 - k^2 P^2) dif x)/(2 k^2 integral S P^2 dif x) $ <eq-perturb>
+
+$P'^2$ measures the particle velocity (kinetic energy) and $k^2 P^2$ the pressure (potential energy). *Widening at a velocity antinode (pressure node) raises the resonance; widening at a pressure antinode lowers it.*
+This is the well-known rule of bore perturbation in musical acoustics. Unlike the case of $U$, @eq-perturb contains the condition at the closed end as it is.
+
+*How the estimate is made.* For the reference pipe (with the straight-taper mouthpipe), with the mouthpiece rim as the closed end, the Webster equation is integrated numerically at the frequency of each peak found in @sec-imp
+to obtain $P(x)$ (losses are left out; radiation enters only through the frequency).
+The difference of cross-section $delta S$ of the bulged mouthpipe is put into @eq-perturb to predict the pitch change of each partial.
+
+#figure(image("fig_en/perturb.png", width: 100%),
+  caption: [(a) Sensitivity of pitch to a relative change $delta S\/S$ of the cross-section, $S (P'^2 - k^2 P^2)\/(2 k^2 integral S P^2 dif x)$ (cents/mm); positive means widening raises the pitch. Gray: the mouthpipe; dashed: the bulge position of the log form with $Lambda$ = 1.75.
+    (b) Pitch difference from the straight taper: solid, computation of @sec-imp; dashed, prediction of @eq-perturb. (c) Computation versus prediction for all mouthpipe cases and partials.]) <fig-perturb>
+
+1. *The prediction agrees well with the computation.* For all cases with $Lambda <= 1.75$ and all partials the difference is within #num(tj.perturb.err_small, 1) cents, and within #num(tj.perturb.err_all, 1) cents up to $Lambda$ = 3 (correlation coefficient #num(tj.perturb.corr, 3)).
+   For example, for the log form with $Lambda$ = 1.75, the 2nd partial is predicted at −15.4 and computed at −15.5 cents, and f' at +13.0 and +11.6 cents.
+   For large $Lambda$ the prediction comes out somewhat large (a first-order estimate departs when $delta S$ is large).
+2. *Why f' rises.* At the top of the bulge (about 226 mm from the mouthpiece rim) the sensitivities are −0.28 for the 2nd partial, +0.25 for the 4th, +0.51 for f', −0.12 for the 8th and −0.56 cents/mm for the 10th (@fig-perturb (a)).
+   For the 2nd partial the whole mouthpipe lies on the pressure-antinode side near the closed end, so widening lowers it. For f' the middle of the mouthpipe comes near the first pressure node (velocity antinode), so widening there raises it.
+   This is why bulging lowers the low partials and raises f'. Above the 8th partial the sign of the sensitivity changes several times within the mouthpipe, so the effects cancel and stay small.
+3. *$Lambda$ and $p$.* As in @sec-small, the bulge $delta S$ is proportional to $Lambda$ to first order, so the pitch change is nearly proportional to $Lambda$ ("f' about +6.5 cents per unit $Lambda$" in @sec-imp).
+   $p$ moves the bulge and changes where it sits on the sensitivity distribution, so the pitch differs even at equal $Lambda$ or equal $h$ (groups b and c of @sec-imp).
+4. The refractive-index view of @sec-webster shows that lower frequencies are affected more strongly but does not fix the direction of the pitch change; the direction and size are fixed by this area perturbation.
+   Changes of the peak heights (dB) involve losses and radiation and are not treated by this estimate.
+
 The discussion here covers only one-dimensional waves in the pipe; radiation from the rim, the right hand and wall losses are not included.
 The computations of @sec-imp include them, so the explanation here is only for understanding the trends.
 
@@ -626,3 +665,5 @@ The computations of @sec-imp include them, so the explanation here is only for u
 - When a shape is fixed by the end diameters and one intermediate diameter, $p$ need not be fixed for a mouthpipe (the shape barely changes), but must also be fixed for a bell. This difference is explained by the size of $Lambda^2\/(p+1)$ in @eq-expand (@sec-small).
 - The horn function of the Webster equation can be written with the slope decay rate as $U = -(lambda\/L)(D'\/D)$, zero for a cone ($lambda = 0$).
   It forms a deep well at the entry of the mouthpipe and a barrier at the rim of the bell, and the trends of the bell's pitch and peak heights are explained by the height of the barrier and the positions of the turning points.
+- The pitch changes of the mouthpipe are explained by the area perturbation from the Rayleigh quotient of the Webster equation, $delta k\/k = integral delta S (P'^2 - k^2 P^2) dif x \/ (2k^2 integral S P^2 dif x)$.
+  The bulge lies on the pressure-antinode side for the low partials and on the particle-velocity-antinode side for f', so the low partials go down and f' goes up. The effect of $p$ comes from moving the bulge over this sensitivity distribution.

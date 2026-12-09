@@ -7,6 +7,7 @@
 ```
 uv run python impedance/profile_function/families.py   # 式の数値での確認(差の最大を表示)
 uv run python impedance/profile_function/sweep.py      # 入力インピーダンス(Bb 管、約 30 秒)→ result_sweep.json
+uv run python impedance/profile_function/perturb.py    # 断面積の摂動による音程の予測 → result_perturb.json
 uv run python impedance/profile_function/analysis.py   # 表(tables.json)と図(fig/*.png)
 typst compile --root . doc/profile_function/profile_function.typ
 typst compile --root . doc/profile_function/profile_function_en.typ
