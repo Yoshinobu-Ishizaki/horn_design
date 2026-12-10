@@ -47,7 +47,7 @@
   + The duality that reflects the graph across the anti-diagonal keeps $Lambda$ and $h$ and maps $p$ to $1\/p$: log ↔ exponential, $p = -1\/2$ ↔ quadratic, and the hyperbola is self-dual (@sec-sym).
   + For small $Lambda$, $phi approx u + Lambda/2 u(1-u)$ for every $p$. The effect of $p$ is of order $Lambda^2$; the largest difference from the exponential form is $sqrt(3) Lambda^2 \/ (216 abs(p+1))$.
     This is why $p$ matters little for a mouthpipe ($Lambda tilde 1.75$) and a lot for a bell ($Lambda approx 7.6$) (@sec-small).
-  + Input impedance of the Bb horn of a virtual horn: for the mouthpipe, the bulge $Lambda$ away from a straight taper is the main control; per unit $Lambda$, f' rises by about 6.5 cents, low partials drop by about 1 dB and middle partials rise by about 0.7 dB.
+  + Input impedance of the Bb horn of a virtual horn: for the mouthpipe, the bulge $Lambda$ away from a straight taper is dominant; per unit $Lambda$, f' rises by about 6.5 cents, low partials drop by about 1 dB and middle partials rise by about 0.7 dB.
     At equal $Lambda$, $p$ moves the bulge and changes the middle partials by up to 0.6 dB. For the bell, changing $p$ at equal $Lambda$ moves the rim (bell exit) angle over 37–83° and f' by −55 to +56 cents from the base (@sec-imp).
   + The horn function of the Webster equation is $U = D''\/D = -(lambda\/L)(D'\/D)$, so the slope decay rate $lambda$ links directly to the acoustic potential (zero for a cone).
     For the bell, $p$ sets the height of the barrier at the rim and the position of the turning points, which explains the trends of pitch and peak height (@sec-webster).
@@ -527,7 +527,7 @@ $ U(x) = - lambda(u)/L dot (D'(x))/(D(x)) $ <eq-webU>
    This is acoustic support for choosing the slope decay $Lambda$ as the bulge measure.
 2. *Sign.* For a concave shape ($lambda > 0$) widening like a mouthpipe ($D' > 0$), $U < 0$ (a well); narrowing like a bell (seen from the rim, $D' < 0$), $U > 0$ (a barrier).
 3. *For small $Lambda$, $U$ is proportional to $Lambda$ and independent of $p$.* From $lambda approx Lambda$ in @eq-lamexp, $U approx -(Lambda\/L) D'\/D$;
-   $p$ enters $U$ only at order $Lambda^2$. This agrees with $Lambda$ being the main control for the mouthpipe and $p$ having a small effect (@sec-imp).
+   $p$ enters $U$ only at order $Lambda^2$. This agrees with $Lambda$ being dominant for the mouthpipe and $p$ having a small effect (@sec-imp).
 4. *Relation to exactly solvable shapes.* For a pure exponential horn $D = A e^(-beta x)$, $lambda\/L = beta$ and $D'\/D = -beta$, so $U = beta^2$ (constant: the cutoff of the exponential horn).
    For a pure Bessel horn $D = a (x+b)^(-p)$, $lambda\/L = (p+1)\/(x+b)$ and $D'\/D = -p\/(x+b)$, so $U = p(p+1)\/(x+b)^2$.
    Our $phi_p$ carries an offset in the limiting diameter $c$, so $U$ is not exactly of these forms, but near the rim, where $c$ is small compared with the diameter, it is close to a Bessel horn.
