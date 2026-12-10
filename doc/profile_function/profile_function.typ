@@ -611,14 +611,39 @@ $K^2 < 0$ の側では指数関数的に減衰するので、$K = 0$ の点(反�
 @sec-imp では、吹込管を膨らませると f' が上がり、第2 倍音は下がった。@sec-webster の $U$ ではこの向きが説明できなかったので、
 ここでは Webster 方程式 @eq-webster を断面積 $S$ のまま扱い、断面積の小さな変化が共鳴の周波数をどれだけ動かすかを見積もる。
 
-*レイリー商*。@eq-webster に $S$ を掛けると $(S P')' + k^2 S P = 0$。両辺に $P$ を掛けて管の全長で積分し、部分積分すると、
-閉じた端(マウスピースのリム、$P' = 0$)と開いた端($P approx 0$、放射を無視)では境界の項が消えて
+*レイリー商*。@eq-webster に $S$ を掛けると
+
+$ (S P')' + k^2 S P = 0 $ <eq-webster-s>
+
+となる。両辺に $P$ を掛けて管の全長 $0 <= x <= ell$ で積分し、第1項を部分積分すると
+
+$ integral_0^ell (S P')' P dif x = [S P' P]_0^ell - integral_0^ell S P'^2 dif x $
+
+である。境界の項は、閉じた端 $x = 0$(マウスピースのリム)では $P' = 0$、開いた端 $x = ell$ では $P approx 0$(放射を無視)なので、どちらも消える。残りを整理すると
 
 $ k^2 = (integral S P'^2 dif x)/(integral S P^2 dif x) $ <eq-rayleigh>
 
-となる(レイリー商)。共鳴の $k^2$ はこの商の停留値なので、$S$ を $S + delta S$ に変えたとき、$P$ の変化は 1 次では商を変えない。したがって
+となる(レイリー商)。分子は粒子速度の 2 乗を断面積で重み付けした量、分母は音圧の 2 乗を同じく重み付けした量である。
+
+*摂動*。断面積を $S -> S + delta S$ と変えると、共鳴の波形も $P -> P + delta P$、波数も $k^2 -> k^2 + delta(k^2)$ と変わる。
+@eq-rayleigh の分子を $N = integral S P'^2 dif x$、分母を $M = integral S P^2 dif x$ と書くと、1 次の変化は
+
+$ delta N = integral delta S thin P'^2 dif x + 2 integral S P' delta P' dif x, quad delta M = integral delta S thin P^2 dif x + 2 integral S P thin delta P dif x $
+
+で、$k^2 = N\/M$ から $delta(k^2) = (delta N - k^2 delta M)\/M$。この中の $delta P$ を含む項をまとめて、$delta P'$ の項を部分積分すると
+
+$ 2 integral S P' delta P' dif x - 2 k^2 integral S P thin delta P dif x = 2 [S P' delta P]_0^ell - 2 integral ((S P')' + k^2 S P) delta P dif x $
+
+となる。右辺の積分は @eq-webster-s により 0。境界の項も、$x = 0$ では $P' = 0$、$x = ell$ では変えた後の波形も $P + delta P approx 0$ なので $delta P = 0$ となり、消える。
+つまり *波形の変化 $delta P$ は 1 次では $k^2$ を変えない*(共鳴の $k^2$ がレイリー商の停留値であるということ)。残るのは $delta S$ を直接含む項だけで
+
+$ delta(k^2) = (integral delta S (P'^2 - k^2 P^2) dif x)/(integral S P^2 dif x) $
+
+である。$delta(k^2) = 2 k thin delta k$ で両辺を $2 k^2$ で割ると
 
 $ (delta k)/k = (integral delta S (P'^2 - k^2 P^2) dif x)/(2 k^2 integral S P^2 dif x) $ <eq-perturb>
+
+を得る。周波数は $k$ に比例するので、音程の変化はセントで $(1200\/ln 2) thin delta k\/k$ である。
 
 $P'^2$ は粒子速度(運動エネルギー)、$k^2 P^2$ は音圧(位置エネルギー)の大きさを表す。*粒子速度の腹(音圧の節)で太くすると共鳴は上がり、音圧の腹で太くすると下がる*。
 これは管楽器の音響学でよく知られた、内径の摂動の規則である。$U$ の場合と違い、@eq-perturb には閉じた端の条件がそのまま入っている。

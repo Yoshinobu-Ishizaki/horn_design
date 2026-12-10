@@ -611,14 +611,39 @@ Near the rim $U$ changes rapidly and the premise of the approximation breaks dow
 In @sec-imp, bulging the mouthpipe raised f' and lowered the 2nd partial. Since $U$ of @sec-webster could not explain this direction,
 here we treat the Webster equation @eq-webster with the cross-section $S$ as it is, and estimate how much a small change of the cross-section moves the resonance frequencies.
 
-*Rayleigh quotient.* Multiplying @eq-webster by $S$ gives $(S P')' + k^2 S P = 0$. Multiplying by $P$, integrating over the whole pipe and integrating by parts,
-the boundary terms vanish at the closed end (mouthpiece rim, $P' = 0$) and the open end ($P approx 0$, radiation neglected), and
+*Rayleigh quotient.* Multiplying @eq-webster by $S$ gives
+
+$ (S P')' + k^2 S P = 0 . $ <eq-webster-s>
+
+Multiplying both sides by $P$, integrating over the whole pipe $0 <= x <= ell$ and integrating the first term by parts,
+
+$ integral_0^ell (S P')' P dif x = [S P' P]_0^ell - integral_0^ell S P'^2 dif x . $
+
+The boundary term vanishes at both ends: at the closed end $x = 0$ (mouthpiece rim) $P' = 0$, and at the open end $x = ell$ $P approx 0$ (radiation neglected). Rearranging the rest,
 
 $ k^2 = (integral S P'^2 dif x)/(integral S P^2 dif x) $ <eq-rayleigh>
 
-(the Rayleigh quotient). A resonance $k^2$ is a stationary value of this quotient, so when $S$ is changed to $S + delta S$, the change of $P$ does not change the quotient to first order. Hence
+(the Rayleigh quotient). The numerator is the squared particle velocity weighted by the cross-section, the denominator the squared pressure weighted in the same way.
 
-$ (delta k)/k = (integral delta S (P'^2 - k^2 P^2) dif x)/(2 k^2 integral S P^2 dif x) $ <eq-perturb>
+*Perturbation.* When the cross-section is changed as $S -> S + delta S$, the standing wave also changes as $P -> P + delta P$ and the wavenumber as $k^2 -> k^2 + delta(k^2)$.
+Writing the numerator of @eq-rayleigh as $N = integral S P'^2 dif x$ and the denominator as $M = integral S P^2 dif x$, the first-order changes are
+
+$ delta N = integral delta S thin P'^2 dif x + 2 integral S P' delta P' dif x, quad delta M = integral delta S thin P^2 dif x + 2 integral S P thin delta P dif x , $
+
+and $k^2 = N\/M$ gives $delta(k^2) = (delta N - k^2 delta M)\/M$. Collecting the terms with $delta P$ and integrating the $delta P'$ term by parts,
+
+$ 2 integral S P' delta P' dif x - 2 k^2 integral S P thin delta P dif x = 2 [S P' delta P]_0^ell - 2 integral ((S P')' + k^2 S P) delta P dif x . $
+
+The integral on the right is 0 by @eq-webster-s. The boundary term also vanishes: $P' = 0$ at $x = 0$, and at $x = ell$ the changed wave also satisfies $P + delta P approx 0$, so $delta P = 0$.
+That is, *the change of the wave shape $delta P$ does not change $k^2$ to first order* (this is what it means that a resonance $k^2$ is a stationary value of the Rayleigh quotient). Only the terms that contain $delta S$ directly remain:
+
+$ delta(k^2) = (integral delta S (P'^2 - k^2 P^2) dif x)/(integral S P^2 dif x) . $
+
+With $delta(k^2) = 2 k thin delta k$, dividing both sides by $2 k^2$ gives
+
+$ (delta k)/k = (integral delta S (P'^2 - k^2 P^2) dif x)/(2 k^2 integral S P^2 dif x) . $ <eq-perturb>
+
+Since the frequency is proportional to $k$, the pitch change in cents is $(1200\/ln 2) thin delta k\/k$.
 
 $P'^2$ measures the particle velocity (kinetic energy) and $k^2 P^2$ the pressure (potential energy). *Widening at a velocity antinode (pressure node) raises the resonance; widening at a pressure antinode lowers it.*
 This is the well-known rule of bore perturbation in musical acoustics. Unlike the case of $U$, @eq-perturb contains the condition at the closed end as it is.
