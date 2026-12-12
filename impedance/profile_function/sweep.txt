@@ -1,0 +1,27 @@
+check: bell 1.3e-13 mm, mouthpipe 1.8e-15 mm; bell Λ = 7.638596, k = 18.157343
+base base log        Λ 1.7500  h 0.945 mm at 162.5  Bb f' +2.7 86.90 dB
+a    mp   linear     Λ 0.0000  h 0.000 mm at 0.0  Bb f' -9.0 86.05 dB
+a    mp   log        Λ 0.5000  h 0.280 mm at 206.3  Bb f' -6.3 86.49 dB
+a    mp   log        Λ 1.0000  h 0.555 mm at 188.1  Bb f' -2.9 86.79 dB
+a    mp   log        Λ 1.7500  h 0.945 mm at 162.5  Bb f' +2.7 86.90 dB
+a    mp   log        Λ 2.5000  h 1.299 mm at 139.8  Bb f' +7.8 86.67 dB
+a    mp   log        Λ 3.0000  h 1.511 mm at 126.4  Bb f' +10.5 86.40 dB
+b    mp   p=-0.5     Λ 1.7500  h 0.792 mm at 145.8  Bb f' +1.1 86.59 dB
+b    mp   hyperbola  Λ 1.7500  h 0.969 mm at 176.6  Bb f' +2.5 87.10 dB
+b    mp   exp        Λ 1.7500  h 0.945 mm at 193.0  Bb f' +1.5 87.27 dB
+b    mp   quadratic  Λ 1.7500  h 0.792 mm at 225.0  Bb f' -1.9 87.33 dB
+b    mp   p=-0.5     Λ 3.0000  h 1.018 mm at 123.2  Bb f' +4.2 86.31 dB
+b    mp   hyperbola  Λ 3.0000  h 1.613 mm at 144.4  Bb f' +11.8 86.81 dB
+b    mp   exp        Λ 3.0000  h 1.511 mm at 172.5  Bb f' +9.8 87.39 dB
+b    mp   quadratic  Λ 3.0000  h 1.018 mm at 225.0  Bb f' +0.5 87.65 dB
+c    mp   p=-0.5     Λ 2.4433  h 0.945 mm at 130.5  Bb f' +3.2 86.42 dB
+c    mp   hyperbola  Λ 1.7057  h 0.945 mm at 177.7  Bb f' +2.2 87.09 dB
+c    mp   exp        Λ 1.7500  h 0.945 mm at 193.0  Bb f' +1.5 87.27 dB
+c    mp   quadratic  Λ 2.4433  h 0.945 mm at 225.0  Bb f' -0.3 87.55 dB
+d    bell p=0.5      Λ 7.6386  rim 83.36 deg  Bb f' -52.1 87.47 dB
+d    bell hyperbola  Λ 7.6386  rim 77.37 deg  Bb f' -39.6 87.24 dB
+d    bell p=1.587    Λ 7.6386  rim 70.66 deg  Bb f' +2.7 86.90 dB
+d    bell p=2.5      Λ 7.6386  rim 62.68 deg  Bb f' +39.6 86.53 dB
+d    bell p=4        Λ 7.6386  rim 54.80 deg  Bb f' +58.4 85.90 dB
+d    bell exp        Λ 7.6386  rim 36.86 deg  Bb f' +31.0 82.37 dB
+-> /home/yoshinobu/horn/horn_design/impedance/profile_function/result_sweep.json

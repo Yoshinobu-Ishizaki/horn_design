@@ -1,21 +1,44 @@
-HORN DEESIGN
+Horn as Code
 ===
 
-This is a hobby project to design a Horn from start to end.
+**Bore profile, impedance, CAD — every decision in code.**
 
-1. Defining acoustic inner diameter profile.
-2. Calculating acoustic input impedance.
-3. Designing basic parts such as bell, body, slides, valve section, mouthpipe, mouthpiece, levers...
-4. Assembling all parts to form a complete instrument.
+*Every calculation is powered by [Claude](https://claude.com/claude-code).*
 
-[mensur](mensur) folder contains profile definition for various parts such as bell, mouthpipe, mouthpiece.
+Last updated: 2026-12-13
 
-[impedance](impedance) folder contains impedance calculation and analysis of those.
+This is a hobby project to design a horn (the so-called French horn) from start to end, with every design decision written as program code.
+No hand-drawn profiles, no one-off CAD clicks: the bore is a function, the acoustics are a calculation, and the parts are scripts.
+Change a parameter upstream and everything downstream is rebuilt from source.
 
-[cad/basic_parts](cad/basic_parts/) folder contains CAD design for basic parts.
+1. Defining the bore profile (the acoustic inner diameter along the tube).
+2. Calculating the acoustic input impedance.
+3. Designing the parts — bell, body, slides, valve section, mouthpipe, mouthpiece, levers... — as parametric 3D models in [build123d](https://github.com/gumyr/build123d).
+4. Assembling all parts into a complete instrument.
 
-[cad/models](cad/models) folder contains assembled CAD design for specific type of horn models.
+[mensur](mensur) folder contains bore profile definitions for parts such as the bell, mouthpipe and mouthpiece.
+
+[impedance](impedance) folder contains input impedance calculations and their analysis.
+The calculations use the C version of calcimp and its companion tools by the author: `imppeak` (resonance peaks), `righthand` (right-hand correction in the bell) and `men2xy` / `xy2men`. These are part of the author's [windimp](https://github.com/Yoshinobu-Ishizaki/windimp).
+Other implementations of calcimp by the same author are public: [calcimp-python](https://github.com/Yoshinobu-Ishizaki/calcimp-python) (C extension for Python), [calcimpy](https://github.com/Yoshinobu-Ishizaki/calcimpy), [calcimp.jl](https://github.com/Yoshinobu-Ishizaki/calcimp.jl) and [calcimp-R](https://github.com/Yoshinobu-Ishizaki/calcimp-R).
+
+[cad](cad) folder contains the CAD code: common parts (bell, valves, tubes, bows, ...) and the assembled models ([cad/model202611](cad/model202611)).
 
 [doc](doc) folder is for various documents and notes.
 
+- Bore profile functions and the slope decay Λ ([English PDF](doc/profile_function/profile_function_en.pdf), [Japanese PDF](doc/profile_function/profile_function.pdf)): the inverse-power, log and exponential profiles as one family φ_p, the slope decay Λ as a bulge measure, input impedance of a virtual horn, and the relation to the Webster horn equation.
 
+Acknowledgements
+---
+
+This project would not have been possible without [Claude](https://claude.com/claude-code).
+
+It is also built on these open-source tools and libraries:
+
+- [Python](https://www.python.org/) and [uv](https://docs.astral.sh/uv/)
+- [build123d](https://github.com/gumyr/build123d), on [OCP](https://github.com/CadQuery/OCP) and [Open CASCADE Technology](https://dev.opencascade.org/)
+- [OCP CAD Viewer](https://github.com/bernhard-42/vscode-ocp-cad-viewer) (ocp-vscode)
+- [NumPy](https://numpy.org/), [SciPy](https://scipy.org/) and [Matplotlib](https://matplotlib.org/)
+- [ezdxf](https://github.com/mozman/ezdxf)
+- [marimo](https://marimo.io/)
+- [Blender](https://www.blender.org/) (photorealistic renders)

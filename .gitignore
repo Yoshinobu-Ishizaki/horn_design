@@ -5,9 +5,7 @@
 *_files/
 *.html
 
-/.quarto/
 site_libs/*
-_site/*
 
 # Freecad Backups
 *.FCBak
@@ -15,3 +13,27 @@ _site/*
 # ignore Mac's .DS_Store 
 .DS_Store
 
+
+# Python / build output
+__pycache__/
+*.pyc
+output/
+
+# company drawings (internal; do not publish)
+/jigs/*_seat/
+/.claude/skills/claude_cad_vss/sample/
+
+# calcimp の生成物(impedance/*/intonation.py で作り直せる)
+/impedance/**/*.men
+/impedance/**/*.imp
+/impedance/**/*.res
+/impedance/**/report.html
+# 例外: model202611 の計算に使ったメンズール(自前の部品だけ。README からリンク)
+!/impedance/model202611/model202611_Bb.men
+!/impedance/model202611/model202611_F.men
+
+# marimo の実行キャッシュ
+__marimo__/
+
+# 区間ごとの長さの表(上流のデータを含む。ローカルにだけ置く)
+/cad/**/bb_mensur_sections.csv
