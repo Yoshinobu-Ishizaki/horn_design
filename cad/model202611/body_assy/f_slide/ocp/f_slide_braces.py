@@ -30,6 +30,8 @@
 - brace_f1_ferrules・brace_bb1_ferrules・brace_f3_ferrules・brace_bb3_ferrules(2026-12-12): 第 1・第 3 抜差組立(Bb・F)。中管と頭管を
   つなぐ 2 つの桂 *_ferrule_L・R(軸 Y、軸の間 20、胴の外面の間 6.4)。平面 y = 桂の中管側(+Y)の端面から SLIDE_FERRULE_FROM 4。
   座 T_SEAT 0.7 ずつと芯(長さ 5.0)。
+- brace_f3_bow(2026-12-12、BOW_SELF、bow_self_brace()): F 第 3 抜差組立。頭管 F3_bow の中で、y が最も小さいあたりで離れた 2 か所が
+  近づく所(芯線に沿って BOW_SEP 以上離れた 2 点の距離が最小の所、外面の間 3.4)。芯の軸は 2 点を結ぶ線(両方の接線に直交)、座 0.7 と芯。
 - brace_bb1r_f1r・brace_bb3l_f3l(2026-12-12): Bb と F の第 1 の右どうし・第 3 の左どうしを Z の向きに。軸の間 17、外面の間 3.4 →
   座 T_SEAT 0.7 ずつと芯(長さ 2.0)。平面 y = 外管のつば(リング)の端面から V13_RING_FROM 20。
 
@@ -381,6 +383,84 @@ def brace_cross(name, sa, ra, sb, x, t=T_SEAT):
     return brace_between(name, A, da, ra, B, tb, rb, t, x)
 
 
+# 頭管の中で、離れた 2 か所が近づく所の支柱(2026-12-12): 名前 → (頭管の部品名, 抜差のモジュール)
+BOW_SELF = {
+    "brace_f3_bow": ("F3_bow", "valve3_f3_slide"),  # F 第 3 の頭管の、y が最も小さいあたりで 2 か所が近づく所(外面の間 3.4055)
+    "brace_bb3_bow": ("Bb3_bow", "valve3_bb3_slide"),  # Bb 第 3 の頭管で 2 か所が一番近づく所(2026-12-12)
+}
+BOW_R = 6.4  # 頭管の外半径(外径 12.8)
+BOW_SEP = 40.0  # 芯線に沿ってこれより離れた 2 点どうしの距離で探す
+
+
+def bow_centerline(mod_name):
+    """抜差のモジュール(valve3_f3_slide など、f_slide.build_free の頭管)の頭管の芯線(ワールド)。bb_slide._trimmed_bow と同じ置き方。"""
+    import importlib
+
+    import bb_slide as S
+    import bow_spline as B
+    import f_slide as F
+    from build123d import Edge, Plane, Pos, Wire, mirror
+    from valve_row import VALVES
+
+    m = importlib.import_module(mod_name)
+    if hasattr(m, "BOW"):  # F の抜差(f_slide.build_free): (部品, 情報, meta)
+        _, info, meta = m.build()
+        j, y_j, bow_name, mirror_, z = meta["j"], info["y_j"], m.BOW, m.MIRROR, F.Z_F
+    else:  # Bb 第 3(bb_slide.parts6): (部品, 情報, 頭管の長さ, j, d, need)、頭管 b3bow を反転
+        _, info, _, j, _, _ = m.build()
+        y_j, bow_name, mirror_, z = info["y_b"], "b3bow", True, S.Z_B
+    cfg, _, _, _, wire = B.bow_curve(bow_name, B.W_DEFAULT, S.GAPS.get(bow_name))
+    e1 = Edge.make_line((cfg.start[0], cfg.start[1] - j, 0), (cfg.p0[0], cfg.p0[1], 0))
+    e3 = Edge.make_line((cfg.p1[0], cfg.p1[1], 0), (cfg.end[0], cfg.end[1] - j, 0))
+    w = Pos(-S.PITCH / 2, 0, 0) * Wire([e1, wire.edges()[1], e3])
+    if mirror_:
+        w = Wire(mirror(w, Plane.YZ).edges())
+    w = Pos(VALVES[m.VALVE], y_j + j, z) * w
+    return w if isinstance(w, Wire) else w.wires()[0]
+
+
+def bow_self_brace(name, w, r=BOW_R, t=T_SEAT):
+    """頭管の芯線 w の、芯線に沿って BOW_SEP より離れた 2 点の距離が最も小さくなる所の支柱。([(名前, 形)] 3 つ, 情報)。
+    芯の軸は 2 点を結ぶ線(両方の接線に直交)。座は通常の座(局所の円筒、長手は周方向)、芯は座の頂点の間。"""
+    from brace_core import brace_core
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane
+    from scipy.optimize import minimize
+
+    L = w.length
+    s = np.linspace(0.0, 1.0, 1601)
+    P = np.array([tuple(w @ q) for q in s])
+    D = np.linalg.norm(P[:, None, :] - P[None, :, :], axis=2)
+    D[np.abs(s[:, None] - s[None, :]) * L < BOW_SEP] = np.inf
+    i, k = np.unravel_index(int(np.argmin(D)), D.shape)  # 一番近づく所(F 第 3 では y が最も小さいあたり)
+    i, k = int(min(i, k)), int(max(i, k))
+    h = 2 * (s[1] - s[0])  # 粗い点の両隣の範囲で詰める(範囲を限らないと 2 点が同じ点に寄る)
+    res = minimize(lambda x: float(np.linalg.norm(np.array(tuple(w @ x[0])) - np.array(tuple(w @ x[1])))), [s[i], s[k]],
+                   method="L-BFGS-B", bounds=[(s[i] - h, s[i] + h), (s[k] - h, s[k] + h)], options=dict(ftol=1e-15, gtol=1e-12))
+    sa, sb = res.x
+    A, B_ = np.array(tuple(w @ sa)), np.array(tuple(w @ sb))
+    Ta, Tb = (np.array(tuple(w % q)) for q in (sa, sb))
+    Ta, Tb = Ta / np.linalg.norm(Ta), Tb / np.linalg.norm(Tb)
+    n = (B_ - A) / np.linalg.norm(B_ - A)
+    gap = float(np.linalg.norm(B_ - A) - 2 * r)
+    from brace_core import L_MIN
+
+    if gap - 2 * t < L_MIN:  # 頭管の外面の間は決まりで 3.4 ちょうど(芯 2.0 = 最小)。足りない分は座を薄くする
+        assert gap - 2 * t > L_MIN - 0.01, f"{name}: 外面の間 {gap:.4f} で芯が最小 {L_MIN} に足りない"
+        t = (gap - L_MIN) / 2
+    seats = []
+    for C, T, d in ((A, Ta, n), (B_, Tb, -n)):
+        x = d - (d @ T) * T
+        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seats.append(Location(Plane(origin=tuple(C), x_dir=tuple(x / np.linalg.norm(x)), z_dir=tuple(T))) * seat)
+    Lc = gap - 2 * t
+    core = Location(Plane(origin=tuple(A + (r + t) * n), x_dir=tuple(Ta), z_dir=tuple(n))) * brace_core(Lc)
+    lst = lambda v: [float(q) for q in v]  # noqa: E731
+    info = dict(name=name, bow=True, A=lst(A), B=lst(B_), Ta=lst(Ta), Tb=lst(Tb), n=lst(n), gap=gap, core_len=float(Lc), t=float(t),
+                perp=[float(np.degrees(np.arccos(abs(n @ Ta)))), float(np.degrees(np.arccos(abs(n @ Tb))))], arc=[float(sa * L), float(sb * L)])
+    return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1]), (f"{name}_core", core)], info
+
+
 def u_edges(cl):
     """芯線の U の辺: x が最も小さい点を含む辺(U の曲線)と、その前後の辺(U の両脚の直線)。"""
     E = cl.edges()
@@ -676,7 +756,7 @@ def ref_point(name, x, collars):
     return None
 
 
-def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, cross=None):
+def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, cross=None, bow_self=None):
     """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
     ([(名前, 形)], [情報])。キャッシュ付き。"""
     import shape_cache as SC
@@ -686,6 +766,7 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
     b2b_cyl = BACK_TO_BACK_CYL if b2b_cyl is None else b2b_cyl
     tube_bell = TUBE_BELL if tube_bell is None else tube_bell
     cross = CROSS_BRACES if cross is None else cross
+    bow_self = BOW_SELF if bow_self is None else bow_self
     out, infos = [], []
     for name, (a, b) in table.items():
         x = plane_x(name, collars.get(a))
@@ -721,6 +802,14 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
         out += ps
         infos.append(info)
         done[name] = info
+    for name, (bow, mod) in bow_self.items():
+        if bow not in shapes:
+            continue
+        w = bow_centerline(mod)
+        key = np.round(np.array([tuple(w @ q) for q in np.linspace(0, 1, 41)]), 6).tolist()
+        ps, info = SC.cached(name, [key, BOW_R, T_SEAT, BOW_SEP], Path(__file__), lambda: bow_self_brace(name, w))
+        out += ps
+        infos.append(info)
     for name, (a, b, x) in cross.items():
         ra = radius_of(a)
         ps, info = SC.cached(name, [x, ra, T_SEAT, DX], Path(__file__), lambda: brace_cross(name, shapes[a], ra, shapes[b], x))
@@ -737,6 +826,13 @@ def report(ps, infos):
     f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
     d = dict(ps)
     for i in infos:
+        if i.get("bow"):
+            print(f"{i['name']} (inside {BOW_SELF[i['name']][0]}): centreline {f(i['A'])} (arc {i['arc'][0]:.3f}) - {f(i['B'])} (arc {i['arc'][1]:.3f}), "
+                  f"axis {f(i['n'])} ({i['perp'][0]:.4f} / {i['perp'][1]:.4f} deg to the tangents), gap {i['gap']:.4f}, core length {i['core_len']:.3f} (seats t {i['t']:.6f})")
+            for k in ("seat_a", "seat_b", "core"):
+                sh = d[f"{i['name']}_{k}"]
+                print(f"  {k}: valid {sh.is_valid}, volume {sh.volume:.3f}")
+            continue
         if i.get("tube_bell"):
             print(f"{i['name']} ({TUBE_BELL[i['name']][0]} U - {TUBE_BELL[i['name']][1]}) at the closest position: centreline {f(i['C'])} tangent {f(i['T'])}, "
                   f"bell point {f(i['Q'])}, axis {f(i['n'])} ({i['perp']:.4f} deg to the tangent, {i.get('bell_normal_angle', 0):.4f} deg to the bell normal), gap {i['gap']:.4f}, core length {i['core_len']:.3f} (seats t {T_SEAT}); "
