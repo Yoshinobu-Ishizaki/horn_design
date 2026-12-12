@@ -25,3 +25,8 @@ Change a parameter upstream and everything downstream is rebuilt from source.
 [doc](doc) folder is for various documents and notes.
 
 - Bore profile functions and the slope decay Λ ([English PDF](doc/profile_function/profile_function_en.pdf), [Japanese PDF](doc/profile_function/profile_function.pdf)): the inverse-power, log and exponential profiles as one family φ_p, the slope decay Λ as a bulge measure, input impedance of a virtual horn, and the relation to the Webster horn equation.
+
+Acknowledgements
+---
+
+This site would not have been possible without [Claude](https://claude.com/claude-code).
