@@ -1,4 +1,4 @@
-"""第 3 植込の F 階(z=17)に F 第 3 抜差。頭管 f3bow(y 軸反転)、F 第 2 と合わせて Open F に対して 400 セント。外管 53・中管 54(Bb 第 3 と同じ)、ストッパなし。
+"""第 3 植込の F 階(z=17)に F 第 3 抜差。頭管 f3bow(y 軸反転)、F 第 2 と合わせて Open F に対して 400 セント。外管 67・中管 68(Bb 第 3 と同じ)、ストッパなし。
   python3 cad/valves/ocp/warm.py run cad/valves/ocp/valve3_f3_slide.py
 """
 

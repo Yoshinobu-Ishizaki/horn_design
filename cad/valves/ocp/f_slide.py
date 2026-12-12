@@ -59,8 +59,8 @@ def slide_parts(x_c, bow_slide, L, d, outer_len=OUTER_LEN):
     return parts, dict(y_c=y_c, y_j=y_j, y_tip=y_tip, outer_len=outer_len)
 
 
-# ---- F 第 1・第 3 抜差(ストッパなし。外管・中管は Bb 第 1・第 3 と同じ 53・54)--------------------------
-L_TUBE = 65.0  # 中管(Bb 第 1・第 3 と同じ)。外管は L-1 = 64
+# ---- F 第 1・第 3 抜差(ストッパなし。外管・中管は Bb 第 1・第 3 と同じ 67・68)--------------------------
+L_TUBE = 68.0  # 中管(Bb 第 1・第 3 と同じ)。外管は L-1 = 67。2026-12-12 に 65 → 68(Bb 第 1・第 3 は 11-29 に 68 にしていた。外管を F・Bb でそろえる)
 FREE_FERRULE_L = 12.0  # Bb 第 1・第 3 と同じ桂 L12(頭管側 6・中管側 6)
 FER_ON_BOW = 6.0
 FER_ON_TUBE = FREE_FERRULE_L - FER_ON_BOW  # d=0 で桂の中管側の端がつばに突き当たり、外管 = L-1 = 53 になる
