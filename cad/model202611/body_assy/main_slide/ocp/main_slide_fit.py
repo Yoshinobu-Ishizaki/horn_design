@@ -58,6 +58,11 @@ def hook(M, branch, others):
 
     bf, bfi = BF.parts(M)
     BF.report(bf, bfi)
+    # 桂と吹込管の間の支柱(2026-12-12、f_slide/ocp/f_slide_braces.py の LATE_BRACES)
+    import f_slide_braces as FBR
+
+    lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf)}, {}, table=FBR.LATE_BRACES, b2b={})
+    FBR.report(lb_, lbi)
     # ベルと 1番管の継ぎ目の桂(2026-12-05、branch2/ocp/ferrule_bell_branch1.py)
     import ferrule_bell_branch1 as FB
 
@@ -78,8 +83,8 @@ def hook(M, branch, others):
     l4, _, _, _ = BV.lever4_parts(d0["lever4_centerline"], {k: d0[k] for k in ("bb_return_centerline", "bb_return_wall")})
     lb += [(n, x) for n, x in l4 if n != "lever4_centerline_to_bearing"]
     p0, n0, c0 = p0 + [x for _, x in lb], n0 + [n for n, _ in lb], c0 + ["#c8c8c8"] * len(lb)
-    return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf], n0 + [k for k, _, _ in os_] + [n for n, _ in bf],
-            c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf))
+    return (branch, p0 + [s for _, s, _ in os_] + [s for _, s in bf] + [s for _, s in lb_], n0 + [k for k, _, _ in os_] + [n for n, _ in bf] + [n for n, _ in lb_],
+            c0 + [OUTER_COLOR] * len(os_) + [FERRULE_COLOR] * len(bf) + FBR.colors(lb_))
 
 
 def main() -> None:

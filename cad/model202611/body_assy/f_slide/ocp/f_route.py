@@ -32,6 +32,9 @@ BR_ST = 6.0  # 枝管の端面から外向きに出す直線の長さ。8 → 6(
 Y_LOW, Y_HIGH = -40.0, 0.0  # 中間部の作図の曲線の y の範囲(ワールド)。Y_HIGH 10 → 0、Y_LOW -50 → -40(2026-11-26、つなぎ 1 を 1番管から離す)
 B1_CLEAR = 6.6  # つなぎ 1 の芯線から 1番管(bell03_branch1_wall)の外面までの最小距離(2026-11-26 ユーザー指示)
 BELL_OFF = 1.4 + 6.4  # ベルの曲げ内側の外面から(隙間 1.4 + 管の外半径 6.4)
+BELL_PAD = 0.02  # 点群(間隔 0.8)で判定する分の余裕
+BELL_W = 1e6  # ベルの罰則の重み(既定の 1e3 では 0.07 の余裕でも厳密に 1.3976 まで入り込んだ)
+BELL_CLEAR = 1.4 + 6.4  # つなぎ 1・2 の芯線からベル(bell03_bell_wall)の外面までの最小距離(2026-12-12、管の外面どうし 1.4。前は 1.294 まで近づいていた)
 W_XY = 5.0  # (1 → 5)つなぎ 2 で、XY へ投影した曲線の最大曲率を小さくする重み(2026-11-26、上から見て y の頂点が尖らないように)
 EXT = 300  # オフセット曲線のスプラインを範囲の外へ延ばす点の数(bell_inner_offset の点列の間隔で)
 TUBE_OD, TUBE_ID = 12.8, 12.0  # 経路の管の外径・内径
@@ -115,9 +118,10 @@ def hook(M, branch, others):
     # つなぎ(2026-11-26): 中管側の直線の端 S1(向き -X、曲率 0)→ オフセット曲線の y = Y_LOW の端(向き・曲率ベクトルを合わせる)。G2 の 5 次ベジェ
     B, t1, K = frame(e_mid, 0.0)
     t0 = np.array([-1.0, 0.0, 0.0])
-    b1_clear = arg("--b1-clear", B1_CLEAR)
-    cp, info = memo_join("f_route_join1", (S1, t0, np.zeros(3), B, t1, K, b1_clear),
-                         lambda: g2_join(S1, t0, np.zeros(3), B, t1, K, obstacles=[(surface_tree(branch, S1, B), b1_clear + 0.1)]))
+    b1_clear, bell_clear = arg("--b1-clear", B1_CLEAR), arg("--bell-clear", BELL_CLEAR)
+    cp, info = memo_join("f_route_join1", (S1, t0, np.zeros(3), B, t1, K, b1_clear, bell_clear),
+                         lambda: g2_join(S1, t0, np.zeros(3), B, t1, K, obstacles=[(surface_tree(branch, S1, B), b1_clear + 0.1),
+                                                                                   (dense_tree(d["bell03_bell_wall"], S1, B), bell_clear + BELL_PAD, BELL_W)]))
     e_j = Edge.make_bezier(*[Vector(*q) for q in cp])
     Bj, tj, Kj = frame(e_j, 1.0)
     A0, ta, Ka = frame(e_j, 0.0)
@@ -132,7 +136,8 @@ def hook(M, branch, others):
     # つなぎ 2(2026-11-26): オフセット曲線の y = Y_HIGH の端(向き・曲率ベクトル)→ 枝管側の直線の端 E1(枝管へ入る向き -u、曲率 0)
     C, tc, Kc = frame(e_mid, 1.0)
     w_xy = arg("--w-xy", W_XY)
-    cp2, info2 = memo_join("f_route_join2", (C, tc, Kc, E1, -u, w_xy), lambda: g2_join(C, tc, Kc, E1, -u, np.zeros(3), w_xy=w_xy))
+    cp2, info2 = memo_join("f_route_join2", (C, tc, Kc, E1, -u, w_xy, bell_clear),
+                           lambda: g2_join(C, tc, Kc, E1, -u, np.zeros(3), w_xy=w_xy, obstacles=[(dense_tree(d["bell03_bell_wall"], C, E1), bell_clear + BELL_PAD, BELL_W)]))
     e_j2 = Edge.make_bezier(*[Vector(*q) for q in cp2])
     C2, tc2, Kc2 = frame(e_j2, 0.0)
     D2, td2, Kd2 = frame(e_j2, 1.0)
@@ -187,6 +192,19 @@ def surface_tree(shape, A, B, margin=60.0):
     return cKDTree(P[((P >= lo) & (P <= hi)).all(axis=1)])
 
 
+def dense_tree(shape, A, B, margin=60.0, step=0.8):
+    """shape の面の上の点(間隔 step、A・B を囲む箱 + margin にかかる面だけ)の cKDTree。メッシュの頂点より密(大きな面でも距離が正確)。"""
+    from aux1_search import face_points
+    from build123d import Box, Pos
+    from scipy.spatial import cKDTree
+
+    lo, hi = np.minimum(A, B) - margin, np.maximum(A, B) + margin
+    box = Pos(*((lo + hi) / 2)) * Box(*(hi - lo))
+    bb = box.bounding_box()
+    P = np.vstack([face_points(f, step) for f in shape.faces() if f.bounding_box().overlaps(bb)])
+    return cKDTree(P[((P >= lo) & (P <= hi)).all(axis=1)])
+
+
 def frame(e, u):
     """エッジの u(0 または 1)での位置・単位接線・曲率ベクトル(κ·主法線)。"""
     from OCP.BRepAdaptor import BRepAdaptor_Curve
@@ -235,7 +253,7 @@ def g2_join(A, t0, K0, B, t1, K1, n=401, w_xy=0.0, obstacles=()):
     """5 次ベジェ: A(向き t0、曲率ベクトル K0)→ B(向き t1、曲率ベクトル K1)。曲率 0 の端は K = 0。
     P1 = A + a1·t0、P2 = P1 + a2·t0 + 1.25·a1²·K0、P4 = B - b1·t1、P3 = P4 - b2·t1 + 1.25·b1²·K1(端の曲率ベクトルが K0・K1 に一致)。
     a1・a2・b1・b2 は、曲率の変化(Σ(dκ)²)と最大曲率が小さくなるように決める。w_xy > 0 なら、XY 平面へ投影した曲線の最大曲率も小さくする。
-    obstacles: (cKDTree(表面の点群), 最小距離) の並び。芯線がその距離より近づかないように(罰則)。"""
+    obstacles: (cKDTree(表面の点群), 最小距離[, 罰則の重み]) の並び。芯線がその距離より近づかないように(罰則)。"""
     from scipy.optimize import minimize
 
     L0 = np.linalg.norm(B - A)
@@ -257,9 +275,11 @@ def g2_join(A, t0, K0, B, t1, K1, n=401, w_xy=0.0, obstacles=()):
         if w_xy > 0:
             kxy = curv3(np.column_stack([p[:, 0], p[:, 1], np.zeros(len(p))]))[2:-2]
             val += w_xy * (kxy.max() * L0) ** 2
-        for tree, dmin in obstacles:
+        for ob in obstacles:
+            tree, dmin = ob[0], ob[1]
+            w = ob[2] if len(ob) > 2 else 1e3  # 罰則の重み(2026-12-12 から障害物ごとに指定できる。既定は前と同じ 1e3)
             # dmin より遠い点は探さない(distance_upper_bound、2026-12-08)。遠ければ距離は inf で罰則は 0 のまま、近ければ最小は同じ値
-            val += 1e3 * max(0.0, dmin - float(tree.query(p, distance_upper_bound=dmin)[0].min())) ** 2
+            val += w * max(0.0, dmin - float(tree.query(p, distance_upper_bound=dmin)[0].min())) ** 2
         return val
 
     best = min((minimize(f, np.log(np.array(x0)), method="Nelder-Mead", options=dict(maxiter=4000, xatol=1e-6, fatol=1e-10))

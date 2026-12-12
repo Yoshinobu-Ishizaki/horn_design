@@ -4,6 +4,8 @@
 - f_brace_branch1(2026-12-12): 外管 2 と 1番管の間。平面 x = ベルの曲げ内側の円の中心の x(bell_place.BELL_X = 5)。
 - f_brace_mouthpipe(2026-12-12): 外管 1 と吹込管(太い端の直線、φ12.8)の間。平面 x = 外管 1 のつばの端面から管軸に沿って
   MP_FROM_COLLAR(15)の所(x = 49.560 − 15 = 34.560)。
+- brace_mouthpipe_ferrule12(2026-12-12): 1番管と 2番管の桂(ferrule_branch12)と吹込管(太い端の直線)の間。平面 x = 桂の幅の中心
+  (ferrule_branch12.JOINT_X = 25)。桂の半径は ferrule_branch12.OD / 2(飾りの外)。表 LATE_BRACES(main_slide_fit の hook で作る)。
 - f_brace_routes(2026-12-12): 左の経路 f_route の、外管 1 の先から −X へ伸びる直線(f_route_wall の faces_2)と、
   右の経路 f_route_r のベル平面の直線(f_route_r_wall の faces_18)の間。平面 x = X_ROUTES(−25、第 3 抜差の外管の右側の軸線)。
   f_route の断面は外管 1 の軸の (y, z) に近い輪、f_route_r の断面はそれに近い輪を選ぶ(x = −25 には中管 2 側の直線も通る)。
@@ -14,6 +16,8 @@
   (T とほぼ直交)。管の表面とベルの外面の間は 1.400 で、座 0.7 の 2 枚が外面の頂点で接する(厚さ = 間 / 2)。
   管の側: 局所の円筒(軸 C + w·T、半径 6.4)に seat_on_cylinder。ベルの側: surface_map の wrap(長さを保つ)で、基準点 Q、
   長手 = 管の周方向 T × n に写した輪郭で、ベルの外面を管の側へ t 厚くした殻を切り抜く(座の内面 = ベルの外面)。
+
+- f_brace_route_bell(2026-12-12): F管3(f_route)とベル胴の間。平面 y は f_brace_route_r_bell と同じ(−30)。間 1.3997 → 座 0.6998 ずつ。
 
 作り方(brace()):
 - 管ごとの局所の円筒: 平面 x ± DX の断面の外面の輪の中心を結ぶ線を軸、軸から平面 x の外面の輪までの最小距離を半径に
@@ -57,6 +61,10 @@ BRACES = {
     "f_brace_mouthpipe": ("f_slide_outer_tube1", "mouthpipe_wall"),
     "f_brace_routes": ("f_route_wall", "f_route_r_wall"),
 }
+# 桂(1番管と 2番管の継ぎ目、main_slide_fit の hook で作る)ができてから立てる支柱。main_slide_fit から parts(..., table=LATE_BRACES, b2b={})
+LATE_BRACES = {
+    "brace_mouthpipe_ferrule12": ("ferrule_branch12", "mouthpipe_wall"),
+}
 
 
 def radius_of(name):
@@ -65,6 +73,10 @@ def radius_of(name):
         from outer_tube import OD
 
         return OD / 2
+    if name == "ferrule_branch12":
+        import ferrule_branch12 as BF
+
+        return BF.OD / 2
     if name in ("f_route_wall", "f_route_r_wall"):  # 内径 12.0・板厚 0.4 の管(branch2_u.const_d_tube)
         return 6.4
     if name == "mouthpipe_wall":
@@ -138,6 +150,7 @@ def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT, ref=None):
 BACK_TO_BACK = {
     # 名前 → (管の芯線, 管, ベル, 平面の y)
     "f_brace_route_r_bell": ("f_route_r_centerline", "f_route_r_wall", "bell03_bell_wall", Y_ROUTE_R_BELL),
+    "f_brace_route_bell": ("f_route_centerline", "f_route_wall", "bell03_bell_wall", Y_ROUTE_R_BELL),  # F管3 とベル胴(y は F管1 の背合わせと同じ)
 }
 
 
@@ -203,6 +216,10 @@ def plane_x(name, collar=None):
         return float(e[0] + MP_FROM_COLLAR * t[0])
     if name == "f_brace_routes":
         return X_ROUTES
+    if name == "brace_mouthpipe_ferrule12":
+        import ferrule_branch12 as BF
+
+        return float(BF.JOINT_X)
     raise KeyError(name)
 
 
@@ -214,18 +231,21 @@ def ref_point(name, x, collars):
     return None
 
 
-def parts(shapes, collars):
-    """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。([(名前, 形)], [情報])。キャッシュ付き。"""
+def parts(shapes, collars, table=None, b2b=None):
+    """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
+    ([(名前, 形)], [情報])。キャッシュ付き。"""
     import shape_cache as SC
 
+    table = BRACES if table is None else table
+    b2b = BACK_TO_BACK if b2b is None else b2b
     out, infos = [], []
-    for name, (a, b) in BRACES.items():
+    for name, (a, b) in table.items():
         x = plane_x(name, collars.get(a))
         ra, rb, ref = radius_of(a), radius_of(b), ref_point(name, x, collars)
         ps, info = SC.cached(name, [x, ra, rb, T_SEAT, DX, ref], Path(__file__), lambda: brace(name, shapes[a], shapes[b], x, ra, rb, T_SEAT, ref))
         out += ps
         infos.append(info)
-    for name, (c, tb, bl, y) in BACK_TO_BACK.items():
+    for name, (c, tb, bl, y) in b2b.items():
         r = radius_of(tb)
         ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y))
         out += ps
@@ -249,7 +269,7 @@ def report(ps, infos):
                 s = d[f"{i['name']}_{k}"]
                 print(f"  {k}: valid {s.is_valid}, volume {s.volume:.3f}")
             continue
-        a, b = BRACES[i["name"]]
+        a, b = {**BRACES, **LATE_BRACES}[i["name"]]
         print(f"{i['name']} ({a} - {b}) at x = {i['x']:.3f}: a centre {f(i['A'])} r {i['ra']:.3f} axis {f(i['ta'])}, b centre {f(i['B'])} r {i['rb']:.3f} "
               f"axis {f(i['tb'])}; brace axis {f(i['u'])}, surfaces P1 {f(i['P1'])} -> P2 {f(i['P2'])} "
               f"({np.linalg.norm(np.subtract(i['P2'], i['P1'])):.3f}), core length {i['core_len']:.3f} (seats t {T_SEAT})")
