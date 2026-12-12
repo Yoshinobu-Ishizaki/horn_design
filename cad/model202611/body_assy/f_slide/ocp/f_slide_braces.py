@@ -171,15 +171,29 @@ def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT, ref=None):
     return list(zip((f"{name}_seat_a", f"{name}_seat_b", f"{name}_core"), (*seats, core))), info
 
 
+X_MP_BELL = 12.25  # 吹込管とベルの背合わせ支柱の平面 x: 上から見てレバー 1(x 19.5〜26)とレバー 2(x −1.5〜5)の間の中間(2026-12-12)
 BACK_TO_BACK = {
-    # 名前 → (管の芯線, 管, ベル, 平面の y)
+    # 名前 → (管の芯線, 管, ベル, 平面の y、または ("x", 平面の x))
     "f_brace_route_r_bell": ("f_route_r_centerline", "f_route_r_wall", "bell03_bell_wall", Y_ROUTE_R_BELL),
     "f_brace_route_bell": ("f_route_centerline", "f_route_wall", "bell03_bell_wall", Y_ROUTE_R_BELL),  # F管3 とベル胴(y は F管1 の背合わせと同じ)
+    # 吹込管(受け口の側、X の向きに走る)とベル。吹込管は細くなるので半径はその場の断面から測る(radius_of は太い端の値)
+    "brace_mouthpipe_bell": ("mouthpipe_centerline", "mouthpipe_wall", "bell03_bell_wall", ("x", X_MP_BELL)),
 }
 
 
-def back_to_back(name, cl, tube_r, bell, y):
-    """背合わせ支柱。([(名前, 形)] 2 つ, 情報)。cl = 管の芯線、bell = ベルの壁。"""
+def local_outer_r(tube, C, T):
+    """管 tube の、芯線の点 C(接線 T)で切った断面の外面の半径(C に近い輪の最大半径)。"""
+    from build123d import Plane
+
+    sec = tube.intersect(Plane(origin=tuple(C), z_dir=tuple(T)))
+    pts = np.array([tuple(e @ k) for e in sec.edges() for k in np.linspace(0, 1, 181)])
+    r = np.linalg.norm(pts - C, axis=1)
+    return float(r[r < 20].max())
+
+
+def back_to_back(name, cl, tube_r, bell, y, tube=None):
+    """背合わせ支柱。([(名前, 形)] 2 つ, 情報)。cl = 管の芯線、bell = ベルの壁。y = 平面の y、または ("x", 平面の x)。
+    tube_r が None なら、管 tube の断面からその場の外半径を測る。"""
     from brace_plate_blank import blank_face
     from brace_plate_wrap import seat_on_cylinder
     from build123d import Location, Plane, Vertex
@@ -187,14 +201,22 @@ def back_to_back(name, cl, tube_r, bell, y):
 
     from bope_claude_cad.surface_map import SeatParams, make_seat
 
-    hit = cl.intersect(Plane(origin=(0, y, 0), z_dir=(0, 1, 0))).vertices()
-    assert len(hit) == 1, f"{name}: 芯線と平面 y = {y} の交点が {len(hit)} 個"
+    if isinstance(y, (tuple, list)):
+        pl = Plane(origin=(y[1], 0, 0), z_dir=(1, 0, 0))
+    else:
+        pl = Plane(origin=(0, y, 0), z_dir=(0, 1, 0))
+    hit = cl.intersect(pl).vertices()
+    if isinstance(y, (tuple, list)) and len(hit) > 1:  # 吹込管は平面 x を 2 度通る: ベルに近い方
+        hit = [min(hit, key=lambda v: v.distance_to(bell))]
+    assert len(hit) == 1, f"{name}: 芯線と平面 {y} の交点が {len(hit)} 個"
     C = np.array(tuple(hit[0]))
     ts = np.linspace(0.0, 1.0, 4001)
     u0 = ts[int(np.argmin([(cl @ t - hit[0].center()).length for t in ts]))]
     u0 = min(np.linspace(max(0.0, u0 - 1 / 4000), min(1.0, u0 + 1 / 4000), 2001), key=lambda t: (cl @ t - hit[0].center()).length)
     T = np.array(tuple(cl.tangent_at(u0)))
     T /= np.linalg.norm(T)
+    if tube_r is None:
+        tube_r = local_outer_r(tube, C, T)
     d = BRepExtrema_DistShapeShape(Vertex(*C).wrapped, bell.wrapped)
     d.Perform()
     q = d.PointOnShape2(1)
@@ -224,7 +246,7 @@ def back_to_back(name, cl, tube_r, bell, y):
     sol = shell & cutter
     sol = sol.solids()[0] if len(sol.solids()) == 1 else sol
     lst = lambda v: [float(x) for x in v]  # noqa: E731
-    info = dict(name=name, y=float(y), C=lst(C), T=lst(T), Q=lst(Q), n=lst(n), gap=gap, t=t,
+    info = dict(name=name, y=list(y) if isinstance(y, (tuple, list)) else float(y), tube_r=float(tube_r), C=lst(C), T=lst(T), Q=lst(Q), n=lst(n), gap=gap, t=t,
                 width_worst=float(rep_b.get("width_worst", 0.0)), surface_dev=float(rep_b.get("surface_dev", 0.0)), warnings=list(map(str, rep_b.get("warnings", []))))
     return [(f"{name}_seat_a", seat_a), (f"{name}_seat_b", sol)], info
 
@@ -421,8 +443,8 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None):
         out += ps
         infos.append(info)
     for name, (c, tb, bl, y) in b2b.items():
-        r = radius_of(tb)
-        ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y))
+        r = None if isinstance(y, (tuple, list)) else radius_of(tb)  # 平面 x のもの(吹込管)はその場の断面から
+        ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y, tube=shapes[tb]))
         out += ps
         infos.append(info)
     for name, (a, b) in b2b_cyl.items():
@@ -450,7 +472,7 @@ def report(ps, infos):
                 print(f"  {k}: valid {sh.is_valid}, volume {sh.volume:.3f}")
             continue
         if i["name"] in BACK_TO_BACK:
-            print(f"{i['name']} (back to back, {BACK_TO_BACK[i['name']][1]} - {BACK_TO_BACK[i['name']][2]}) at y = {i['y']:g}: centreline {f(i['C'])} tangent {f(i['T'])}, "
+            print(f"{i['name']} (back to back, {BACK_TO_BACK[i['name']][1]} - {BACK_TO_BACK[i['name']][2]}) at {('x = %g' % i['y'][1]) if isinstance(i['y'], list) else ('y = %g' % i['y'])} (tube r {i.get('tube_r', 0):.3f}): centreline {f(i['C'])} tangent {f(i['T'])}, "
                   f"bell point {f(i['Q'])}, direction {f(i['n'])} ({np.degrees(np.arccos(abs(np.dot(i['n'], i['T'])))):.3f} deg to the tangent), "
                   f"gap {i['gap']:.4f} -> seats t {i['t']:.4f} each; bell seat width worst {i['width_worst']:.4f}, surface dev {i['surface_dev']:.4f}, warnings {i['warnings']}")
             for k in ("seat_a", "seat_b"):
