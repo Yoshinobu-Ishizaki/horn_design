@@ -30,3 +30,13 @@ Acknowledgements
 ---
 
 This project would not have been possible without [Claude](https://claude.com/claude-code).
+
+It is also built on these open-source tools and libraries:
+
+- [Python](https://www.python.org/) and [uv](https://docs.astral.sh/uv/)
+- [build123d](https://github.com/gumyr/build123d), on [OCP](https://github.com/CadQuery/OCP) and [Open CASCADE Technology](https://dev.opencascade.org/)
+- [OCP CAD Viewer](https://github.com/bernhard-42/vscode-ocp-cad-viewer) (ocp-vscode)
+- [NumPy](https://numpy.org/), [SciPy](https://scipy.org/) and [Matplotlib](https://matplotlib.org/)
+- [ezdxf](https://github.com/mozman/ezdxf)
+- [marimo](https://marimo.io/)
+- [Blender](https://www.blender.org/) (photorealistic renders)
