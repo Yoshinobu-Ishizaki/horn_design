@@ -2,7 +2,7 @@
 
 - 球(φ5)の中心の x・y = 回転子の足の中心 (f, f)(f = FOOT_DIST / √2 = 7.0711、第 2 植込は x = 0)。
 - 向き: ベアリングの単品の座標のまま(軸 rod は +Y、植込組立の Y と同じ)。
-- 高さ: 球のカットの -Z の面(単品で z = -BALL_H = -2)を、回転子の +Z の面(Z1 = 69)に合わせる → 球の中心 Z = 71。
+- 高さ: 球のカットの -Z の面(単品で z = -BALL_H = -2)を、回転子の腕の先の円筒のボスの上の面(Z1 + PIN_RAISE = 69.5、2026-12-12。前は Z1 = 69)に合わせる → 球の中心 Z = 71.5。
 2レバーの先端の突起(φ5 の円柱、lever2 の faces_16)にも 1 つ(2026-12-06):
 - 球の中心は突起の軸の上。球のカットの -Z の面を突起の端面(faces_17)に合わせる(単品の +Z = 突起の外向き)。
 - 軸(単品の +Y)は組立の -Y へ向ける。
@@ -38,7 +38,7 @@ def location(valve="valve2"):
 
     f = RV.FOOT_DIST / 2**0.5
     sx = -1 if valve in RA.MIRRORED else 1  # 回転子を YZ 平面に対して反転した植込(第 1)は足が -X 側
-    return Pos(VR.VALVES[valve] + sx * f, f, RV.Z1 + B.BALL_H)
+    return Pos(VR.VALVES[valve] + sx * f, f, RV.Z1 + RV.PIN_RAISE + B.BALL_H)  # 腕の先の円筒のボスの上(2026-12-12 +0.5)
 
 
 def lever_location(name="lever2"):
@@ -121,7 +121,7 @@ def parts():
 
 def valve4_aux(rod_dir=(0.0, 1.0, 0.0)):
     """補助(2026-12-06): 第 4 の回転子の腕の先の円筒(φ6)の軸に球の中心をそろえ、球の -Z のカットの面を回転子の上面(Z1)に載せた
-    ベアリング(玉・外輪+軸)。軸(円筒部)は単品のまま +Y。第 4 は回転子を -90° 回しているので、円筒の軸は植込の軸から (+PIN_C_y, -PIN_C_x)。"""
+    ベアリング(玉・外輪+軸)。腕の先の円筒は回転子の上面より PIN_RAISE 高い(2026-12-12)。軸(円筒部)は単品のまま +Y。第 4 は回転子を -90° 回しているので、円筒の軸は植込の軸から (+PIN_C_y, -PIN_C_x)。"""
     from build123d import Pos, Rot
 
     import bearing as B
@@ -130,7 +130,7 @@ def valve4_aux(rod_dir=(0.0, 1.0, 0.0)):
 
     import math
 
-    c = (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + B.BALL_H)
+    c = (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + RV.PIN_RAISE + B.BALL_H)  # 腕の先の円筒の上の面(ボス、2026-12-12 +0.5)
     loc = Pos(*c) * Rot(0, 0, math.degrees(math.atan2(-rod_dir[0], rod_dir[1])))  # 軸を +Y から rod_dir へ(2026-12-06)
     return [("valve4_lever_bearing_ball", loc * B.bearing()), ("valve4_lever_bearing_outer", loc * B.outer())], c
 

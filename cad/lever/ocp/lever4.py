@@ -116,13 +116,13 @@ def _paths():
 
 
 def ball_a():
-    """第 4 の回転子のベアリングの球の中心 A(回転子の腕の先の円筒の軸、球の -Z のカットの面を回転子の上面に)。"""
+    """第 4 の回転子のベアリングの球の中心 A(回転子の腕の先の円筒の軸、球の -Z のカットの面を腕の先の円筒の上の面 Z1 + PIN_RAISE に)。"""
     _paths()
     import bearing as B
     import revolver as RV
     import valve_row as VR
 
-    return (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + B.BALL_H)
+    return (VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + RV.PIN_RAISE + B.BALL_H)  # 腕の先の円筒のボス(+0.5、2026-12-12)
 
 
 def rotor_axis_xy():

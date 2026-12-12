@@ -12,6 +12,7 @@
 - 第 4 の回転子(2026-12-06、revolver(opposite=True)): 足と逆の側(軸をはさんで 225°)にも腕の先の円筒(φ6)とブリッジを足す(足はなし)。
   そちらにベアリングと連絡棒をつなぐと、ローターが逆向きに回る仕組みにでき、レバーを押していないときに Bb(Open Bb)か F(Open F)かを
   切り替えられる。
+- 腕の先の円筒は上の面を PIN_RAISE(0.5)高くし(Z 69.5、ボス)、玉はその上に乗る(2026-12-12。第 4 は両方の腕、第 1〜3 も同じ)。
 - 中の穴: ローターの軸と同じ形(テーパ R = 3.75 + (47 - Z)·tan 1.73° を Z 69 まで延長、3 面のカットも同じ面)。すき間 0。
 
     python3 cad/valves/ocp/warm.py run cad/rotor/ocp/revolver.py
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve2_assy  # noqa: E402,F401  (import パスを整える)
 
 Z0, Z1 = 58.5, 69.0
+PIN_RAISE = 0.5  # 腕の先の円筒(ボス)だけを Z1 より上へ伸ばす量(2026-12-12: 連絡棒の面ごと玉を上げ、回転台と外輪+軸を離す。第 4 で決め、第 1〜3 にも)
 STOP_DIST = 10.0  # 回転ストッパーゴムの中心(= 足の中心)の軸からの距離(2026-12-05、8.5 → 10)
 PIN_R = 3.0  # 腕の先の円筒の半径
 BRIDGE_W = 6.0  # 中央の円筒と腕の先の円筒をつなぐブリッジの幅
@@ -56,7 +58,7 @@ def revolver(opposite=False):
     out = Pos(0, 0, Z0) * Cylinder(OD / 2, Z1 - Z0, align=al)
     for ang, (px, py) in [(45, PIN_C)] + ([(225, (-PIN_C[0], -PIN_C[1]))] if opposite else []):
         out = out + Pos(0, 0, Z0) * Rot(0, 0, ang) * Box(PIN_DIST, BRIDGE_W, Z1 - Z0, align=(Align.MIN, Align.CENTER, Align.MIN))  # ブリッジ
-        out = out + Pos(px, py, Z0) * Cylinder(PIN_R, Z1 - Z0, align=al)
+        out = out + Pos(px, py, Z0) * Cylinder(PIN_R, Z1 - Z0 + PIN_RAISE, align=al)
     out = out - hole()
     f = FOOT_DIST / 2**0.5
     out = out + Pos(f, f, Z0) * Cylinder(FOOT_D / 2, FOOT_L, align=(Align.CENTER, Align.CENTER, Align.MAX))  # 足

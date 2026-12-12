@@ -25,7 +25,9 @@ OpenF(--open-f、2026-12-12): 連絡棒を回転子のもう一方の腕(足と�
 
 形は全体の表示の記録(output/viewer_registry、OpenBb の静止の状態)から読む。先に全体を表示しておく。
 
-    uv run python cad/lever_bearing/ocp/lever4_motion.py [--open-f] [--clear] [--gif] [--step 2.5]
+--straight: 連絡棒をまっすぐに(くの字にしない)。
+
+    uv run python cad/lever_bearing/ocp/lever4_motion.py [--open-f] [--straight] [--clear] [--gif] [--step 2.5]
 """
 
 from __future__ import annotations
@@ -43,7 +45,8 @@ import bearing_on_valve2 as BV  # noqa: E402  (import パスも整える)
 ROOT = next(p for p in HERE.parents if (p / "pyproject.toml").exists())
 REG = ROOT / "output/viewer_registry"
 OPEN_F = "--open-f" in sys.argv
-SUFFIX = "_openf" if OPEN_F else ""
+STRAIGHT = "--straight" in sys.argv  # 連絡棒をくの字に曲げず、まっすぐに(2026-12-13 の検討。動きは同じ、形のすき間だけ変わる)
+SUFFIX = ("_openf" if OPEN_F else "") + ("_straight" if STRAIGHT else "")
 OUT_GIF = HERE.parent / f"lever4_motion{SUFFIX}.gif"
 OUT_PNG = HERE.parent / f"lever4_motion{SUFFIX}_analysis.png"
 
@@ -148,6 +151,8 @@ def link_shapes(la, lb):
     (曲げが A–B の線の反対側。外輪+軸は自分の軸まわりに対称)。"""
     from build123d import Plane, Vector, mirror
 
+    if STRAIGHT:  # 2 つの外輪+軸を A–B の向きに、間を φ3 の直線の棒(第 1〜3 と同じ、bearing_on_valve2._link_shapes)
+        return BV._link_shapes(la, lb)
     oa, ob, rod, _ = BV._link4_shapes(la, lb)
     if not OPEN_F:
         return oa, ob, rod
