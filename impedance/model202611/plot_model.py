@@ -1,4 +1,6 @@
-"""model_imp.py の結果(result_model.json)を図にする: ピークの高さ(dB)と音程(f' との差、セント)。参考に bell03 の計算(上流は RefHorn)を灰色で。
+"""model_imp.py の結果を図にする。
+- model_peaks.png: ピークの高さ(dB)と音程(f' との差、セント)。参考に bell03 の計算(上流は RefHorn)を灰色で(result_model.json)。
+- model_curve.png: 入力インピーダンスの曲線(Bb 管・F 管、右手補正あり。out/model202611_*_rh.imp)。
 
     uv run python impedance/model202611/plot_model.py
 """
@@ -46,6 +48,28 @@ def main() -> None:
     fig.tight_layout()
     fig.savefig(HERE / "model_peaks.png", dpi=110)
     print(f"-> {HERE / 'model_peaks.png'}")
+    plot_curve(res)
+
+
+def plot_curve(res: dict, f_max: float = 1000.0) -> None:
+    """入力インピーダンスの大きさ(calcimp の dB)を周波数に対して。ピークに音名を付ける。"""
+    fig, ax = plt.subplots(2, 1, figsize=(12, 7), sharex=True)
+    for j, (key, color) in enumerate((("Bb", "C0"), ("F", "C1"))):
+        d = np.genfromtxt(HERE / f"out/model202611_{key}_rh.imp", delimiter=",", names=True)
+        m = (d["freq"] > 0) & (d["freq"] <= f_max)
+        ax[j].plot(d["freq"][m], d["mag"][m], color=color, lw=0.9)
+        for e in res[key]:
+            if e["n"] >= 2 and e["f"] <= f_max:
+                ax[j].plot(e["f"], e["dB"], "o", color=color, ms=3)
+                ax[j].annotate(f"{e['note']}\n{e['cents']:+.0f}", (e["f"], e["dB"]), xytext=(0, 4), textcoords="offset points", fontsize=7, ha="center")
+        ax[j].set_ylabel("|Z| [dB]")
+        ax[j].set_title(f"{key} horn, right hand (cents from equal temperament, a' = 442 Hz)", fontsize=10)
+        ax[j].grid(True, lw=0.3)
+    ax[1].set_xlabel("frequency [Hz]")
+    ax[1].set_xlim(0, f_max)
+    fig.tight_layout()
+    fig.savefig(HERE / "model_curve.png", dpi=110)
+    print(f"-> {HERE / 'model_curve.png'}")
 
 
 if __name__ == "__main__":
