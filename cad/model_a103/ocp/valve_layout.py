@@ -5,8 +5,11 @@
 
 第 4 の置き方(2026-12-13、Woodhead Horns の写真で蓋の側から見た並びを、植込の間隔 = 35 として読んだ):
 - 位置: 第 1 の先(+X)へ V4_ALONG = 30(間隔の約 0.85 倍)、抜差と反対の側(+Y)へ V4_SIDE = 35(約 1.0 倍)。
-- 蓋は第 1〜3 と同じ側(-Z)。ケースの開口の端面を、第 1〜3 と同じ Z = 0 にそろえる → 口の平面は Z = valve4.Z_TOP = 14。
-- 向き: valve4 の座標を X 軸まわりに 180° 返して(蓋を -Z へ)、Z 軸まわりに V4_ROT 回す。valve4 の角度 θ の口は、ワールドで V4_ROT − θ。
+- 蓋は第 1〜3 と反対の側(+Z、第 1〜3 のフランジ・レバーの側)。103 は第 4 の Z の向きが第 1〜3 と逆(2026-12-13 ユーザー指示。
+  レバー側から撮った写真に第 4 の大きな円板が写っているのと合う)。valve4 の座標の +Z がそのままワールドの +Z。
+- 口の平面は Z = V4_Z = 25.5(F 管の階 Z 17 と B♭ 管の階 Z 34 の真ん中)。蓋のボスの先は Z 47.5(第 1〜3 のフランジ Z 48 とほぼ同じ)、
+  ネックの端は Z 1.5(第 1〜3 の開口 Z 0 とほぼ同じ)。(一時、蓋を -Z に向けて口の平面を Z 14 にしていた)
+- 向き: valve4 の座標を Z 軸まわりに V4_ROT 回す。valve4 の角度 θ の口は、ワールドで V4_ROT + θ。
   仮に、B♭ 出口(第 1 の B♭ から)が第 1 の植込の向きを向くようにした(写真との照合は未)。
 
     uv run python cad/model_a103/ocp/valve_layout.py
@@ -29,19 +32,19 @@ PITCH = 35.0
 V1_X = PITCH
 V4_ALONG, V4_SIDE = 30.0, 35.0
 V4_X, V4_Y = V1_X + V4_ALONG, V4_SIDE
-V4_Z = V4.Z_TOP  # 口の平面のワールドの Z(ケースの開口の端面が Z = 0)
+V4_Z = (17.0 + 34.0) / 2  # 口の平面のワールドの Z(F 管の階と B♭ 管の階の真ん中)
 TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第 1 の軸へ向かう向き
-V4_ROT = TOWARD_V1 + V4.PORTS["bb_out"]  # B♭ 出口を第 1 へ向ける
+V4_ROT = TOWARD_V1 - V4.PORTS["bb_out"]  # B♭ 出口を第 1 へ向ける
 
 
 def v4_transform():
     from build123d import Pos, Rot
 
-    return Pos(V4_X, V4_Y, V4_Z) * Rot(0, 0, V4_ROT) * Rot(180, 0, 0)
+    return Pos(V4_X, V4_Y, V4_Z) * Rot(0, 0, V4_ROT)
 
 
 def port_world_angles() -> dict[str, float]:
-    return {n: (V4_ROT - a) % 360.0 for n, a in V4.PORTS.items()}
+    return {n: (V4_ROT + a) % 360.0 for n, a in V4.PORTS.items()}
 
 
 def build(rot_pos: float = 0.0):
