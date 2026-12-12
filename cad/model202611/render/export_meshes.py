@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -22,8 +21,11 @@ REG = ROOT / "output/viewer_registry"
 OUT = ROOT / "output/render/model202611"
 TOL, ANG_TOL = 0.02, 0.15  # メッシュの弦の誤差 (mm) と角度の誤差 (rad)
 
-# 材質: 洋白(抜差の外管・中管・管の継ぎ目の輪・止め・ベルのねじ)と、真鍮(それ以外)
-NICKEL = re.compile(r"(ferrule|stopper|inner_tube|outer_tube|bellscrew)")
+# 材質は top_spin_gif.material と同じ分け方(2026-12-12 ユーザー指定): 銀色(nickel)・真鍮(brass)・ゴム(rubber)
+sys.path.insert(0, str(HERE))
+from top_spin_gif import material as _material  # noqa: E402
+
+MATERIAL = ("brass", "nickel", "rubber")
 
 
 def main() -> None:
@@ -38,7 +40,7 @@ def main() -> None:
             continue  # 芯線などの線だけの形
         path = OUT / "meshes" / f"{name}.stl"
         export_stl(shape, str(path), tolerance=TOL, angular_tolerance=ANG_TOL)
-        parts[name] = {"stl": str(path), "material": "nickel" if NICKEL.search(name) else "brass"}
+        parts[name] = {"stl": str(path), "material": MATERIAL[_material(name)]}
         print(f"{name:40s} {parts[name]['material']:7s} {path.stat().st_size / 1e6:6.2f} MB")
     (OUT / "parts.json").write_text(json.dumps(parts, indent=1), encoding="utf-8")
     print(f"{len(parts)} parts -> {OUT / 'parts.json'}")

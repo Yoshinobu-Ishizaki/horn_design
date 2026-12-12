@@ -32,12 +32,12 @@ def args() -> dict:
     return out
 
 
-def material(name: str, color, rough: float):
+def material(name: str, color, rough: float, metallic: float = 1.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     p = m.node_tree.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = (*color, 1.0)
-    p.inputs["Metallic"].default_value = 1.0
+    p.inputs["Metallic"].default_value = metallic
     p.inputs["Roughness"].default_value = rough
     return m
 
@@ -47,7 +47,8 @@ def main() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     parts = json.loads((SRC / "parts.json").read_text())
-    mats = {"brass": material("brass", (0.95, 0.72, 0.36), 0.22), "nickel": material("nickel", (0.86, 0.85, 0.80), 0.16)}
+    mats = {"brass": material("brass", (0.95, 0.72, 0.36), 0.22), "nickel": material("nickel", (0.86, 0.85, 0.80), 0.16),
+            "rubber": material("rubber", (0.02, 0.02, 0.02), 0.6, 0.0)}
 
     rig = bpy.data.objects.new("rig", None)  # モデルを載せる台(Blender の Z 軸まわりに回す)
     sc.collection.objects.link(rig)
