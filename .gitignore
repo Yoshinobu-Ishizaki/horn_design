@@ -28,6 +28,9 @@ output/
 /impedance/**/*.imp
 /impedance/**/*.res
 /impedance/**/report.html
+# 例外: model202611 の計算に使ったメンズール(自前の部品だけ。README からリンク)
+!/impedance/model202611/model202611_Bb.men
+!/impedance/model202611/model202611_F.men
 
 # marimo の実行キャッシュ
 __marimo__/

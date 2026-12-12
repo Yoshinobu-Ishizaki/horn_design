@@ -17,6 +17,7 @@
 ## 1. メンズールの組み方
 
 マウスピース側から並べる。長さは `cad/model202611/bb_length/bb_lengths.csv`(2026-12-12 に完成した CAD から作り直した)。
+計算に使ったメンズール(右手補正済み、calcimp の入力)は [model202611_Bb.men](model202611_Bb.men)・[model202611_F.men](model202611_F.men)。各行は「入口の内径, 出口の内径, 長さ, 区間名」(mm)で、長さの和は Bb 2754.042・F 3695.109。最後の行(内径, 0, 0)は開口端。
 ローターの中の長さは次のように数える。枝管の角から中心へ向かう直線と、ポートを近似した直線 y = 6.4 の交点を通り、ポート(長さ 12.8)を通って隣の枝管へ抜ける。
 
 | 区間 | 長さ [mm] | 内径 |
@@ -80,6 +81,6 @@
 ```
 uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole   # 楽器全体を組み立て、芯線を output/viewer_registry に記録する
 uv run python cad/model202611/bb_length/tools/make_lengths.py       # bb_lengths.csv(model_imp.PLANNED に行があれば、その値で置き換えて計算する。今は空)
-uv run python impedance/model202611/model_imp.py                    # 計算(約 5 秒)。model_imp.txt、result_model.json。生成物は out/(git 管理外)
+uv run python impedance/model202611/model_imp.py                    # 計算(約 5 秒)。model_imp.txt、result_model.json、model202611_Bb.men・model202611_F.men。ほかの生成物は out/(git 管理外)
 uv run python impedance/model202611/plot_model.py                   # 図 model_peaks.png、model_curve.png
 ```

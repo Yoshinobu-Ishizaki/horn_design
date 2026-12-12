@@ -15,13 +15,14 @@
 右手補正(220 mm)、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz は impedance/bell01・bell03 と同じ。
 右手補正はベル側(1番管の L 字管〜リム)だけに掛けてから、残りの行とつなぐ(段差を変換に通さない。bell_right_hand)。
 
-    uv run python impedance/model202611/model_imp.py
+    uv run python impedance/model202611/model_imp.py   # 計算に使った .men は out/ と、このフォルダ(model202611_Bb.men・model202611_F.men)に出す
 """
 
 from __future__ import annotations
 
 import csv
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -149,6 +150,7 @@ def run(name: str, rows) -> list[dict]:
     men = OUT / f"{name}.men"
     I.write_men(men, name, rows)
     f, db = CP.peaks_db(men)
+    shutil.copyfile(men, HERE / men.name)  # 計算に使ったメンズール(右手補正済み)を README から引けるよう、git 管理のフォルダにも置く
     key = "F" if name.endswith("F") else "Bb"
     return [{"n": n, "note": nm, "f": float(fr), "cents": float(ct), "dB": float(db[n - 1])} for n, nm, fr, ct in I.cents_vs_series(f, key)]
 
