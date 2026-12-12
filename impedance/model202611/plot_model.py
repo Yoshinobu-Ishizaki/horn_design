@@ -1,6 +1,6 @@
 """model_imp.py の結果を図にする。
 - model_peaks.png: ピークの高さ(dB)と音程(f' との差、セント)。参考に bell03 の計算(上流は RefHorn)を灰色で(result_model.json)。
-- model_curve.png: 入力インピーダンスの曲線(Bb 管・F 管、右手補正あり。out/model202611_*_rh.imp)。
+- model_curve.png: 入力インピーダンスの曲線(Bb 管・F 管、右手補正あり。out/model202611_*.imp。右手補正はベル側の行に掛けてから calcimp に渡している)。
 
     uv run python impedance/model202611/plot_model.py
 """
@@ -55,7 +55,7 @@ def plot_curve(res: dict, f_max: float = 1000.0) -> None:
     """入力インピーダンスの大きさ(calcimp の dB)を周波数に対して。ピークに音名を付ける。"""
     fig, ax = plt.subplots(2, 1, figsize=(12, 7), sharex=True)
     for j, (key, color) in enumerate((("Bb", "C0"), ("F", "C1"))):
-        d = np.genfromtxt(HERE / f"out/model202611_{key}_rh.imp", delimiter=",", names=True)
+        d = np.genfromtxt(HERE / f"out/model202611_{key}.imp", delimiter=",", names=True)
         m = (d["freq"] > 0) & (d["freq"] <= f_max)
         ax[j].plot(d["freq"][m], d["mag"][m], color=color, lw=0.9)
         for e in res[key]:
