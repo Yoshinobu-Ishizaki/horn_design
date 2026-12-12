@@ -15,7 +15,7 @@
   (WIDE_BORE。端面の外周の半径を測って使う。枝管側には 0.09 のすき間が残る。2026-12-02 ユーザー指示)。
   第 3 の 1 階の tube_F1_135(まっすぐな管)と f_route の管: 端面は第 3 の中心 (-35, 0) から遠い方(2026-12-02)。
 f_route_r の管の中の継ぎ目(2026-12-02。ビューアの f_route_r_wall の edges_36・44・68 = 管の区切りの円):
-  edge36 = ベル平面の直線(芯線の 5 本目の辺)の始点、edge44 = その終点(U の始まり)、edge68 = 最後の直線(内管 2 側)の始点。
+  edge36 = ベル平面の直線(芯線の 5 本目の辺)の始点(2026-12-12 から直線の上の x = FR_R_36_X 45。直線が 85.318 まで伸びたので)、edge44 = その終点(U の始まり)、edge68 = 最後の直線(内管 2 側)の始点。
 桂(外径 13.6 / 内径 12.8 = 管の外径、飾り線は両側)の幅の中央を継ぎ目に合わせ、管軸を芯線の向きにそろえる。
 主管抜差・F管抜差の頭の桂と外管は管体組立のレベル(body_assy/f_slide/ocp/f_slide_fit.py・body_assy/main_slide/ocp/main_slide_fit.py)。
 
@@ -54,9 +54,10 @@ ON_LINES = {
     "ferrule_u34_st": ("bb34_U_centerline", 1.0, ("bb34_U_wall", "bb34_straight_wall")),
     "ferrule_st_l34": ("bb34_L_centerline", 0.0, ("bb34_straight_wall", "bb34_L_wall")),
 }
-# 芯線の辺の端から取る継ぎ目: 名前 → (芯線, 辺の番号, 端 0/1, はまる管)
+# 芯線の辺の端から取る継ぎ目: 名前 → (芯線, 辺の番号, 端 0/1 または ("x", 直線の辺の上の x), はまる管)
+FR_R_36_X = 45.0  # ferrule_fr_r_36 の x(2026-12-12 ユーザー指定。直線を 85.318 まで伸ばしても桂は x = 45 に残し、主管外管 2 と F管1 の支柱の座を直線に直接乗せる)
 ON_EDGES = {
-    "ferrule_fr_r_36": ("f_route_r_centerline", 4, 0.0, ("f_route_r_wall",)),
+    "ferrule_fr_r_36": ("f_route_r_centerline", 4, ("x", FR_R_36_X), ("f_route_r_wall",)),
     "ferrule_fr_r_44": ("f_route_r_centerline", 4, 1.0, ("f_route_r_wall",)),
     "ferrule_fr_r_68": ("f_route_r_centerline", -1, 0.0, ("f_route_r_wall",)),
 }
@@ -85,6 +86,11 @@ def joints(parts):
         out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
     for k, (line, i, at, pr) in ON_EDGES.items():
         e = parts[line].edges()[i]
+        if isinstance(at, tuple):  # 直線の辺の上の x
+            assert e.geom_type.name == "LINE", f"{k}: 辺 {i} は直線でない"
+            a, b = e.position_at(0.0).X, e.position_at(1.0).X
+            at = (at[1] - a) / (b - a)
+            assert 0.0 <= at <= 1.0, f"{k}: x が辺の範囲の外"
         q, t = e.position_at(at), e.tangent_at(at)
         out[k] = (np.array([q.X, q.Y, q.Z]), np.array([t.X, t.Y, t.Z]) / t.length, pr)
     ring = np.pi / 4 * (12.8**2 - 12.0**2)  # 端面(円環)の面積

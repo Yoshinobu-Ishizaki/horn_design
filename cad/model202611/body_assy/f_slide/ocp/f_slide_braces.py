@@ -26,6 +26,10 @@
   (軸 Y)の間。2 本の管の外面の円筒面(半径 6.8)の軸の共通垂線の上。胴どうしの間 1.4 → 座 0.7 ずつ。座はそれぞれの管の
   周方向に長く巻く(2 本の軸が直交するので、2 枚は十字に重なって頂点で接する)。桂の飾りとの重なりは問題なし(ユーザー)。
 
+管とベルの芯のある支柱(TUBE_BELL、tube_bell_brace()):
+- brace_f2_bell(2026-12-12): F管2(f_route_r の U)とベル胴。最近接位置で、芯の軸は U の芯線に直交する平面の中(= ベルの面の法線)。
+  隙間 33.09、芯 31.69。U 側は通常の座、ベル側は wrap の座で長手をベルの周方向(流れの向きに直角)に。芯の端面と座の面の多少の傾きは許す。
+
 主管抜差の外管 1 と F管1 の支柱(brace_ms1_f1、2026-12-12、ms1_f1_brace()。main_slide_fit の hook で作る):
 - 芯の軸: 外管 1 の軸の上の点 X0 を通り、外管の軸(つばの側 +X)と角 MS1_F1_A(35°)をなして −Z へ倒し、外管の軸のまわりに
   +Y の方へ B 回した線。F管1(f_route_r の芯線)の点 Q と交わり、Q での F管1 の接線と直角になるように X0 と B を決める
@@ -297,6 +301,94 @@ def back_to_back_cyl(name, sa, ra, sb, rb):
     return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])], info
 
 
+TUBE_BELL = {
+    # 名前 → (管の芯線, ベルの壁)。管の芯線のうち U(x が最も小さい点を含む辺と前後の辺)とベルの最近接位置
+    "brace_f2_bell": ("f_route_r_centerline", "bell03_bell_wall"),  # F管2(f_route_r の U)とベル胴(2026-12-12)
+}
+
+
+def u_edges(cl):
+    """芯線の U の辺: x が最も小さい点を含む辺(U の曲線)と、その前後の辺(U の両脚の直線)。"""
+    E = cl.edges()
+    k = min(range(len(E)), key=lambda i: E[i].bounding_box(optimal=False).min.X)
+    return E[max(k - 1, 0):k + 2]
+
+
+def bell_circ_dir(face, Q):
+    """ベルの外面の点 Q での周方向(断面の円の接線)。面の 2 本の等パラメータ曲線のうち曲率半径の小さい方。
+    座の長手をこれに向けると、長手はベルの流れの向き(もう 1 本の曲線)に直角になる(2026-12-12 ユーザー指定)。"""
+    from OCP.BRep import BRep_Tool
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.GeomLProp import GeomLProp_CLProps
+    from OCP.gp import gp_Dir, gp_Pnt
+
+    srf = BRep_Tool.Surface_s(face.wrapped)
+    u, v = GeomAPI_ProjectPointOnSurf(gp_Pnt(*Q), srf).LowerDistanceParameters()
+    res = []
+    for iso, par in ((srf.UIso(u), v), (srf.VIso(v), u)):
+        cp = GeomLProp_CLProps(iso, par, 2, 1e-9)
+        D = gp_Dir()
+        cp.Tangent(D)
+        res.append((cp.Curvature(), np.array([D.X(), D.Y(), D.Z()])))
+    res.sort(key=lambda r: -r[0])
+    return res[0][1], 1.0 / res[0][0], res[1][1]  # 周方向, 断面の半径, 流れの向き(もう 1 本の曲線の接線)
+
+
+def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT):
+    """管(芯線 cl の U、外半径 tube_r)とベルの間の、芯のある支柱(2026-12-12)。([(名前, 形)] 3 つ, 情報)。
+    最近接位置: U の芯線とベルの壁の最短距離の 2 点 C(芯線)・Q(ベルの外面)。芯の軸 n = (Q − C)/|Q − C| は C での芯線の接線 T に
+    直交する平面の中(最短距離の条件)で、Q でのベルの面の法線でもある(ベルの芯線の接線とは、ベルの広がりの分だけ直角からずれる)。
+    管の側: 局所の円筒(軸 C + w·T、半径 tube_r)に seat_on_cylinder(長手は管の周方向)。
+    ベルの側: wrap(基準点 Q、長手 = ベルの周方向)の輪郭の型で、ベルの外面を管の側へ t 厚くした殻を切り抜く(座の内面 = ベルの外面)。
+    芯: brace_core、管の側の座の頂点 C + (tube_r + t)·n から、ベルの側の座の表面 Q − t·n まで。端面と座の面の多少の傾きは許す。"""
+    from brace_core import brace_core
+    from brace_plate_blank import blank_face
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane, Solid, Vertex, Wire
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    from bope_claude_cad.surface_map import SeatParams, make_seat
+
+    es = u_edges(cl)
+    d = BRepExtrema_DistShapeShape(Wire(es).wrapped, bell.wrapped)
+    d.Perform()
+    p, q = d.PointOnShape1(1), d.PointOnShape2(1)
+    C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
+    e = min(es, key=lambda x: x.distance_to(Vertex(*C)))
+    ts = np.linspace(0.0, 1.0, 4001)
+    s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
+    s0 = min(np.linspace(max(0.0, s0 - 1 / 4000), min(1.0, s0 + 1 / 4000), 2001), key=lambda s: (e @ s - Vertex(*C).center()).length)
+    T = np.array(tuple(e % s0))
+    T /= np.linalg.norm(T)
+    n = (Q - C) / np.linalg.norm(Q - C)
+    gap = float(np.linalg.norm(Q - C) - tube_r)
+    # 管の側
+    seat_a, _ = seat_on_cylinder(tube_r, 0.0, 0.0, t)
+    seat_a = Location(Plane(origin=tuple(C), x_dir=tuple(n), z_dir=tuple(T))) * seat_a
+    # ベルの側(back_to_back と同じ作り方。長手はベルの周方向)
+    face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
+    circ, r_bell, merid = bell_circ_dir(face, Q)
+    circ = circ - (circ @ n) * n
+    circ /= np.linalg.norm(circ)
+    cutter, rep_b = None, None
+    for outward in (True, False):
+        sol, rep_b = make_seat(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(circ), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x"))
+        sol = sol if not isinstance(sol, list) else sol[0]
+        cutter = sol if cutter is None else cutter + sol
+    nq = np.array(tuple(face.normal_at(Vertex(*Q).center())))
+    sgn = 1.0 if (nq @ -n) > 0 else -1.0  # 面の法線が管の側(−n)を向くなら +
+    seat_b = Solid.thicken(face, sgn * t) & cutter
+    seat_b = seat_b.solids()[0] if len(seat_b.solids()) == 1 else seat_b
+    # 芯
+    L = gap - 2 * t
+    core = Location(Plane(origin=tuple(C + (tube_r + t) * n), x_dir=tuple(T), z_dir=tuple(n))) * brace_core(L)
+    lst = lambda v: [float(x) for x in v]  # noqa: E731
+    info = dict(name=name, tube_bell=True, C=lst(C), T=lst(T), Q=lst(Q), n=lst(n), perp=float(np.degrees(np.arccos(abs(n @ T)))),
+                circ=lst(circ), r_bell=float(r_bell), circ_merid=float(np.degrees(np.arccos(abs(circ @ merid) / np.linalg.norm(merid)))), tube_r=float(tube_r), gap=gap, core_len=float(L),
+                width_worst=float(rep_b.get("width_worst", 0.0)), surface_dev=float(rep_b.get("surface_dev", 0.0)), warnings=list(map(str, rep_b.get("warnings", []))))
+    return [(f"{name}_seat_a", seat_a), (f"{name}_seat_b", seat_b), (f"{name}_core", core)], info
+
+
 MS1_F1_A = 34.0  # 主管抜差の外管 1 と F管1 の支柱: 芯の軸と外管の軸(+X)のなす角(2026-12-12 ユーザー指定。35 → 34、外管側の座がつばに近すぎた)
 MS1_SEAT_OUT = 1.0  # 外管側の座のつば側の端を、芯の端面のつば側の点からこれだけ出す(2026-12-12 ユーザー指定)
 
@@ -427,7 +519,7 @@ def ref_point(name, x, collars):
     return None
 
 
-def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None):
+def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None):
     """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
     ([(名前, 形)], [情報])。キャッシュ付き。"""
     import shape_cache as SC
@@ -435,6 +527,7 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None):
     table = BRACES if table is None else table
     b2b = BACK_TO_BACK if b2b is None else b2b
     b2b_cyl = BACK_TO_BACK_CYL if b2b_cyl is None else b2b_cyl
+    tube_bell = TUBE_BELL if tube_bell is None else tube_bell
     out, infos = [], []
     for name, (a, b) in table.items():
         x = plane_x(name, collars.get(a))
@@ -452,6 +545,11 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None):
         ps, info = SC.cached(name, [ra, rb], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb))
         out += ps
         infos.append(info)
+    for name, (c, bl) in tube_bell.items():
+        r = 6.4  # f_route_r の管(内径 12.0・板厚 0.4)
+        ps, info = SC.cached(name, [r, T_SEAT], Path(__file__), lambda: tube_bell_brace(name, shapes[c], r, shapes[bl]))
+        out += ps
+        infos.append(info)
     return out, infos
 
 
@@ -463,6 +561,15 @@ def report(ps, infos):
     f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
     d = dict(ps)
     for i in infos:
+        if i.get("tube_bell"):
+            print(f"{i['name']} ({TUBE_BELL[i['name']][0]} U - {TUBE_BELL[i['name']][1]}) at the closest position: centreline {f(i['C'])} tangent {f(i['T'])}, "
+                  f"bell point {f(i['Q'])}, axis {f(i['n'])} ({i['perp']:.4f} deg to the tangent), gap {i['gap']:.4f}, core length {i['core_len']:.3f} (seats t {T_SEAT}); "
+                  f"bell seat long along the bell circumference {f(i['circ'])} (section r {i['r_bell']:.3f}, {i['circ_merid']:.3f} deg to the bell's flow direction), width worst {i['width_worst']:.4f}, "
+                  f"surface dev {i['surface_dev']:.4f}, warnings {i['warnings']}")
+            for k in ("seat_a", "seat_b", "core"):
+                s = d[f"{i['name']}_{k}"]
+                print(f"  {k}: valid {s.is_valid}, volume {s.volume:.3f}")
+            continue
         if i.get("cyl"):
             a, b = BACK_TO_BACK_CYL[i["name"]]
             print(f"{i['name']} (back to back, {a} - {b}): a axis point {f(i['Pa'])} dir {f(i['da'])} r {i['ra']:.3f}, b axis point {f(i['Pb'])} dir {f(i['db'])} "
@@ -495,7 +602,8 @@ def main() -> None:
     from bope_claude_cad.viewer import show
 
     reg = ROOT / "output/viewer_registry"
-    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]})
+    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v}
+                   | {n for v in BACK_TO_BACK_CYL.values() for n in v})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
     ps, infos = parts(shapes, collars)
