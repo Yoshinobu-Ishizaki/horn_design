@@ -169,18 +169,15 @@ def main() -> None:
     tail_rh = bell_right_hand(tail)
     res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head + fdet + tail_rh)}
 
-    ref = json.loads((ROOT / "impedance/mouthpipe/result_peaks.json").read_text())["ref"]["peaks"]  # bell03 の計算(上流は RefHorn)
     out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "mouthpiece": MOUTHPIECE, "rim_D": mp[0][0], "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
     (HERE / "result_model.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F detour {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
     for key, nref in (("Bb", 6), ("F", 8)):
         a = {e["n"]: e for e in res[key]}
-        b = {e["n"]: e for e in ref[key]}
         lines.append(f"\n{key} horn, right hand (f' = partial {nref}: {a[nref]['cents']:+.1f} cents)")
-        lines.append(" n  note      Hz   cents  vs f'     dB |  bell03 calc: cents     dB")
+        lines.append(" n  note      Hz   cents  vs f'     dB")
         for n in range(1, N_SHOW + 1):
-            lines.append(f"{n:2d}  {a[n]['note']:5s} {a[n]['f']:8.2f} {a[n]['cents']:+7.1f} {a[n]['cents'] - a[nref]['cents']:+6.1f} {a[n]['dB']:6.2f} | "
-                         f"{b[n]['cents']:+18.1f} {b[n]['dB']:6.2f}")
+            lines.append(f"{n:2d}  {a[n]['note']:5s} {a[n]['f']:8.2f} {a[n]['cents']:+7.1f} {a[n]['cents'] - a[nref]['cents']:+6.1f} {a[n]['dB']:6.2f}")
     text = "\n".join(lines)
     print(text)
     (HERE / "model_imp.txt").write_text(text + "\n", encoding="utf-8")
