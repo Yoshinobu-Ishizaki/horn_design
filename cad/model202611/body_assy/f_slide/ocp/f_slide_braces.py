@@ -29,6 +29,8 @@
 管とベルの芯のある支柱(TUBE_BELL、tube_bell_brace()):
 - brace_f2_bell(2026-12-12): F管2(f_route_r の U)とベル胴。最近接位置で、芯の軸は U の芯線に直交する平面の中(= ベルの面の法線)。
   隙間 33.09、芯 31.69。U 側は通常の座、ベル側は wrap の座で長手をベルの周方向(流れの向きに直角)に。芯の端面と座の面の多少の傾きは許す。
+- brace_v4u_bell(2026-12-12): Bb の戻りの U(第 4 の 1 階右下からの U、v4_f1_315_U)とベル胴。作り方は brace_f2_bell と同じ
+  (芯線の全部とベルの最近接位置。U の曲がりの中で、両端の桂から離れている)。
 
 主管抜差の外管 1 と F管1 の支柱(brace_ms1_f1、2026-12-12、ms1_f1_brace()。main_slide_fit の hook で作る):
 - 芯の軸: 外管 1 の軸の上の点 X0 を通り、外管の軸(つばの側 +X)と角 MS1_F1_A(35°)をなして −Z へ倒し、外管の軸のまわりに
@@ -302,8 +304,11 @@ def back_to_back_cyl(name, sa, ra, sb, rb):
 
 
 TUBE_BELL = {
-    # 名前 → (管の芯線, ベルの壁)。管の芯線のうち U(x が最も小さい点を含む辺と前後の辺)とベルの最近接位置
-    "brace_f2_bell": ("f_route_r_centerline", "bell03_bell_wall"),  # F管2(f_route_r の U)とベル胴(2026-12-12)
+    # 名前 → (管の芯線, ベルの壁, 管の外半径, 辺)。辺 "u_min_x": 芯線のうち U(x が最も小さい点を含む辺と前後の辺)、
+    # "all": 芯線の全部。その辺とベルの最近接位置
+    "brace_f2_bell": ("f_route_r_centerline", "bell03_bell_wall", 6.4, "u_min_x"),  # F管2(f_route_r の U)とベル胴(2026-12-12)
+    # Bb の戻りの U(第 4 の 1 階右下 → 中管、v4_f1_315_U、内径 12.0・板厚 0.4)とベル。最近接は U の曲がりの中(2026-12-12)
+    "brace_v4u_bell": ("v4_f1_315_U_centerline", "bell03_bell_wall", 6.4, "all"),
 }
 
 
@@ -334,7 +339,7 @@ def bell_circ_dir(face, Q):
     return res[0][1], 1.0 / res[0][0], res[1][1]  # 周方向, 断面の半径, 流れの向き(もう 1 本の曲線の接線)
 
 
-def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT):
+def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x"):
     """管(芯線 cl の U、外半径 tube_r)とベルの間の、芯のある支柱(2026-12-12)。([(名前, 形)] 3 つ, 情報)。
     最近接位置: U の芯線とベルの壁の最短距離の 2 点 C(芯線)・Q(ベルの外面)。芯の軸 n = (Q − C)/|Q − C| は C での芯線の接線 T に
     直交する平面の中(最短距離の条件)で、Q でのベルの面の法線でもある(ベルの芯線の接線とは、ベルの広がりの分だけ直角からずれる)。
@@ -349,7 +354,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT):
 
     from bope_claude_cad.surface_map import SeatParams, make_seat
 
-    es = u_edges(cl)
+    es = u_edges(cl) if edges == "u_min_x" else cl.edges()
     d = BRepExtrema_DistShapeShape(Wire(es).wrapped, bell.wrapped)
     d.Perform()
     p, q = d.PointOnShape1(1), d.PointOnShape2(1)
@@ -545,9 +550,8 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None):
         ps, info = SC.cached(name, [ra, rb], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb))
         out += ps
         infos.append(info)
-    for name, (c, bl) in tube_bell.items():
-        r = 6.4  # f_route_r の管(内径 12.0・板厚 0.4)
-        ps, info = SC.cached(name, [r, T_SEAT], Path(__file__), lambda: tube_bell_brace(name, shapes[c], r, shapes[bl]))
+    for name, (c, bl, r, sel) in tube_bell.items():
+        ps, info = SC.cached(name, [r, T_SEAT, sel], Path(__file__), lambda: tube_bell_brace(name, shapes[c], r, shapes[bl], edges=sel))
         out += ps
         infos.append(info)
     return out, infos
@@ -602,7 +606,7 @@ def main() -> None:
     from bope_claude_cad.viewer import show
 
     reg = ROOT / "output/viewer_registry"
-    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v}
+    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]}
                    | {n for v in BACK_TO_BACK_CYL.values() for n in v})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
