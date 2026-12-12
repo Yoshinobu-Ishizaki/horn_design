@@ -1,0 +1,210 @@
+"""model_a103 の第 4 植込(F/B♭ の切り替え)とローター。Gebr. Alexander の Model 103 の構造を学ぶためのモデル(2026-12-13〜)。
+
+Model 103 の切り替えバルブ(1909 年の特許)の特徴: 大径のローターを 1 階層で使い、6 本の枝管がすべて同じ高さで入る。
+回転角は 60°(第 1〜3 は 2 階建て・8 本・90°)。写真(公開されている販売店の写真)から、蓋の径は第 1〜3 の約 1.38 倍と読んだ。
+
+座標: ケースとローターの軸が Z。枝管の口の平面が z = 0。蓋(開口)の側が +Z、レバー側の軸(ネック)が -Z。
+
+- 枝管の口(PORTS): 60° おき、z = 0、内径 12.0 / 外径 12.8。並び(+X から反時計回りの角度)は
+  F 入口(第 1 の F へ)30°、吹込管 90°、B♭ 入口(第 3 の B♭ へ)150°、B♭ 出口(第 1 の B♭ から)210°、ベル 270°、F 出口(第 3 の F から)330°。
+  息は Geyer 式に B♭ は 3→2→1、F は 1→2→3 と流れる(diefesbrass の解説)。
+- 通路(推定。写真では中が見えない): ローターの中に 3 本。隣り合う 2 つの口(60° 離れた 2 本の半径方向の線)を、
+  口から中心へ向かう直線と、その 2 本の線に接する半径 PASS_RHO の円弧(120° 曲がる)でつなぐ。内径 PASS_D = 12.0。
+  B♭ の位置(回転 0°): 吹込管–B♭ 入口、B♭ 出口–ベル、F 出口–F 入口(F ループは閉じた輪になる)。
+  F の位置(+60°): F 入口–吹込管、B♭ 入口–B♭ 出口(B♭ ループが閉じた輪)、ベル–F 出口。
+  隣の通路どうしの芯線の間隔は円弧どうしで PASS_RHO·(2√3 − 2)、直線どうしで √3·PASS_RHO。PASS_RHO = 9.5 で 13.9・16.5(管壁 1.9 以上)。
+- ローター: ケースの内面のテーパ(TAPER_DEG、model202611 と同じ 1.73°、+Z へ太くなる)に沿う円錐台。z = 0 で直径 2·R_P = 34。
+  z = Z0 = -12 〜 Z1 = 12。レバー側(-Z)の軸はネックの穴に沿うテーパ、蓋の側(+Z)は短い軸。
+- ケース: 外径 2·R_OUT = 37.6、ネック・フランジ・内側のボス・上端のねじの段は model202611 の valve_case と同じ作り方(寸法は大きさに合わせた)。
+- 蓋: 外径 CAP_OD = 38.6(model202611 の ⌀28 の約 1.38 倍)。ねじは仮想の円筒面(山は作らない)。
+
+    uv run python cad/model_a103/ocp/valve4.py          # B♭ の位置
+    uv run python cad/model_a103/ocp/valve4.py --pos F  # F の位置(ローターを +60°)
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+
+TAPER_DEG = 1.73
+R_P = 17.0  # 口の平面(z = 0)での、ケースの内面(= ローターの外面)の半径
+R_OUT = 18.8  # ケースの胴の外半径
+THREAD_STEP = 0.35  # 上端のねじの段(半径を減らす量)
+Z0, Z1 = -12.0, 12.0  # ローターの端面
+Z_TOP = Z1 + 5.0  # ケースの上端(開口)
+Z_BOSS = Z0  # 内側の底のボスの上面(ローターの -Z の端面が当たる)
+Z_BORE_END = Z_BOSS - 1.5  # 内面のテーパの下端
+R_BOSS = 5.5  # ボス・ネックの外半径
+R_FLANGE = R_OUT + 1.7  # フランジ
+R_NECK_HOLE = 3.75  # ネックの穴の半径(ボスの上面で)
+NECK_LEN = 10.5  # フランジの下面からネックの端まで
+
+PORT_OD, PORT_ID = 12.8, 12.0
+PORTS = {"f_in": 30.0, "mouthpipe": 90.0, "bb_in": 150.0, "bb_out": 210.0, "bell": 270.0, "f_out": 330.0}
+PAIRS_BB = (("mouthpipe", "bb_in"), ("bb_out", "bell"), ("f_out", "f_in"))  # 回転 0° のときに通路でつながる口
+ROT_F = 60.0  # F の位置の回転角
+
+PASS_D, PASS_RHO = 12.0, 9.5  # 通路の内径、円弧の芯線の半径
+STUB_LEN = 14.0  # 表示用の枝管(まっすぐな管)の、ケースの外面から先の長さ
+
+SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
+SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 蓋の側の軸: 長さ、先端の径
+
+CAP_OD = 38.6
+CAP_DISC_T = 2.0
+
+
+def tan_t() -> float:
+    return math.tan(math.radians(TAPER_DEG))
+
+
+def bore_r(z: float) -> float:
+    """z でのケースの内面(= ローターの外面)の半径。+Z へ太くなる。"""
+    return R_P + z * tan_t()
+
+
+def u(deg: float):
+    a = math.radians(deg)
+    return math.cos(a), math.sin(a)
+
+
+def case():
+    from build123d import Align, Axis, BuildLine, BuildSketch, Cylinder, Line, Plane, Rot, make_face, revolve
+
+    t = tan_t()
+    z_fl0 = Z_BORE_END - 3.0  # フランジの下面
+    z_fl1 = Z_BORE_END - 0.5  # フランジの上面
+    z_neck = z_fl0 - NECK_LEN
+    r_neck_top = R_NECK_HOLE + (Z_BOSS - Z_BOSS) * t
+    pts = [
+        (R_BOSS, z_neck),
+        (R_BOSS, z_fl0),
+        (R_FLANGE, z_fl0),
+        (R_FLANGE, z_fl1),
+        (R_OUT, z_fl1),
+        (R_OUT, Z_TOP - 4.5),
+        (R_OUT - THREAD_STEP, Z_TOP - 4.5),
+        (R_OUT - THREAD_STEP, Z_TOP),
+        (bore_r(Z_TOP), Z_TOP),
+        (bore_r(Z_BORE_END), Z_BORE_END),
+        (R_BOSS, Z_BORE_END),
+        (R_BOSS, Z_BOSS),
+        (r_neck_top, Z_BOSS),
+        (R_NECK_HOLE - (Z_BOSS - z_neck) * t, z_neck),
+    ]
+    with BuildSketch(Plane.XZ) as sk:
+        with BuildLine():
+            for a, b in zip(pts, pts[1:] + pts[:1]):
+                Line(a, b)
+        make_face()
+    body = revolve(sk.sketch, Axis.Z)
+    for ang in PORTS.values():
+        body = body - Rot(0, 0, ang) * Rot(0, 90, 0) * Cylinder(PORT_OD / 2, R_OUT + 5, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return body, z_neck
+
+
+def passage_path(beta: float, r_end: float):
+    """二等分線の向き beta の通路の芯線(口の外 r_end → 中心寄りの円弧 → 隣の口の外 r_end)。"""
+    from build123d import Line, ThreePointArc
+
+    rho = PASS_RHO
+    rt = math.sqrt(3) * rho
+    a1, a2 = beta - 30.0, beta + 30.0
+    o1 = tuple(r_end * c for c in u(a1)) + (0.0,)
+    t1 = tuple(rt * c for c in u(a1)) + (0.0,)
+    m = tuple(rho * c for c in u(beta)) + (0.0,)
+    t2 = tuple(rt * c for c in u(a2)) + (0.0,)
+    o2 = tuple(r_end * c for c in u(a2)) + (0.0,)
+    return Line(o1, t1) + ThreePointArc(t1, m, t2) + Line(t2, o2)
+
+
+def passage_betas(rot: float = 0.0) -> list[float]:
+    return [(PORTS[a] + PORTS[b]) / 2 + (180.0 if abs(PORTS[a] - PORTS[b]) > 180 else 0.0) + rot for a, b in PAIRS_BB]
+
+
+def passages(rot: float = 0.0):
+    from build123d import Circle, Plane, sweep
+
+    out = []
+    for beta in passage_betas(rot):
+        path = passage_path(beta, R_P + 3.0)
+        prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(PASS_D / 2)
+        out.append(sweep(prof, path))
+    return out
+
+
+def rotor(rot: float = 0.0):
+    from build123d import Align, Cone, Pos
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    t = tan_t()
+    body = Pos(0, 0, Z0) * Cone(bore_r(Z0), bore_r(Z1), Z1 - Z0, align=al)
+    r_root = R_NECK_HOLE
+    body = body + Pos(0, 0, Z0 - SHAFT_LEN) * Cone(r_root - SHAFT_LEN * t, r_root, SHAFT_LEN, align=al)  # レバー側の軸
+    rb = SHAFT2_D_MIN / 2
+    body = body + Pos(0, 0, Z1) * Cone(rb + SHAFT2_L * t, rb, SHAFT2_L, align=al)  # 蓋の側の軸
+    for p in passages(rot):
+        body = body - p
+    return body.solids()[0] if len(body.solids()) == 1 else body
+
+
+def cap():
+    from build123d import Align, Cylinder, Pos
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    r_th = R_OUT - THREAD_STEP
+    z_a, z_b = Z_TOP - 4.0, Z_TOP + 1.5
+    ring = Pos(0, 0, z_a) * (Cylinder(CAP_OD / 2, z_b - z_a, align=al) - Cylinder(r_th, z_b - z_a, align=al))
+    disc = Pos(0, 0, z_b) * Cylinder(CAP_OD / 2 + 1.0, CAP_DISC_T, align=al)
+    return ring + disc
+
+
+def stubs():
+    """表示用の枝管(口から半径方向のまっすぐな管)。名前 → 形。"""
+    from build123d import Align, Cylinder, Plane
+
+    out = {}
+    s0, s1 = R_P + 0.6, R_OUT + STUB_LEN
+    for name, ang in PORTS.items():
+        d = u(ang) + (0.0,)
+        pl = Plane(origin=tuple(s0 * c for c in d), z_dir=d)
+        al = (Align.CENTER, Align.CENTER, Align.MIN)
+        out[name] = pl * (Cylinder(PORT_OD / 2, s1 - s0, align=al) - Cylinder(PORT_ID / 2, s1 - s0, align=al))
+    return out
+
+
+def check(rot: float) -> None:
+    ps = passages(rot)
+    ds = [ps[i].distance_to(ps[j]) for i in range(3) for j in range(i + 1, 3)]
+    rho = PASS_RHO
+    print(f"passages (rot {rot:g}): betas {[round(b, 3) for b in passage_betas(rot)]}; min wall between passages {min(ds):.3f} "
+          f"(arc-arc centreline {rho * (2 * math.sqrt(3) - 2):.3f}, leg-leg {math.sqrt(3) * rho:.3f}); innermost wall to axis {rho - PASS_D / 2:.3f}")
+
+
+def main():
+    from ocp_vscode import Camera
+
+    from claude_cad.viewer import show
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pos", choices=("Bb", "F"), default="Bb")
+    a = ap.parse_args()
+    rot = ROT_F if a.pos == "F" else 0.0
+    c, z_neck = case()
+    r = rotor(rot)
+    k = cap()
+    st = stubs()
+    check(rot)
+    x = r & c
+    print(f"case: valid {c.is_valid}, volume {c.volume:.2f}, z {z_neck:g}..{Z_TOP:g}, OD {2 * R_OUT:g}; "
+          f"rotor: valid {r.is_valid}, solids {len(r.solids())}, D {2 * bore_r(Z0):.3f}..{2 * bore_r(Z1):.3f} (z {Z0:g}..{Z1:g}), "
+          f"overlap with the case {x.volume if x is not None else 0:.2e}; cap OD {CAP_OD:g}")
+    names = ["valve4_case", "valve4_rotor", "valve4_cap"] + [f"valve4_port_{n}" for n in st]
+    shapes = [c, r, k] + list(st.values())
+    colors = ["#c8a040", "#4080d0", "#c0c0c8"] + ["#d8b860"] * len(st)
+    show(*shapes, names=names, colors=colors, reset_camera=Camera.KEEP)
+
+
+if __name__ == "__main__":
+    main()
