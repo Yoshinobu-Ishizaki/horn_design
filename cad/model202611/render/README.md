@@ -20,3 +20,15 @@ uv run python cad/model202611/render/make_gif.py --fps 15  # model202611_turntab
 - Blender は 5.3(`~/opt/blender-5.3.0-linux-x64/blender`、公式の tarball を展開したもの)。
 - 1 コマだけ試すときは `--only 0`。
 - 形を変えたら、ビューアに組立全体を出し直してから(viewer_registry が更新される)`export_meshes.py` からやり直す。
+
+## 軽い回転 GIF(Blender なし)
+
+![model202611 top view spin](model202611_top_spin.gif)
+
+```
+uv run python cad/model202611/render/top_spin_gif.py --remesh   # model202611_top_spin.gif(60 コマ、400 px、約 1.3 MB)
+```
+
+- top view(+X が左・+Y が上、−Z 側から見る)から、Y 軸まわりに 1 回転。面の向きによる陰影だけで、奥から塗る。
+- 色は部品名で分ける: 銀色(外管・桂・マウスピース・ベルスクリュー・レバー部品・バルブキャップ・回転台・ストッパ・支柱・指掛け・引手環・補強板・吹込管の補強管)、真鍮色(管と植込管)、黒(ゴム)。
+- `--remesh` なしなら、前に分けた三角形(output/render/model202611/top_spin_mesh.npz)を使い、色だけ決め直す。
