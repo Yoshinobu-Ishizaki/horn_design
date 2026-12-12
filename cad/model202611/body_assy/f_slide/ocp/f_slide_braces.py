@@ -3,7 +3,10 @@
 支柱(BRACES):
 - f_brace_branch1(2026-12-12): 外管 2 と 1番管の間。平面 x = ベルの曲げ内側の円の中心の x(bell_place.BELL_X = 5)。
 - f_brace_mouthpipe(2026-12-12): 外管 1 と吹込管(太い端の直線、φ12.8)の間。平面 x = 外管 1 のつばの端面から管軸に沿って
-  MP_FROM_COLLAR(15)の所(x = 53.662 − 15 = 38.662)。
+  MP_FROM_COLLAR(15)の所(x = 49.560 − 15 = 34.560)。
+- f_brace_routes(2026-12-12): 左の経路 f_route の、外管 1 の先から −X へ伸びる直線(f_route_wall の faces_2)と、
+  右の経路 f_route_r のベル平面の直線(f_route_r_wall の faces_18)の間。平面 x = X_ROUTES(−25、第 3 抜差の外管の右側の軸線)。
+  f_route の断面は外管 1 の軸の (y, z) に近い輪、f_route_r の断面はそれに近い輪を選ぶ(x = −25 には中管 2 側の直線も通る)。
 
 作り方(brace()):
 - 管ごとの局所の円筒: 平面 x ± DX の断面の外面の輪の中心を結ぶ線を軸、軸から平面 x の外面の輪までの最小距離を半径に
@@ -37,11 +40,13 @@ sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
 T_SEAT = 0.7  # 座の厚さ(cad/braces の支柱組立の例と同じ)
 DX = 3.0  # 局所の軸を求める断面の間隔(± DX)
 MP_FROM_COLLAR = 15.0  # 外管 1 と吹込管の支柱: 外管 1 のつばの端面から管軸に沿って
+X_ROUTES = -25.0  # f_route と f_route_r の支柱の平面の x(第 3 抜差の外管の右側の軸線、2026-12-12 ユーザー指定)
 COLOR_SEAT, COLOR_CORE = "#d4b060", "#c8c8c8"
 # 支柱: 名前 → (管 a, 管 b)。a は外管(つばの端面と管軸を使う)
 BRACES = {
     "f_brace_branch1": ("f_slide_outer_tube2", "bell03_branch1_wall"),
     "f_brace_mouthpipe": ("f_slide_outer_tube1", "mouthpipe_wall"),
+    "f_brace_routes": ("f_route_wall", "f_route_r_wall"),
 }
 
 
@@ -51,6 +56,8 @@ def radius_of(name):
         from outer_tube import OD
 
         return OD / 2
+    if name in ("f_route_wall", "f_route_r_wall"):  # 内径 12.0・板厚 0.4 の管(branch2_u.const_d_tube)
+        return 6.4
     if name == "mouthpipe_wall":
         import mouthpipe_try as MT
 
@@ -93,14 +100,15 @@ def line_cylinder(A, u, C, t, r):
     return (-b - q) / (2 * a), (-b + q) / (2 * a)
 
 
-def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT):
-    """管 sa・sb の間、平面 x の支柱。([(名前, 形)] 3 つ, 情報)。"""
+def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT, ref=None):
+    """管 sa・sb の間、平面 x の支柱。ref: 管 a の断面を選ぶ点(None なら sa の外形の中心)。([(名前, 形)] 3 つ, 情報)。"""
     from brace_core import brace_core
     from brace_plate_wrap import seat_on_cylinder
     from build123d import Location, Plane
 
     bb = sa.bounding_box(optimal=False)
-    A, ta, ra = local_cylinder(sa, x, np.array([x, (bb.min.Y + bb.max.Y) / 2, (bb.min.Z + bb.max.Z) / 2]), ra)
+    ref = np.array([x, (bb.min.Y + bb.max.Y) / 2, (bb.min.Z + bb.max.Z) / 2]) if ref is None else np.asarray(ref, float)
+    A, ta, ra = local_cylinder(sa, x, ref, ra)
     B, tb, rb = local_cylinder(sb, x, A, rb)
     u = (B - A) / np.linalg.norm(B - A)
     P1 = A + line_cylinder(A, u, A, ta, ra)[1] * u  # A は管 a の中: 正の側の交点
@@ -127,7 +135,17 @@ def plane_x(name, collar=None):
     if name == "f_brace_mouthpipe":
         e, t = collar
         return float(e[0] + MP_FROM_COLLAR * t[0])
+    if name == "f_brace_routes":
+        return X_ROUTES
     raise KeyError(name)
+
+
+def ref_point(name, x, collars):
+    """管 a の断面を選ぶ点(None なら管 a の外形の中心)。"""
+    if name == "f_brace_routes":  # f_route の、外管 1 の先の直線(外管 1 の軸の上)
+        e, _ = collars["f_slide_outer_tube1"]
+        return [float(x), float(e[1]), float(e[2])]
+    return None
 
 
 def parts(shapes, collars):
@@ -137,8 +155,8 @@ def parts(shapes, collars):
     out, infos = [], []
     for name, (a, b) in BRACES.items():
         x = plane_x(name, collars.get(a))
-        ra, rb = radius_of(a), radius_of(b)
-        ps, info = SC.cached(name, [x, ra, rb, T_SEAT, DX], Path(__file__), lambda: brace(name, shapes[a], shapes[b], x, ra, rb, T_SEAT))
+        ra, rb, ref = radius_of(a), radius_of(b), ref_point(name, x, collars)
+        ps, info = SC.cached(name, [x, ra, rb, T_SEAT, DX, ref], Path(__file__), lambda: brace(name, shapes[a], shapes[b], x, ra, rb, T_SEAT, ref))
         out += ps
         infos.append(info)
     return out, infos
@@ -170,7 +188,7 @@ def main() -> None:
     reg = ROOT / "output/viewer_registry"
     names = sorted({n for ab in BRACES.values() for n in ab})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
-    collars = {"f_slide_outer_tube1": (np.array([53.662, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
+    collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
     ps, infos = parts(shapes, collars)
     report(ps, infos)
     show(*shapes.values(), *[s for _, s in ps], names=[*shapes, *[n for n, _ in ps]],
