@@ -27,6 +27,9 @@
   周方向に長く巻く(2 本の軸が直交するので、2 枚は十字に重なって頂点で接する)。桂の飾りとの重なりは問題なし(ユーザー)。
 - brace_bb2l_bb3r・brace_bb2r_bb1l・brace_f2l_f3r・brace_f2r_f1l(2026-12-12): 第 2 抜差の外管と隣の第 3・第 1 の外管(Bb・F とも)。
   軸は平行(Y)で間 15、外面の間 1.4 → 座 0.7 ずつ。平面 y = 第 2 の外管のつば(リング)の端面から V2_RING_FROM 10(15 から変更)。
+- brace_f1_ferrules・brace_bb1_ferrules・brace_f3_ferrules・brace_bb3_ferrules(2026-12-12): 第 1・第 3 抜差組立(Bb・F)。中管と頭管を
+  つなぐ 2 つの桂 *_ferrule_L・R(軸 Y、軸の間 20、胴の外面の間 6.4)。平面 y = 桂の中管側(+Y)の端面から SLIDE_FERRULE_FROM 4。
+  座 T_SEAT 0.7 ずつと芯(長さ 5.0)。
 - brace_bb1r_f1r・brace_bb3l_f3l(2026-12-12): Bb と F の第 1 の右どうし・第 3 の左どうしを Z の向きに。軸の間 17、外面の間 3.4 →
   座 T_SEAT 0.7 ずつと芯(長さ 2.0)。平面 y = 外管のつば(リング)の端面から V13_RING_FROM 20。
 
@@ -65,6 +68,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -106,6 +110,10 @@ def radius_of(name):
 
         return OD / 2
     if name.startswith("ferrule_") and name not in ("ferrule_branch12",):  # 共通の桂(cad/tubes/ocp/ferrule.py)の胴
+        from ferrule import OD as FOD
+
+        return FOD / 2
+    if re.fullmatch(r"(Bb|F)\d_ferrule_[LR]", name):  # 抜差の中管と頭管の継ぎ目の桂(共通の桂の胴)
         from ferrule import OD as FOD
 
         return FOD / 2
@@ -269,6 +277,7 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
 
 
 V13_RING_FROM = 20.0  # Bb と F の第 1 の右どうし・第 3 の左どうしの支柱: 外管のつば(リング)の端面からの距離(2026-12-12 ユーザー指定)
+SLIDE_FERRULE_FROM = 4.0  # 第 1・第 3 抜差(Bb・F)の 2 つの桂の支柱: 桂の中管側(+Y)の端面からの距離(2026-12-12 ユーザー指定)
 V2_RING_FROM = 10.0  # 第 2 抜差の外管と隣の外管の支柱: 第 2 の外管のつば(リング)の端面からの距離(2026-12-12 ユーザー指定。15 → 10、Bb 第 1 左の外管で brace_st_l34_bb1 の座と重なった)
 BACK_TO_BACK_CYL = {
     # 名前 → (管 a, 管 b[, 平面])。平面を渡さなければ 2 本の軸の共通垂線の上。軸が平行なときは平面 ("ring", 距離) を渡す:
@@ -282,6 +291,11 @@ BACK_TO_BACK_CYL = {
     # Bb と F の第 1 の右どうし・第 3 の左どうしを Z の向きに(軸の間 17、外面の間 3.4 → 座 T_SEAT と芯。2026-12-12)
     "brace_bb1r_f1r": ("Bb1_outer_tube_R", "F1_outer_tube_R", ("ring", V13_RING_FROM), "core"),
     "brace_bb3l_f3l": ("Bb3_outer_tube_L", "F3_outer_tube_L", ("ring", V13_RING_FROM), "core"),
+    # 第 1・第 3 抜差組立(Bb・F): 中管と頭管をつなぐ 2 つの桂(軸 Y、軸の間 20、胴の外面の間 6.4 → 座 T_SEAT と芯 5.0。2026-12-12)
+    "brace_f1_ferrules": ("F1_ferrule_L", "F1_ferrule_R", ("tube_end", SLIDE_FERRULE_FROM), "core"),
+    "brace_bb1_ferrules": ("Bb1_ferrule_L", "Bb1_ferrule_R", ("tube_end", SLIDE_FERRULE_FROM), "core"),
+    "brace_f3_ferrules": ("F3_ferrule_L", "F3_ferrule_R", ("tube_end", SLIDE_FERRULE_FROM), "core"),
+    "brace_bb3_ferrules": ("Bb3_ferrule_L", "Bb3_ferrule_R", ("tube_end", SLIDE_FERRULE_FROM), "core"),
 }
 
 
@@ -687,9 +701,11 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
     for name, (a, b, *pl) in b2b_cyl.items():
         ra, rb = radius_of(a), radius_of(b)
         y = None
-        if pl:  # ("ring", 距離): 管 a のつば(−Y の端)の端面から
-            assert pl[0][0] == "ring"
-            y = float(shapes[a].bounding_box().min.Y + pl[0][1])
+        if pl:  # ("ring", 距離): 管 a のつば(−Y の端)の端面から +Y へ。("tube_end", 距離): 管 a の中管側(+Y の端)の端面から −Y へ
+            kind, dist = pl[0]
+            bb = shapes[a].bounding_box()
+            y = float(bb.min.Y + dist) if kind == "ring" else float(bb.max.Y - dist)
+            assert kind in ("ring", "tube_end")
         core = "core" in pl
         ps, info = SC.cached(name, [ra, rb, y, core, T_SEAT], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb, y, core))
         out += ps
