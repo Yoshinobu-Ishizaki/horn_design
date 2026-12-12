@@ -9,6 +9,9 @@
    これを Y 軸まわりに 360° 回す(中空のトーラスのような形。ベルの板の先がフチ輪を巻いている)。
 5. フチ輪: 内の円(半径 R_IN)を断面とするトーラス(線材 ⌀2.2)。
 
+全体のモデルでは、cad/basic_parts/ocp/finger_hook_on_assy.py --whole の hook で placed_parts(M) を足す(表示のベルを差し替え。
+支柱の座などの上流の計算は元のベルのまま。リムから離れているので変わらない)。
+
     uv run python cad/model202611/bell_assy/ocp/bell_rim.py
 """
 
@@ -144,6 +147,20 @@ def build(d):
     bell = d["bell"] - cut
     bell = bell.solids()[0] if len(bell.solids()) == 1 else bell
     return bell, roll, wire, dict(sweep=math.degrees(sweep))
+
+
+def placed_parts(M):
+    """組立の姿勢(M: 設計の座標 → 組立、bell_place.apply)の [(名前, 形, 色)]。ベルはリムを切ったものを "bell03_bell_wall" の名前で
+    (assy_with_valves.main が表示のベルを差し替える)。キャッシュ付き。"""
+    import bell_place as BP
+    from shape_cache import cached
+
+    def make():
+        bell, roll, wire, _ = build(design())
+        return [bell, roll, wire]
+
+    bell, roll, wire = cached("bell_rim", [R_OUT, WALL, X_C, Y_NEAR], Path(__file__), make)
+    return [("bell03_bell_wall", BP.apply(bell, M), None), ("bell_rim_roll", BP.apply(roll, M), None), ("bell_rim_wire", BP.apply(wire, M), "#c0c0c0")]
 
 
 def main() -> None:

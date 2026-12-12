@@ -179,7 +179,12 @@ def hook_whole(M, branch, others):
 
     branch, p0, n0, c0 = MSF.hook(M, branch, others)
     _, p1, n1, c1 = hook(M, branch, others, plate=False)
-    return branch, p0 + p1, n0 + n1, c0 + c1
+    # ベルのリムのフチ巻き(2026-12-12、cad/model202611/bell_assy/ocp/bell_rim.py)。表示のベルはリムを切ったものに差し替わる
+    sys.path.insert(0, str(ROOT / "cad/model202611/bell_assy/ocp"))
+    import bell_rim as BR
+
+    rim = BR.placed_parts(M)
+    return branch, p0 + p1 + [s for _, s, _ in rim], n0 + n1 + [n for n, _, _ in rim], c0 + c1 + [c for _, _, c in rim]
 
 
 def hook(M, branch, others, plate=True):

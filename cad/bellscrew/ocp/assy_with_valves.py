@@ -27,7 +27,8 @@ sys.path.insert(0, str(ROOT / "cad/valves/ocp"))
 
 def main(hook=None) -> None:
     """hook(M, branch, others) -> (branch, parts, names, colors): ほかのスクリプト(cad/branch2 など)が、1番管を差し替えたり
-    部品を足したりするための入り口。M はベル(設計の座標)から組立への変換。others は、ほかの部品の (名前, 形) の並び。"""
+    部品を足したりするための入り口。M はベル(設計の座標)から組立への変換。others は、ほかの部品の (名前, 形) の並び。
+    hook の部品に "bell03_bell_wall" があれば、表示するベルをそれに差し替える(上流の計算は元のベルのまま)。"""
     from ocp_vscode import Camera
 
     import bell_place as BP
@@ -41,8 +42,12 @@ def main(hook=None) -> None:
         phase("before hook")
         branch, *extra = hook(M, branch, others)
         phase("hook done")
-    parts += [bell, branch, screw]
-    names += ["bell03_bell_wall", "bell03_branch1_wall", "bellscrew"]
+    if "bell03_bell_wall" in extra[1]:  # hook がベルを差し替えた(リムのフチ巻きで切ったベル、2026-12-12)
+        parts += [branch, screw]
+        names += ["bell03_branch1_wall", "bellscrew"]
+    else:
+        parts += [bell, branch, screw]
+        names += ["bell03_bell_wall", "bell03_branch1_wall", "bellscrew"]
     colors = [None] * len(parts)
     parts += extra[0]
     names += extra[1]
