@@ -5,9 +5,7 @@
 *_files/
 *.html
 
-/.quarto/
 site_libs/*
-_site/*
 
 # Freecad Backups
 *.FCBak
