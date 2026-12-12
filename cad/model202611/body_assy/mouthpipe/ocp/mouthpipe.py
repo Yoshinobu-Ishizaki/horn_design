@@ -251,7 +251,7 @@ def hook(M, branch, others):
     others = others + list(zip(n0, p0))
     import branch2_l as B2
     import shape_cache as SC
-    from bope_claude_cad.vss import variable_pipe_wall
+    from claude_cad.vss import variable_pipe_wall
     from build123d import Edge, Vector, Wire
 
     d_ = dict(zip(n0, p0))

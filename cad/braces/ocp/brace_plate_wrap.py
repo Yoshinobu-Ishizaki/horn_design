@@ -94,7 +94,7 @@ def compare(r_in: float = 13.6 / 2, t: float = 0.4, gap: float = 10.0):
     """葉形と楕円(18×6)を内面 R r_in に巻き付けて、軸方向に gap ずらして並べる。"""
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from brace_plate_blank import ellipse_face
 
     shapes, names = [], []
@@ -115,7 +115,7 @@ def compare(r_in: float = 13.6 / 2, t: float = 0.4, gap: float = 10.0):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     if "--compare" in sys.argv:
         compare()

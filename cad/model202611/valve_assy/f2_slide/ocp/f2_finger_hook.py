@@ -84,7 +84,7 @@ def plate(bow):
     import numpy as np
     from build123d import Vector
 
-    from bope_claude_cad.surface_map import SeatParams, make_seat
+    from claude_cad.surface_map import SeatParams, make_seat
 
     bb = bow.bounding_box()
     tor = [f for f in bow.faces() if f.geom_type.name == "TORUS"]
@@ -161,7 +161,7 @@ def main():
     from ocp_vscode import Camera
 
     import valve2_f2_slide as V2F
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row_cached
 
     parts, p, rg = build()

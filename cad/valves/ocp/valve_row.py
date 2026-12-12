@@ -94,7 +94,7 @@ def build_row_cached():
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     row = build_row()
     parts, names = [], []

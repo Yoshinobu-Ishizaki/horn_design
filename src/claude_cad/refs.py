@@ -6,7 +6,7 @@
   環境変数 HORN_REFBELL_DXF があればそのファイル、なければリポジトリの jigs/*_seat/input/*_bell_assy.dxf。
   読み方は claude_cad_vss のサンプル(.claude/skills/claude_cad_vss/scripts/bell_from_dxf.py)。
 
-    from bope_claude_cad.refs import refbell
+    from claude_cad.refs import refbell
     cl, L, D = refbell()   # 芯線(build123d の Wire、設計の座標)、L-D 表
 """
 

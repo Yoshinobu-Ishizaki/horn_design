@@ -65,7 +65,7 @@ def place_like_freecad_body001(k, z: float = 13.0):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     from valve_case import valve_case
 

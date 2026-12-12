@@ -1,6 +1,6 @@
 """OCP Viewer に重ねる注記(寸法・孔の注記・表面粗さ記号)。ソリッドではなく、平らな面で作る。
 
-    from bope_claude_cad.annotation import dim_linear, hole_note, roughness_note, show_with_annotations
+    from claude_cad.annotation import dim_linear, hole_note, roughness_note, show_with_annotations
 
     dim = dim_linear(plate.vertices()[0], base.vertices()[1], view="front", direction="vertical", offset=12)
     note = hole_note(plate.edges()[10], "M4↧10", view="top", angle=135)    # M4↧10
@@ -63,7 +63,7 @@ def _basis(view: str):
 
 
 def _sibling(name: str):
-    """同じフォルダの別モジュール。パッケージ(bope_claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
+    """同じフォルダの別モジュール。パッケージ(claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
     import importlib
 
     return importlib.import_module(f"{__package__}.{name}" if __package__ else name)
@@ -219,7 +219,7 @@ def roughness_note(point, label: str | None = None, *, kind: str = "required", v
 
 # ---- 表示 ----
 def show_with_annotations(objs, annotations: dict, *, names=None, outline: bool = False, color: str = "black", **kwargs):
-    """部品 objs と注記 annotations({名前: 形})を `bope_claude_cad.viewer.show` で表示する。
+    """部品 objs と注記 annotations({名前: 形})を `claude_cad.viewer.show` で表示する。
 
     注記は、既定で輪郭表示 OFF(`Render.FACES`)・黒で出す(`outline=True` で輪郭を出す)。部品は通常の表示。
     names は部品の名前のリスト(省略時は Part_<番号>)。ほかの引数は `show` にそのまま渡す。

@@ -1,6 +1,6 @@
 """設計スクリプトの履歴(表示のたびに写しを残し、戻る・進むで行き来する)。
 
-`bope_claude_cad.viewer.show` が、呼び出したスクリプトの写しを残す。スクリプトの隣の
+`claude_cad.viewer.show` が、呼び出したスクリプトの写しを残す。スクリプトの隣の
 `.history/<スクリプト名>/` に `0001.py`、`0002.py`、... と `index.json` を置く。
 
 - 履歴は git に入れない。`.history/` に `.gitignore`(中身は `*`)を自動で作るので、
@@ -14,15 +14,15 @@
 
 コマンドライン(標準ライブラリだけで動く)::
 
-    uv run python -m bope_claude_cad.history list <スクリプト>
-    uv run python -m bope_claude_cad.history undo <スクリプト> [--run]
-    uv run python -m bope_claude_cad.history redo <スクリプト> [--run]
-    uv run python -m bope_claude_cad.history restore <スクリプト> <No> [--run]
+    uv run python -m claude_cad.history list <スクリプト>
+    uv run python -m claude_cad.history undo <スクリプト> [--run]
+    uv run python -m claude_cad.history redo <スクリプト> [--run]
+    uv run python -m claude_cad.history restore <スクリプト> <No> [--run]
 
 `--run` を付けると、移ったあとにそのスクリプトを実行して表示し直す。実行は常駐プログラム(runner.py)で行うので、
 2回目からは速い(約 4 秒 → 1.5 秒)。使いたくないときは環境変数 `OCP_RUNNER=0`。
 <スクリプト> の代わりに `--last` を付けると、最後に `show` したスクリプトを使う
-(`output/viewer_registry/last_script.json` に記録。VS Code 拡張 vscode-ext/bope-history のボタン・Ctrl+Z / Ctrl+Y が使う)。
+(`output/viewer_registry/last_script.json` に記録。VS Code 拡張 vscode-ext/claude-cad-history のボタン・Ctrl+Z / Ctrl+Y が使う)。
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ HISTORY_DIR = ".history"
 
 
 def _sibling(name: str):
-    """同じフォルダの別モジュール。パッケージ(bope_claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
+    """同じフォルダの別モジュール。パッケージ(claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
     import importlib
 
     return importlib.import_module(f"{__package__}.{name}" if __package__ else name)

@@ -318,7 +318,7 @@ def parts():
 def main() -> None:
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     cl = centerline()
     print(f"centerline: length={cl.length:.4f} (= pi*{PATH_R:g} + {STRAIGHT_TOP:g} + {STRAIGHT_BOTTOM:g} = "

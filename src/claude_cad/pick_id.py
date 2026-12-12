@@ -5,21 +5,21 @@
 ここでは ID から種類・大きさ・中心・向き・範囲を表にして、「その面は何か」を言葉で確かめられるようにする。
 色替えや番号振りはしない(表示はそのまま)。
 
-使い方(どのフォルダからでも。`bope_claude_cad.viewer.show` で表示した形を、部品名と ID だけで引く):
-    uv run python -m bope_claude_cad.pick_id --part clamp_jaw faces 6 7
-    uv run python -m bope_claude_cad.pick_id --part clamp_jaw edges 12
-    uv run python -m bope_claude_cad.pick_id --list          # 最後に表示した部品の一覧
+使い方(どのフォルダからでも。`claude_cad.viewer.show` で表示した形を、部品名と ID だけで引く):
+    uv run python -m claude_cad.pick_id --part clamp_jaw faces 6 7
+    uv run python -m claude_cad.pick_id --part clamp_jaw edges 12
+    uv run python -m claude_cad.pick_id --list          # 最後に表示した部品の一覧
 
 `show` を使っていない形は、従来どおり、形を返すものを指定して引く(リポジトリルートから):
-    uv run python -m bope_claude_cad.pick_id <STEP ファイル | モジュール:関数> faces 12 30 31
-    uv run python -m bope_claude_cad.pick_id <STEP ファイル | モジュール:関数> edges 5
+    uv run python -m claude_cad.pick_id <STEP ファイル | モジュール:関数> faces 12 30 31
+    uv run python -m claude_cad.pick_id <STEP ファイル | モジュール:関数> edges 5
 """
 
 import contextlib
 import sys
 import time
 
-from bope_claude_cad.numbered_view import load_shape
+from claude_cad.numbered_view import load_shape
 
 
 def describe_face(f, i):
@@ -65,7 +65,7 @@ def describe(shape, kind, ids):
 
 def list_parts():
     """最後に表示した部品の一覧(名前、面数、辺数、保存時刻)。"""
-    from bope_claude_cad.viewer import read_index
+    from claude_cad.viewer import read_index
 
     index = read_index()
     stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(index["saved_at"]))
@@ -82,7 +82,7 @@ def main(argv=None):
     if argv[:1] == ["--part"]:
         if len(argv) < 4 or argv[2] not in ("faces", "edges"):
             raise SystemExit(__doc__)
-        from bope_claude_cad.viewer import load_part
+        from claude_cad.viewer import load_part
 
         try:
             shape = load_part(argv[1])

@@ -32,7 +32,7 @@ def main():
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     lengths = [2.0, 5.0, 10.0]  # 2 は最小。5, 10 は表示用のサンプル
     parts = [Pos(i * 8, 0, 0) * brace_core(L) for i, L in enumerate(lengths)]

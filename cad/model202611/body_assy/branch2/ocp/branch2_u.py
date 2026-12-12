@@ -59,7 +59,7 @@ def const_d_tube(w, d, wall, plane_normal=None):
     from build123d import Compound, Wire
     from shape_cache import cached, fingerprint
 
-    from bope_claude_cad.vss import variable_pipe_wall
+    from claude_cad.vss import variable_pipe_wall
 
     pn = None if plane_normal is None else [float(x) for x in plane_normal]
 

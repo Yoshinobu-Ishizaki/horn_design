@@ -75,7 +75,7 @@ def mensur_tube(w, l_start, wall, plane_normal):
     内外の円の継ぎ目がずれて端のふたがねじれた。2026-11-24。板厚 0.4 で内径の変化はゆるいので、法線方向の厚みとの差は小さい)。"""
     from build123d import Compound, Wire
 
-    from bope_claude_cad.vss import variable_pipe_law
+    from claude_cad.vss import variable_pipe_law
     from make_mensur import X_END, diameter
 
     walls, l0 = [], l_start

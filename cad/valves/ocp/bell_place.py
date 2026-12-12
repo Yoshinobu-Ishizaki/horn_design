@@ -34,7 +34,7 @@ TILT_DEG = 4.5  # ベル芯線の +Y の最高点の接線(X 方向)まわりに
 def build_bell():
     """設計の座標(リム中心 (0,0)、直管部は +Y)の、ベルと 1番管の壁(ソリッド)と、1番管の末端の位置・接線。"""
     import bell03_surface as BS
-    from bope_claude_cad.vss import variable_pipe_wall
+    from claude_cad.vss import variable_pipe_wall
     from make_centerline import build_branch_wire, geometry
     from make_mensur import X_END, diameter
 
@@ -152,7 +152,7 @@ def placed(side="plus"):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     import all_slides as A
     from valve_row import build_row_cached
 

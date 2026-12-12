@@ -16,7 +16,7 @@
      中管と外管、桂と管)で、分割の違いから数〜数十 mm³ の偽の重なりが出る。)
   結果は組ごとに、2 つの .brep の中身の SHA-1 をキーにして output/cache/clash/ に覚える。形が同じ組は計算しない。
 
-    uv run python -m bope_claude_cad.clash DIR [--base BASE_DIR] [--out result.json] [--workers 4]
+    uv run python -m claude_cad.clash DIR [--base BASE_DIR] [--out result.json] [--workers 4]
 --base を付けると、BASE_DIR と比べて形が変わった部品(と無くなった部品)を出し、変わった部品を含む組だけを調べ、
 同じ組を BASE_DIR でも調べて「新しく出た / 前から」を分ける。
 """

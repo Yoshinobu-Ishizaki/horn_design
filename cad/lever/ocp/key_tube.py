@@ -36,7 +36,7 @@ def main():
 
     import finger_plate as F
     import lever2 as L
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     lv, fp, kt = L.lever2(), F.finger_plate(), key_tube()
     bb = kt.bounding_box()

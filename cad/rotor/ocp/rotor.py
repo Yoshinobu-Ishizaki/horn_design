@@ -118,7 +118,7 @@ def rotor(flat_rot=0.0):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     parts = valve2_assy.build()
     r = rotor()

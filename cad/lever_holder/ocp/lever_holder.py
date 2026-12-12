@@ -82,7 +82,7 @@ def slot_pivot(slot):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     h = lever_holder()
     bb = h.bounding_box()

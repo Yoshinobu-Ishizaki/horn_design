@@ -301,7 +301,7 @@ def report(name: str, w: float = W_DEFAULT, show_viewer: bool = True, gap: float
     if show_viewer:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         show(old, solid, names=[f"{name}_old", f"{name}_spline"], alphas=[0.25, 1.0], colors=["gray", None], reset_camera=Camera.KEEP)
     legs = cfg.l_in + cfg.l_out

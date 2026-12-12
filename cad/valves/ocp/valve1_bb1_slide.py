@@ -29,7 +29,7 @@ def build(mirror=True):
 def main(mirror=True):
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row_cached
     import valve2_bb2_slide as V2
 

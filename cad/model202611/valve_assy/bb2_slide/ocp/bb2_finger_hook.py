@@ -68,7 +68,7 @@ def main():
 
     import f2_finger_hook as FH
     import valve2_bb2_slide as V2
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row_cached
 
     parts, info, L, d = V2.build()

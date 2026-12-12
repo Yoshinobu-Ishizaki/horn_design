@@ -226,7 +226,7 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
     from build123d import Location, Plane, Vertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    from bope_claude_cad.surface_map import SeatParams, make_seat
+    from claude_cad.surface_map import SeatParams, make_seat
 
     if isinstance(y, (tuple, list)):
         pl = Plane(origin=(y[1], 0, 0), z_dir=(1, 0, 0))
@@ -558,7 +558,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     from build123d import Location, Plane, Solid, Vertex, Wire
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    from bope_claude_cad.surface_map import SeatParams, make_seat
+    from claude_cad.surface_map import SeatParams, make_seat
 
     if at is not None and at[0] == "normal_xy":  # ("normal_xy", 辺の番号, 角度): 芯の軸はベルの面の法線で、上から見て +X から角度
         C, T, Q = normal_xy_point(cl.edges()[at[1]], bell, at[2])
@@ -872,7 +872,7 @@ def main() -> None:
     from build123d import import_brep
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     reg = ROOT / "output/viewer_registry"
     names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]} | {n for v in CROSS_BRACES.values() for n in v[:2]}

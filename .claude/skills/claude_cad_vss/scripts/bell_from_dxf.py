@@ -1,4 +1,4 @@
-"""Sample: RefBell bell (inner bore) from DXF centerline + L-D table, via bope_claude_cad.vss.
+"""Sample: RefBell bell (inner bore) from DXF centerline + L-D table, via claude_cad.vss.
 
 Usage: uv run python skills/claude_cad_vss/scripts/bell_from_dxf.py DXF [--ds 4] [--csv out.csv]
 Centerline = vertical line from the rim centre + Layer0 arcs R305,R160,R151,R147,R130 (in this order).
@@ -13,7 +13,7 @@ import ezdxf
 import numpy as np
 from build123d import Edge, Line, ThreePointArc, Vector, Wire
 
-from bope_claude_cad.vss import check_variable_pipe, variable_pipe
+from claude_cad.vss import check_variable_pipe, variable_pipe
 
 # The centerline starts at the bottom of the rim wire (phi3 circle, centre y 99.86, bottom 98.36), on the
 # vertical axis x = R305 arc end. The vertical part is 240 long (drawing dimension "240"), so

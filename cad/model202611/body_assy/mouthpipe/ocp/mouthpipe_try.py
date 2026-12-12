@@ -376,7 +376,7 @@ def mouthpipe_tube(w):
     from build123d import Compound, Vector, Wire
     from shape_cache import cached
 
-    from bope_claude_cad.vss import variable_pipe_law
+    from claude_cad.vss import variable_pipe_law
 
     Ltot = w.length
     edges, s0 = [], 0.0

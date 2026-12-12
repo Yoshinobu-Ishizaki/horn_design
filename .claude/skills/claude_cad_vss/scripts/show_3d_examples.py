@@ -2,8 +2,8 @@
 
 Usage: uv run python skills/claude_cad_vss/scripts/show_3d_examples.py [--hide-centerline]
 Toggle later without re-sending:
-  uv run python -m bope_claude_cad.viewer hide helix_centerline bent3d_centerline
-  uv run python -m bope_claude_cad.viewer all
+  uv run python -m claude_cad.viewer hide helix_centerline bent3d_centerline
+  uv run python -m claude_cad.viewer all
 """
 
 import argparse
@@ -13,8 +13,8 @@ import numpy as np
 from build123d import Edge, Helix, Line, ThreePointArc, Vector, Wire
 from ocp_vscode import Camera
 
-from bope_claude_cad.viewer import show, visibility
-from bope_claude_cad.vss import variable_pipe_law
+from claude_cad.viewer import show, visibility
+from claude_cad.vss import variable_pipe_law
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--hide-centerline", action="store_true", help="hide the centerlines after showing")

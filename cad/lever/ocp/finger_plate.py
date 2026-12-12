@@ -82,7 +82,7 @@ def main():
     from ocp_vscode import Camera
 
     import lever2 as L
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     lv = L.lever2()
     fp = finger_plate()

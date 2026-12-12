@@ -176,7 +176,7 @@ def compare(gap: float = 25.0):
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     shapes = []
     for i, cut in enumerate(("leaf", "ellipse")):
@@ -196,7 +196,7 @@ def main():
 
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     if "--compare" in sys.argv:
         compare()

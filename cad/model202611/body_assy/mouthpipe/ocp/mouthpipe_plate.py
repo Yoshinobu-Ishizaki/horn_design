@@ -60,7 +60,7 @@ def hook(M, branch, others):
     from build123d import Compound, Keep, Plane, Vector, Wire, split
     from shape_cache import cached
 
-    from bope_claude_cad.vss import variable_pipe_law
+    from claude_cad.vss import variable_pipe_law
 
     branch, p0, n0, c0 = MS.hook(M, branch, others)
     d = dict(zip(n0, p0))

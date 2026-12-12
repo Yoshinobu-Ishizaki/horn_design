@@ -1,7 +1,7 @@
 """ベル(既定は bell03 と bell01)と RefBell を、設計の座標(回す前、リム中心が原点、直管部は +Y)で重ねて表示する。
 
 各ベルは cad/bell02/tools/export_bores.py(ベルごとに別プロセス)で BREP に書き出してから読む。
-RefBell は bope_claude_cad.refs.refbell()(社内図面、git 管理外。DXF は実行時に探す)で作る。
+RefBell は claude_cad.refs.refbell()(社内図面、git 管理外。DXF は実行時に探す)で作る。
 
     uv run python cad/bell03/tools/compare.py [bell03 bell01 ...]
 """
@@ -34,9 +34,9 @@ def main(names: list[str]) -> None:
     from build123d import import_brep
     from ocp_vscode import Camera
 
-    from bope_claude_cad.refs import refbell
-    from bope_claude_cad.viewer import show
-    from bope_claude_cad.vss import variable_pipe_law
+    from claude_cad.refs import refbell
+    from claude_cad.viewer import show
+    from claude_cad.vss import variable_pipe_law
 
     shapes, labels, colors, alphas = [], [], [], []
     for name in names:

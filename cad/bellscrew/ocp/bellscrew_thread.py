@@ -92,7 +92,7 @@ def build(detail: bool = False):
 
     from bell03_surface import LD_CSV, centerline, read_ld
     from bellscrew_ring import outer_diameter
-    from bope_claude_cad.vss import variable_pipe_law, variable_pipe_wall
+    from claude_cad.vss import variable_pipe_law, variable_pipe_wall
 
     cl = centerline()
     L, D = read_ld(LD_CSV)
@@ -143,7 +143,7 @@ def main() -> None:
         if a.show:
             from ocp_vscode import Camera
 
-            from bope_claude_cad.viewer import show
+            from claude_cad.viewer import show
 
             show(wall, male, names=[f"bell03_wall_t{WALL}", "bellscrew"], colors=["#e0a020", "#3080e0"],
                  alphas=[0.5, 1.0], reset_camera=Camera.KEEP, tab="tree",
@@ -167,7 +167,7 @@ def main() -> None:
     if a.show:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         show(wall, male, female, names=[f"bell03_wall_t{WALL}", "bellscrew_male", "bellscrew_female"],
              colors=["#e0a020", "#3080e0", "#d04080"], alphas=[0.5, 1.0, 0.6], reset_camera=Camera.KEEP,

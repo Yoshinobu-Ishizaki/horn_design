@@ -22,8 +22,8 @@ sys.path.insert(0, str(ROOT / ".claude/skills/claude_cad_vss/scripts"))
 sys.path.insert(0, str(ROOT / "cad/bell01/ocp"))
 from bell01_surface import LD_CSV, centerline, read_ld  # noqa: E402
 
-from bope_claude_cad.refs import refbell  # noqa: E402
-from bope_claude_cad.vss import fit_profile, variable_pipe_law  # noqa: E402
+from claude_cad.refs import refbell  # noqa: E402
+from claude_cad.vss import fit_profile, variable_pipe_law  # noqa: E402
 
 OUT = ROOT / "output/bell01/compare_refbell"
 
@@ -118,7 +118,7 @@ def main() -> None:
     if a.show:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         from build123d import Circle, Pos
 

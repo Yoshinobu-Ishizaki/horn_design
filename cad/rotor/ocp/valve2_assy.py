@@ -38,7 +38,7 @@ def build():
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     parts = build()
     col = ["#c8a040" if n.startswith("valve2_") else "#d8b860" for n, _ in parts]

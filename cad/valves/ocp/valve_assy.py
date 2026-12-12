@@ -39,7 +39,7 @@ def build(spacing: float = SPACING, z_low: float = Z_LOW, bend: float = 45.0):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     case, knuckles, names = build()
     show(case, *knuckles, names=["valve_case"] + names, reset_camera=Camera.KEEP)

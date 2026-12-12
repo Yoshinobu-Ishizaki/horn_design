@@ -148,7 +148,7 @@ def placed(p=None, t=None):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     h = lever4_holder()
     bb = h.bounding_box()

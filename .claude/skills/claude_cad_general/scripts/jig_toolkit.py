@@ -238,7 +238,7 @@ def show_parts(parts: list[tuple], keep_camera: bool = True, transparent: bool =
     from ocp_vscode import Camera, set_defaults
 
     # ocp_vscode.show と同じ。表示した形を記録し、ID から引けるようにする
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     set_defaults(
         reset_camera=Camera.KEEP if keep_camera else Camera.ISO,

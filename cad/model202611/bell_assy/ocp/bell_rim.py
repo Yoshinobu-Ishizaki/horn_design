@@ -166,7 +166,7 @@ def placed_parts(M):
 def main() -> None:
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     d = design()
     f = lambda q: "(" + ", ".join(f"{x:.4f}" for x in q) + ")"  # noqa: E731

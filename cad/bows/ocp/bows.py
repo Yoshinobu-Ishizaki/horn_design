@@ -120,7 +120,7 @@ def main():
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     bows = all_bows()
     parts, names, x = [], [], 0.0

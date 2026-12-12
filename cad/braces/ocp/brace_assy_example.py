@@ -51,7 +51,7 @@ def overlap(a, b) -> float:
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     tube1, tube2, seat1, seat2, core = build()
     show(tube1, tube2, seat1, seat2, core,

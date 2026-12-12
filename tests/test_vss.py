@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from build123d import Line, ThreePointArc, Vector, Wire
 
-from bope_claude_cad.vss import (
+from claude_cad.vss import (
     check_variable_pipe,
     table_from_function,
     variable_pipe_law,

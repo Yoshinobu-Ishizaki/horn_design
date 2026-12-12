@@ -391,7 +391,7 @@ def main():
     import rotor_assy as RA
     import valve12_ferrules as VF
     import valve_row as VR
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     base = valve2_assy.build()
     row = VR.build_row_cached()

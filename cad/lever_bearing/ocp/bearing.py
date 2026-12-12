@@ -75,7 +75,7 @@ def main():
 
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     b = bearing()
     r, h = BALL_D / 2, BALL_D / 2 - CUT

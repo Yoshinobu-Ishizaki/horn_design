@@ -89,7 +89,7 @@ def valve_case(spacing: float = SPACING, z_low: float = Z_LOW, openings=None):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     case = valve_case()
     show(case, names=["valve_case"], reset_camera=Camera.KEEP)

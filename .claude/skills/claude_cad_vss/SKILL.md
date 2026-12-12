@@ -33,13 +33,13 @@ description: 芯線(中心線)に沿って円断面の直径が変わる管(ベ�
 1. 入力を用意する。`.cad`(CADRA)は `cadra-converter` スキルで DXF にする。DXF から芯線と表を取る例は `scripts/bell_from_dxf.py`(**ベル専用**。円弧の順序、表の列の位置、起点は、案件ごとに読み直す)。
 2. 法則が関数形なら、`L, D = table_from_function(f, 0, centerline.length)` で表にする。
    芯線の長さと表の範囲を確認し、ユーザーに見せる(上の「入力と規則」)。
-3. サーフェスを作る: `from bope_claude_cad.vss import variable_pipe_law`。`shell, prof = variable_pipe_law(centerline, L, D)`(`solid=True` でソリッド)。
+3. サーフェスを作る: `from claude_cad.vss import variable_pipe_law`。`shell, prof = variable_pipe_law(centerline, L, D)`(`solid=True` でソリッド)。
 4. 板厚を付けるときだけ: `wall, prof = variable_pipe_wall(centerline, L, D, 0.4)`(`outward=False` で内向き)。
 5. 数値で確かめる: `check_variable_pipe`(ソリッドを渡す)で、中間位置の直径誤差と体積比。サーフェスは、面積を理想値(∫2πr√(1+r'²)dL)と比べる。ベルでは、直径誤差 0.0004 mm、面積比 1.00000。
 6. Viewer に表示する(`scripts/show_bell.py`。`--wall 0.4` で板厚つき)。
 7. STEP に出す(`scripts/export_bell_step.py`)。結果をコミットする。
 
-## 実装(`src/bope_claude_cad/vss.py`)
+## 実装(`src/claude_cad/vss.py`)
 
 | 関数 | 内容 |
 |---|---|
@@ -71,12 +71,12 @@ description: 芯線(中心線)に沿って円断面の直径が変わる管(ベ�
 
 真鍮・金管の光沢は、Studio タブ、色 `#cf9f30`、`metalness=1.0`、`roughness=0.02`、環境 `HIGH_CONTRAST_STUDIO`、トーンマッピング NEUTRAL、露出 0.8、背景はグラデーションの暗色(`scripts/show_bell.py`)。環境の写真を背景に出すと、合成のように見えて不採用。これ以上の写実さ(物体同士の映り込み)は、Viewer の描画方式では限界がある。
 
-- 切り替え: `uv run python -m bope_claude_cad.viewer hide <部品名>` / `all`。ツリーの目のマークでも切り替えられる。線だけの部品(芯線)は、面のアイコンが無効で、エッジのアイコンで切り替える。
+- 切り替え: `uv run python -m claude_cad.viewer hide <部品名>` / `all`。ツリーの目のマークでも切り替えられる。線だけの部品(芯線)は、面のアイコンが無効で、エッジのアイコンで切り替える。
 - Studio への切り替えには数秒かかる。スクリーンショットで確かめるときは、7〜10 秒待つ。
 
 ## ファイル
 
-- `src/bope_claude_cad/vss.py`、`tests/test_vss.py`(合成した芯線で、長さの違う3ケースと3次元の2ケース)
+- `src/claude_cad/vss.py`、`tests/test_vss.py`(合成した芯線で、長さの違う3ケースと3次元の2ケース)
 - `scripts/bell_from_dxf.py`(DXF から芯線と表を取る。ベル専用)、`show_bell.py`、`show_3d_examples.py`(らせんと、別平面の円弧の例)、`export_bell_step.py`
 - `sample/`: RefBell ベルの `.cad` と、STEP 3 ファイル(`bell_wall_t0.4.step`、`bell_wall_t0.4_bspline.step`、`bell_bore_surface.step`)
 

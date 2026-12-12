@@ -21,7 +21,7 @@ from make_mensur import diameter  # noqa: E402
 
 from build123d import Shell  # noqa: E402
 
-from bope_claude_cad.vss import _offset_sweep, variable_pipe_law, variable_pipe_wall  # noqa: E402
+from claude_cad.vss import _offset_sweep, variable_pipe_law, variable_pipe_wall  # noqa: E402
 
 
 def thickness_samples(inner, outer, n=8):

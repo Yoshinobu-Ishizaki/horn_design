@@ -5,7 +5,7 @@ description: 曲面(自由曲面が主体。円管・球も可)の上に、輪�
 
 # claude_cad_surface_map
 
-曲面に輪郭をマップし、曲面上の面(コピー)に厚みを付けて座を作るスキル。共通の決まり(uv、build123d、git、worklog、OCP Viewer と計測用バックエンド、値を推測しない、数値で確かめる、文字化け対策)は `claude_cad_general` に従う。実装は `src/bope_claude_cad/surface_map.py`、テストは `tests/test_surface_map.py`。
+曲面に輪郭をマップし、曲面上の面(コピー)に厚みを付けて座を作るスキル。共通の決まり(uv、build123d、git、worklog、OCP Viewer と計測用バックエンド、値を推測しない、数値で確かめる、文字化け対策)は `claude_cad_general` に従う。実装は `src/claude_cad/surface_map.py`、テストは `tests/test_surface_map.py`。
 
 ## 基本方針
 

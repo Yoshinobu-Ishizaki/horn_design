@@ -41,7 +41,7 @@ def main():
     from ocp_vscode import Camera
 
     import rotor as R
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     parts = valve2_assy.build()
     r, c = R.rotor(), inner_cap()

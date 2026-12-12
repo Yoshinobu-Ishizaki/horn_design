@@ -56,7 +56,7 @@ def serve():
     import numpy  # noqa: F401
     import scipy.optimize  # noqa: F401
     from ocp_vscode import Camera  # noqa: F401
-    from bope_claude_cad.viewer import show  # noqa: F401
+    from claude_cad.viewer import show  # noqa: F401
 
     root = Path(__file__).resolve().parents[3]
     mine = str(root / "cad")

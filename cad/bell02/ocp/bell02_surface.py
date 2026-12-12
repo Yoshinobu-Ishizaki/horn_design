@@ -16,7 +16,7 @@ import ezdxf
 import numpy as np
 from build123d import Edge, Line, ThreePointArc, Vector, Wire, export_step
 
-from bope_claude_cad.vss import check_variable_pipe, variable_pipe_law, variable_pipe_wall
+from claude_cad.vss import check_variable_pipe, variable_pipe_law, variable_pipe_wall
 
 WD = Path(__file__).resolve().parent.parent
 ROOT = WD.parent.parent
@@ -186,7 +186,7 @@ def main() -> None:
     if a.show:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         show(
             *shapes, cl, bcl, disk,

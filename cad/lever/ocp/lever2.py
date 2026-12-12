@@ -140,7 +140,7 @@ def main():
 
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     lv = lever2()
     bb = lv.bounding_box()

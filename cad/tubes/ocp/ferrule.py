@@ -56,7 +56,7 @@ def main():
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     names = [f"ferrule_{L}" for L in VARIANTS]
     parts = [Pos(i * 25, 0, 0) * ferrule(L) for i, L in enumerate(VARIANTS)]

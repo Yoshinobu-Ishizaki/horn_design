@@ -69,7 +69,7 @@ def main():
     import inner_cap as IC
     import rotor as R
     import valve_cap as VC
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     parts = valve2_assy.build()
     r, rv = R.rotor(), revolver()

@@ -18,7 +18,7 @@ import numpy as np
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
-from bope_claude_cad.stepcompare import load_reference
+from claude_cad.stepcompare import load_reference
 
 # (キーワード, 色, 不透明度)。上から順に最初に一致したものを使う。
 PALETTE = [

@@ -28,7 +28,7 @@ def build_units(n: int = 2, pitch: float = PITCH):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     units = build_units(2)
     parts, names = [], []

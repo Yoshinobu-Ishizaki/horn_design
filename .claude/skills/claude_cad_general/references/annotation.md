@@ -1,12 +1,12 @@
 # 注記(寸法・孔の注記・表面粗さ記号)を OCP Viewer に重ねる
 
-`scripts/annotation.py`(原本は `src/bope_claude_cad/annotation.py`)。ビューアに、図面のような寸法・孔の注記・表面粗さ記号を重ねて見せる。
+`scripts/annotation.py`(原本は `src/claude_cad/annotation.py`)。ビューアに、図面のような寸法・孔の注記・表面粗さ記号を重ねて見せる。
 画像化(`render_*` や図面化)の前に、位置や値をユーザーと確かめるために使う。
 
 ## 使い方
 
 ```python
-from bope_claude_cad.annotation import dim_linear, hole_note, roughness_note, show_with_annotations
+from claude_cad.annotation import dim_linear, hole_note, roughness_note, show_with_annotations
 
 dim = dim_linear(plate.vertices()[0], base.vertices()[1], view="front", direction="vertical", offset=12)
 note = hole_note(plate.edges()[10], "M4↧10", view="top", angle=135)      # M4↧10
@@ -14,7 +14,7 @@ ra = roughness_note(plate.vertices()[0], "Ra 1.6", view="front")
 show_with_annotations([plate, base], {"DIM-24": dim, "NOTE-M4": note, "RA-1": ra}, names=["plate", "base"])
 ```
 
-別のリポジトリで使うときは、スキルの `scripts/` を `sys.path` に足してから `import annotation`(`bope_claude_cad` の名前空間は無い)。
+別のリポジトリで使うときは、スキルの `scripts/` を `sys.path` に足してから `import annotation`(`claude_cad` の名前空間は無い)。
 build123d と `ocp_vscode` が、その作業場所の環境に入っていること。
 
 | 関数 | 内容 |

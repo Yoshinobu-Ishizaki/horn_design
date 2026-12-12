@@ -107,7 +107,7 @@ def outline_local(x0):
 def build_plate(M, bell):
     from build123d import Vector
 
-    from bope_claude_cad.surface_map import SeatParams, make_seat, surface_frame
+    from claude_cad.surface_map import SeatParams, make_seat, surface_frame
     from shape_cache import cached
 
     A, face, t, n, nb = apex(M, bell)
@@ -127,7 +127,7 @@ def build_plate(M, bell):
     rep = {}
 
     def build():
-        import bope_claude_cad.surface_map as SM
+        import claude_cad.surface_map as SM
 
         orig = SM._SectionMap
         SM._SectionMap = parallel_map_class(orig)  # section の写し方だけ差し替える(このスクリプトの中だけ)

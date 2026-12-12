@@ -39,7 +39,7 @@ def build():
     from build123d import Axis, Face, Line, ThreePointArc, Wire, revolve
 
     from bell03_surface import LD_CSV, centerline, read_ld
-    from bope_claude_cad.vss import variable_pipe_law, variable_pipe_wall
+    from claude_cad.vss import variable_pipe_law, variable_pipe_wall
 
     cl = centerline()
     L, D = read_ld(LD_CSV)
@@ -90,7 +90,7 @@ def main() -> None:
     if a.show:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         show(wall, ring, names=[f"bell03_wall_t{WALL}", "bellscrew_ring"], colors=["#e0a020", "#3080e0"],
              alphas=[0.5, 1.0], reset_camera=Camera.KEEP, tab="tree",

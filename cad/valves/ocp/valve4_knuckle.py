@@ -174,7 +174,7 @@ def mirrored_twisted_knuckle_2f():
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row
 
     th, ps, tilt, xy_dev = solve()

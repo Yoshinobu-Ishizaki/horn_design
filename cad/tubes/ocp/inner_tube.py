@@ -18,7 +18,7 @@ def inner_tube(length: float):
 
 def main():
     from ocp_vscode import Camera
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     names = list(LENGTHS)
     parts = [Pos(i * 25, 0, 0) * inner_tube(LENGTHS[n]) for i, n in enumerate(names)]

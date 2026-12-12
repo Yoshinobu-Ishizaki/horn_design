@@ -7,7 +7,7 @@ import ezdxf
 import pytest
 from build123d import Cylinder, Face, GeomType, Rectangle, Sphere, Vector
 
-from bope_claude_cad.surface_map import (
+from claude_cad.surface_map import (
     SeatParams,
     make_seat,
     map_outline,
@@ -107,7 +107,7 @@ def test_section_widths_match_on_freeform_and_sphere():
 
 
 def test_normal_curvature_cylinder_and_sphere():
-    from bope_claude_cad.surface_map import normal_curvature
+    from claude_cad.surface_map import normal_curvature
 
     cyl = _cyl_side()
     assert normal_curvature(cyl, (20, 0, 0), (0, 0, 1)) == pytest.approx(0, abs=1e-9)  # 軸方向

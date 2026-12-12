@@ -60,7 +60,7 @@ def main() -> None:
         from build123d import Wire
 
         import bell03_surface as BS
-        from bope_claude_cad.vss import variable_pipe_wall
+        from claude_cad.vss import variable_pipe_wall
         from make_centerline import build_branch_wire
         from make_mensur import X_END, diameter
 
@@ -115,7 +115,7 @@ def main() -> None:
         # 1番管とベルの隙間: bell03_surface.clearance と同じ測り方(平面の輪郭、継ぎ目の近く 60 mm は除く)
         cl = BS.centerline()
         L, Dt = BS.read_ld(BS.LD_CSV)
-        from bope_claude_cad.vss import fit_profile
+        from claude_cad.vss import fit_profile
 
         prof = fit_profile(L, Dt, cl.length)
         bprof = fit_profile(Lb, Db, w1.length)

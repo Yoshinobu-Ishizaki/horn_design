@@ -41,7 +41,7 @@ def build(pitch: float = PITCH, tube_l: float = TUBE_L):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     b, left, right, info = build()
     show(b, left, right, names=["bow_f2bow", "inner_tube_L", "inner_tube_R"], reset_camera=Camera.KEEP)

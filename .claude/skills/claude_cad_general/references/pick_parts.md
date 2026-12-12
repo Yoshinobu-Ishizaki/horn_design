@@ -1,6 +1,6 @@
 # 面・辺を指し示す(旧 claude_cad_pick_parts)
 
-OCP CAD Viewer に表示した build123d のソリッドか STEP を対象に、「どの面・どの辺か」をユーザーと言葉で確実に共有する手順。`claude_cad_general` に取り込んだ。スクリプトは `../scripts/` の `pick_id.py` と `numbered_view.py`(`bope_claude_cad` の中では `uv run python -m bope_claude_cad.pick_id` などで呼ぶ)。
+OCP CAD Viewer に表示した build123d のソリッドか STEP を対象に、「どの面・どの辺か」をユーザーと言葉で確実に共有する手順。`claude_cad_general` に取り込んだ。スクリプトは `../scripts/` の `pick_id.py` と `numbered_view.py`(`claude_cad` の中では `uv run python -m claude_cad.pick_id` などで呼ぶ)。
 
 ビューアーで見ているモデルの、特定の面・辺を、ユーザーが「ここ」と指し示せるようにする。ユーザーがクリックして選んだ位置は、こちらからは読めない(選択はビューアーの中だけにあり、取り出す方法が無い)。ただし、ビューアーは面・辺に ID を持っており、ユーザーが ID を言葉で伝えれば、こちらでその面・辺を特定できる(次節)。色替えや独自の番号振りは要らない。
 
@@ -10,23 +10,23 @@ OCP CAD Viewer に表示した build123d のソリッドか STEP を対象に、
 - 数字は、その部品の `shape.faces()` / `shape.edges()` の並びの 0 始まりの添字(`ocp_vscode` の `select_faces(shape, [12])` と同じ。簡単な形で一致を確かめた)。
 - ID を受けたら、まず `pick_id` で中身を引き、種類・大きさ・中心・向き・範囲を言葉で確かめる。
 
-**基本: 部品名と ID だけで引く**(`bope_claude_cad.viewer.show` で表示した形。どのフォルダからでもよい):
+**基本: 部品名と ID だけで引く**(`claude_cad.viewer.show` で表示した形。どのフォルダからでもよい):
 
 ```
-uv run python -m bope_claude_cad.pick_id --part clamp_jaw faces 6 7
-uv run python -m bope_claude_cad.pick_id --part clamp_jaw edges 12
-uv run python -m bope_claude_cad.pick_id --list        # 最後に表示した部品の一覧(名前、面数、辺数、時刻)
+uv run python -m claude_cad.pick_id --part clamp_jaw faces 6 7
+uv run python -m claude_cad.pick_id --part clamp_jaw edges 12
+uv run python -m claude_cad.pick_id --list        # 最後に表示した部品の一覧(名前、面数、辺数、時刻)
 ```
 
-- 作図スクリプトでは `ocp_vscode.show` の代わりに `from bope_claude_cad.viewer import show` を使う(引数は同じ)。表示のたびに、渡した形を `output/viewer_registry/<部品名>.brep` に記録する(`output/` は git 管理外)。ビューアーは `show` のたびに表示全体を置き換えるので、記録も毎回置き換わる。`jig_toolkit.show_parts` も、この記録に対応している。
+- 作図スクリプトでは `ocp_vscode.show` の代わりに `from claude_cad.viewer import show` を使う(引数は同じ)。表示のたびに、渡した形を `output/viewer_registry/<部品名>.brep` に記録する(`output/` は git 管理外)。ビューアーは `show` のたびに表示全体を置き換えるので、記録も毎回置き換わる。`jig_toolkit.show_parts` も、この記録に対応している。
 - 記録は BREP で、面・辺の並びは保たれる(テストで確認)。ホバーの ID と同じ添字で引ける。部品名は `show(..., names=[...])` の名前。ホバーの `[部品名]` の名前を、そのまま使う。
 - 名前なしで表示した形は `Part_<番号>` で記録する。ビューアーの名前と一致しないので、名前を付けて表示する。
 
 **従来: 形を返すものを指定する**(`show` を使っていない形、STEP ファイルなど):
 
 ```
-uv run python -m bope_claude_cad.pick_id <STEP ファイル | モジュール:関数> faces 12 30
-uv run python -m bope_claude_cad.pick_id <STEP ファイル | モジュール:関数> edges 5
+uv run python -m claude_cad.pick_id <STEP ファイル | モジュール:関数> faces 12 30
+uv run python -m claude_cad.pick_id <STEP ファイル | モジュール:関数> edges 5
 ```
 
 - 第1引数は、その ID の部品の形を返すもの(`numbered_view` と同じ。治具の作成スクリプトなら `PYTHONPATH=jigs/<治具名>`)。部品が複数あるときは、部品名を聞いてその部品の形で引く。ID は部品ごとに 0 から始まるので、部品名とセットで受ける。
@@ -48,10 +48,10 @@ uv run python -m bope_claude_cad.pick_id <STEP ファイル | モジュール:�
 
 ## 使い方
 
-前提: VS Code で OCP CAD Viewer を開いておく(既定のポートは 3939)。リポジトリ `bope_claude_cad` の中では、本体は `src/bope_claude_cad/numbered_view.py`。`scripts/numbered_view.py` はその写し(直したら両方をそろえる)。
+前提: VS Code で OCP CAD Viewer を開いておく(既定のポートは 3939)。リポジトリ `claude_cad` の中では、本体は `src/claude_cad/numbered_view.py`。`scripts/numbered_view.py` はその写し(直したら両方をそろえる)。
 
 ```
-uv run python -m bope_claude_cad.numbered_view <STEP ファイル | モジュール:関数> [faces|edges] [しきい値]
+uv run python -m claude_cad.numbered_view <STEP ファイル | モジュール:関数> [faces|edges] [しきい値]
 ```
 
 - 第1引数: STEP ファイルのパス。または `モジュール:関数`(形を返す関数。カレントとその下から import する。治具の作成スクリプトなら `PYTHONPATH=jigs/<治具名>` を付ける)。

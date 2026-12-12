@@ -535,7 +535,7 @@ def build_seat(bface, P, n, v, u):
     """ブランクをベルの外面に wrap で貼り、外側へ SEAT_T の厚み。"""
     from build123d import Edge, Face, Plane, Vector, Wire
 
-    from bope_claude_cad.surface_map import SeatParams, make_seat, surface_frame
+    from claude_cad.surface_map import SeatParams, make_seat, surface_frame
     from shape_cache import cached
 
     fr = surface_frame(bface, tuple(P), tuple(u))

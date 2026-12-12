@@ -32,7 +32,7 @@ def main(hook=None) -> None:
     from ocp_vscode import Camera
 
     import bell_place as BP
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from shape_cache import phase
 
     M, bell, branch, screw, parts, names = setup()

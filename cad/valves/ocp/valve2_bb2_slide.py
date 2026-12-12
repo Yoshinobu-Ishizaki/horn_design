@@ -51,7 +51,7 @@ def build(L=None, d=None):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row_cached
 
     dl, l_exact, L, d = design()

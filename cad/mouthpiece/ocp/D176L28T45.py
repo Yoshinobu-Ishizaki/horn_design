@@ -306,7 +306,7 @@ def main() -> None:
     if a.show:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
 
         show(solid, w, names=[NAME, f"{NAME}_profile"], colors=["#d4b060", "#e02020"],
              reset_camera=Camera.KEEP, metalness=0.3, roughness=0.65, ambient_intensity=1.0, direct_intensity=1.1)

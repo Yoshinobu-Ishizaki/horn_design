@@ -22,7 +22,7 @@ def main(name: str, out: Path) -> None:
     from make_mensur import X_END, diameter
     from build123d import export_brep
 
-    from bope_claude_cad.vss import variable_pipe_law
+    from claude_cad.vss import variable_pipe_law
 
     surf = __import__(f"{name}_surface")
     cl = surf.centerline()

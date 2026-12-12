@@ -2,7 +2,7 @@
 
 `ocp_vscode.show` の代わりに、これを使う(引数は同じ)::
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     show(bender, holder, jaw, names=["bender", "clamp_holder", "clamp_jaw"], reset_camera=Camera.KEEP)
 
 表示のたびに、渡した形を `output/viewer_registry/<部品名>.brep` に保存し、`index.json` に部品名・面数・辺数・
@@ -10,8 +10,8 @@
 ホバーの ID(`[clamp_jaw faces_6]`)は、その部品の `shape.faces()` / `shape.edges()` の 0 始まりの添字で、
 BREP に保存しても並びは変わらない。そのため、部品名と ID だけで、形を作り直す関数なしに引ける::
 
-    uv run python -m bope_claude_cad.pick_id --part clamp_jaw faces 6
-    uv run python -m bope_claude_cad.pick_id --list
+    uv run python -m claude_cad.pick_id --part clamp_jaw faces 6
+    uv run python -m claude_cad.pick_id --list
 
 保存先は、リポジトリルート(`pyproject.toml` か `.git` のある上位のフォルダ)の `output/viewer_registry/`。
 環境変数 `OCP_VIEWER_REGISTRY` で変えられる。`output/` は git の管理外。
@@ -32,7 +32,7 @@ INDEX = "index.json"
 
 
 def _sibling(name: str):
-    """同じフォルダの別モジュール。パッケージ(bope_claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
+    """同じフォルダの別モジュール。パッケージ(claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
     import importlib
 
     return importlib.import_module(f"{__package__}.{name}" if __package__ else name)
@@ -139,7 +139,7 @@ def resolve_viewer_port(root: Path | str | None = None) -> int | None:
     if live:
         raise RuntimeError(
             f"開いているビューアが複数あり({', '.join(map(str, live))})、このリポジトリのビューアが決まりません。"
-            "このウィンドウのビューアのポートを `uv run python -m bope_claude_cad.viewer bind <ポート>` で記録してください")
+            "このウィンドウのビューアのポートを `uv run python -m claude_cad.viewer bind <ポート>` で記録してください")
     return None
 
 
@@ -239,7 +239,7 @@ def _record_history(note: str, frame) -> None:
 def show(*objs, names=None, note: str = "表示", **kwargs):
     """`ocp_vscode.show` と同じ(`note` だけ追加)。表示の前に、形と呼び出したスクリプトを記録する。
 
-    記録に失敗しても表示は止めない。`note` は履歴(`bope_claude_cad.history list`)に出る説明。
+    記録に失敗しても表示は止めない。`note` は履歴(`claude_cad.history list`)に出る説明。
     """
     import inspect
 
@@ -389,7 +389,7 @@ def read_index(directory: Path | str | None = None) -> dict:
     d = Path(directory) if directory is not None else registry_dir()
     p = d / INDEX
     if not p.is_file():
-        raise FileNotFoundError(f"記録が無い: {p}(`bope_claude_cad.viewer.show` で表示してから)")
+        raise FileNotFoundError(f"記録が無い: {p}(`claude_cad.viewer.show` で表示してから)")
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -407,7 +407,7 @@ def load_part(name: str, directory: Path | str | None = None):
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`python -m bope_claude_cad.viewer <コマンド>`(スキルの scripts/ の単体ファイルなら `uv run python <スクリプト>/viewer.py <コマンド>`)。
+    """`python -m claude_cad.viewer <コマンド>`(スキルの scripts/ の単体ファイルなら `uv run python <スクリプト>/viewer.py <コマンド>`)。
 
     bind <ポート>                         このリポジトリが使うビューアを記録する(バックエンドと同じポート)
     status                                このリポジトリのビューアのポートを確認する

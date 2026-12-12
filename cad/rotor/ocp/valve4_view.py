@@ -73,7 +73,7 @@ def check(core):
 def main():
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     reg = Path(sys.argv[sys.argv.index("--registry") + 1]) if "--registry" in sys.argv else Path("output/viewer_registry")
     import rotor_assy as RA

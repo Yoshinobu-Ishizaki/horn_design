@@ -1,6 +1,6 @@
 """設計スクリプトを実行する常駐プログラム(build123d などの読み込みを毎回しないため)。ビューア1つにつき1つ。
 
-llm_usage の press-die-design-assist/cad/runner.py を参考に、bope_claude_cad 向けに作り直した。
+llm_usage の press-die-design-assist/cad/runner.py を参考に、claude_cad 向けに作り直した。
 build123d・ocp_vscode の読み込みを起動時の1回で済ませ、あとは頼まれるたびに、スクリプトをその中で実行する
 (表示は `show` がそのまま行う)。`history undo --run` などが使う。
 
@@ -13,19 +13,19 @@ build123d・ocp_vscode の読み込みを起動時の1回で済ませ、あと�
 
 コマンドライン(`--viewer V` を省くと、カレントのリポジトリのビューア)::
 
-    uv run python -m bope_claude_cad.runner run <スクリプト>   常駐プログラムでスクリプトを実行する(無ければ起動する)
-    uv run python -m bope_claude_cad.runner start|stop|status [--viewer V]
-    uv run python -m bope_claude_cad.runner list              動いている常駐プログラム(ビューアのポートごと)
+    uv run python -m claude_cad.runner run <スクリプト>   常駐プログラムでスクリプトを実行する(無ければ起動する)
+    uv run python -m claude_cad.runner start|stop|status [--viewer V]
+    uv run python -m claude_cad.runner list              動いている常駐プログラム(ビューアのポートごと)
 
 - 受け付けるのは 127.0.0.1 だけ(同じPCの中から)
 - 実行のたびにスクリプトを読み直す。自作のモジュール(リポジトリの中の lib/ など、スクリプトのフォルダ、ライブラリ
-  bope_claude_cad 自身)は、実行の前後に読み込み済みの一覧から捨てるので、直した内容が次の実行に反映される
+  claude_cad 自身)は、実行の前後に読み込み済みの一覧から捨てるので、直した内容が次の実行に反映される
   (スクリプトがリポジトリの外にあっても、ライブラリの修正は反映される。2026-11-13: 以前は反映されず、redo が古い viewer で失敗した)
 - 起動時に読み込んでおくのは build123d と ocp_vscode だけ(これらは直さないので持ち越す)
 - IDLE_SECONDS の間なにも頼まれなければ、自分で終わる
 - 1つずつ順に実行する(同時には実行しない)。スクリプトの出力は、頼んだ側に返す
 - 環境変数 `OCP_RUNNER=0` で使わない(`run` を呼んでも、常駐させず今のプロセスで実行する)
-- 常駐プログラムは pythonw で起動する(黒いウィンドウを出さない)。ログは `~/.bope_claude_cad/runner.log`
+- 常駐プログラムは pythonw で起動する(黒いウィンドウを出さない)。ログは `~/.claude_cad/runner.log`
 """
 
 from __future__ import annotations
@@ -47,12 +47,12 @@ from pathlib import Path
 PORT_OFFSET = 1000  # 常駐プログラムのポート = ビューアのポート + これ
 IDLE_SECONDS = 4 * 3600
 VIEWER_CHECK_SECONDS = 30  # ビューアが生きているかを見る間隔
-HOME = Path.home() / ".bope_claude_cad"
+HOME = Path.home() / ".claude_cad"
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 
 def _sibling(name: str):
-    """同じフォルダの別モジュール。パッケージ(bope_claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
+    """同じフォルダの別モジュール。パッケージ(claude_cad.<name>)としても、スキルの scripts/ の単体ファイルとしても読める。"""
     import importlib
 
     return importlib.import_module(f"{__package__}.{name}" if __package__ else name)
@@ -156,7 +156,7 @@ def _repo_root(start: Path) -> Path:
     return start
 
 
-LIBRARY_DIR = Path(__file__).resolve().parent   # このモジュールのあるフォルダ(bope_claude_cad、またはスキルの scripts/)
+LIBRARY_DIR = Path(__file__).resolve().parent   # このモジュールのあるフォルダ(claude_cad、またはスキルの scripts/)
 
 
 def _purge(roots) -> None:

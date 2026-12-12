@@ -33,14 +33,14 @@ uv run python -m ocp_viewer --port 3939 &
 
 # 計測用のバックエンドを起動し、このリポジトリが使うビューアを記録する
 uv run python -m ocp_vscode --backend --port 3939 &
-uv run python -m bope_claude_cad.viewer bind 3939
+uv run python -m claude_cad.viewer bind 3939
 
 # 楽器全体を組み立てて表示する
 uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole
 ```
 
 - 途中の形は `output/cache/` に覚えておき、次からはそこから読む。キャッシュが空の最初の組立は約 9 分(2026-12-08 の計測)、2 回目からは表示まで含めて 1 分ほど。
-- 表示した部品は `output/viewer_registry/` に記録される(部品ごとの BREP)。ビューアのホバーで出る部品名で、`uv run python -m bope_claude_cad.pick_id --part <部品名> faces <ID>` のように面を引ける。
+- 表示した部品は `output/viewer_registry/` に記録される(部品ごとの BREP)。ビューアのホバーで出る部品名で、`uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` のように面を引ける。
 - 確認用の計算(隙間・断面の途切れなど)は `--check` を付けたときだけ走る。
 
 ### 回転する GIF を作る

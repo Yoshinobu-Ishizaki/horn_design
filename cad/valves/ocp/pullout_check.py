@@ -66,7 +66,7 @@ def main():
     if "--no-show" not in sys.argv:
         from ocp_vscode import Camera
 
-        from bope_claude_cad.viewer import show
+        from claude_cad.viewer import show
         from valve_row import build_row_cached
 
         slides[name] = {k: (Pos(0, -pull, 0) * v if k in moving else v) for k, v in p.items()}

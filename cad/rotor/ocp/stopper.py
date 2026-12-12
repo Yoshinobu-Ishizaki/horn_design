@@ -93,7 +93,7 @@ def main():
     import rotor as R
     import stopper_rubber as SR
     import valve_cap as VC
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     parts = valve2_assy.build()
     rv, st = RV.revolver(), stopper()

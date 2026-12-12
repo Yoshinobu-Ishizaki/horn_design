@@ -43,7 +43,7 @@ def valve4_knuckles():
 def show_all(slides):
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
     from valve_row import build_row_cached
 
     row = build_row_cached()

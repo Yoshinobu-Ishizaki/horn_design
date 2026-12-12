@@ -278,7 +278,7 @@ function ocpMouseInstall(controls, kind) {
 def js_block(settings: dict, nl: str = "\n") -> str:
     cfg = json.dumps(js_config(settings), ensure_ascii=True)
     text = (
-        f"{BEGIN} - remap mouse buttons/modifiers for rotate, pan and zoom (bope_claude_cad ocp_mouse.py)\n"
+        f"{BEGIN} - remap mouse buttons/modifiers for rotate, pan and zoom (claude_cad ocp_mouse.py)\n"
         f"const OCP_MOUSE_CFG = {cfg};"
         f"{JS_BODY}"
         f"{END}\n"
@@ -312,7 +312,7 @@ def help_inputs(settings: dict) -> dict[str, str]:
 def help_block(settings: dict, nl: str = "\n") -> str:
     inputs = json.dumps(help_inputs(settings), ensure_ascii=True)
     text = (
-        f"{HELP_BEGIN} - help text for the remapped mouse (bope_claude_cad ocp_mouse.py)\n"
+        f"{HELP_BEGIN} - help text for the remapped mouse (claude_cad ocp_mouse.py)\n"
         f"for (const h of [help$2, help$1, help]) {{\n"
         f"    const inputs = {inputs};\n"
         f"    for (const [row, input] of Object.entries(inputs)) h.navigation[row].input = input;\n"

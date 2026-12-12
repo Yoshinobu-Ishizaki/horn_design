@@ -7,7 +7,7 @@
 番号と種類・大きさ・位置・向きは、表にして標準出力にも出す。視点は戻さない(Camera.KEEP)。
 
 使い方(リポジトリルートから):
-    uv run python -m bope_claude_cad.numbered_view <STEP ファイル | モジュール:関数> [faces|edges] [最小値]
+    uv run python -m claude_cad.numbered_view <STEP ファイル | モジュール:関数> [faces|edges] [最小値]
 """
 
 import importlib

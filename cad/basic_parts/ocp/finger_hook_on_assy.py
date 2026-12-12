@@ -293,7 +293,7 @@ def seat_face(M, bell):
     from build123d import Box, Ellipse, Pos
 
     import finger_hook as FH
-    from bope_claude_cad.surface_map import SeatParams, check_mapping, map_outline
+    from claude_cad.surface_map import SeatParams, check_mapping, map_outline
     from shape_cache import cached
 
     P, nv, t = point_p(M, bell, quiet=True)

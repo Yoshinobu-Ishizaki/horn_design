@@ -65,7 +65,7 @@ def show_size(chord: float, width: float, thickness: float = THICKNESSES[0], ell
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     f = leaf_face(chord=chord, width=width)
     s = extrude(f, thickness)
@@ -93,7 +93,7 @@ def main():
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     if "--size" in sys.argv:
         c, w = (float(v) for v in sys.argv[sys.argv.index("--size") + 1].lower().split("x"))

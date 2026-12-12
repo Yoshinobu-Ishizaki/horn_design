@@ -7,10 +7,10 @@ description: 部品・治具・型などの3Dモデルを、OCP CAD Viewer を�
 
 ## horn_design での使い方(このリポジトリでは、以下が本文より優先する)
 
-このスキル一式は `bope_claude_cad` から `horn_design`(ホルンの設計)へ移植したもの(2026-11-22)。本文の「別のリポジトリで使うとき」の決まりは、ここでは次のように読み替える。
+このスキル一式は `claude_cad` から `horn_design`(ホルンの設計)へ移植したもの(2026-11-22)。本文の「別のリポジトリで使うとき」の決まりは、ここでは次のように読み替える。
 
 - **スキルの置き場所**: `~/.claude/skills/` ではなく、このリポジトリの `.claude/skills/`(プロジェクトのスキル)。原本もここ。個別スキルから共通の道具は `../claude_cad_general/...` で参照する(本文どおり)。
-- **実行環境**: スキル専用の共有 `.venv` は使わない。build123d・ocp-vscode・ezdxf・numpy・scipy はリポジトリの `.venv`(`pyproject.toml` / `uv.lock`)に入れてあり、`src/bope_claude_cad` もパッケージとして入っている。実行は `PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8 uv run python ...`、テストは `uv run pytest`。`uv run --frozen --project .claude/skills/claude_cad_general` は使わない。依存を足すときは、ユーザーに断ってから `uv add`。
+- **実行環境**: スキル専用の共有 `.venv` は使わない。build123d・ocp-vscode・ezdxf・numpy・scipy はリポジトリの `.venv`(`pyproject.toml` / `uv.lock`)に入れてあり、`src/claude_cad` もパッケージとして入っている。実行は `PYTHONDONTWRITEBYTECODE=1 PYTHONIOENCODING=utf-8 uv run python ...`、テストは `uv run pytest`。`uv run --frozen --project .claude/skills/claude_cad_general` は使わない。依存を足すときは、ユーザーに断ってから `uv add`。
 - **OCP CAD Viewer が使う Python**: 拡張に `scripts/ocp_python.py` のパッチを当て、`.vscode/settings.json` の `OcpCadViewer.advanced.pythonPath` で、このリポジトリの `.venv/bin/python` を指定している(`python.defaultInterpreterPath` も同じ)。
 - **拡張へのパッチ(2026-11-22 に 4.3.0 へ当てた)**: `ocp_python.py`・`ocp_hover_name.py`・`ocp_mouse.py`(既定の geomagic)・`ocp_view_keys.py`(7 キー = top view。2026-11-24)。拡張を更新するとパッチが消えるので、`uv run --no-project python -I .claude/skills/claude_cad_general/scripts/<名前>.py apply` を4つとも当て直し、VS Code を Reload Window する。状態は `status` で見る。
 - **ocp-vscode の版**: `.venv` には `ocp-vscode 4.3.x` が入っている。VS Code の OCP CAD Viewer 拡張も 4.3 系にそろえる(ずれたら `pyproject.toml` の範囲を拡張の系列に合わせて `uv lock`・`uv sync`)。
@@ -31,10 +31,10 @@ description: 部品・治具・型などの3Dモデルを、OCP CAD Viewer を�
 ## 共通仕様(どの案件でも守る)
 
 1. **ツール**: パッケージ管理と実行は uv(`uv run python ...`、pip は使わない)。3D は build123d、2D 図面は必要なとき ezdxf、表示は OCP CAD Viewer(`ocp_vscode`)。寸法は mm。データフレームは polars。別のリポジトリでは、このスキルの共有の実行環境で動かす(`uv run --frozen --project .claude/skills/claude_cad_general python ...`。下の「実行環境」)。`--with` での都度の導入や、相手のリポジトリへの `pyproject.toml`・`.venv` の追加はしない。
-2. **作業場所**: リポジトリ `bope_claude_cad` の中では、従来どおり `jigs/<治具名>/`(治具名は最初にユーザーに確認する。決まっていなければ案件名)とし、Python ファイルもその直下に置く。別のリポジトリで呼ばれたときは、作業場所を `wd` と呼び、`wd` = `<リポジトリのルート>/draw/<治具名>/` とする。OCP CAD Viewer に表示するモデルを作る Python ファイルは、既定で `wd/ocp/` に保存する。そのほかの `.py` が増えたら `lib/`・`parts/`・`tools/` に分ける。治具に固有でない共通の部品・関数・知見は `src/bope_claude_cad/` に置いてよい。コード・名称ファイル・作業記録・手順書・画像は、すべて作業場所に保存する。生成物(STEP/STL/DXF)は `output/`(git 管理外)。出力形式と出力先も最初に確認する。
+2. **作業場所**: リポジトリ `claude_cad` の中では、従来どおり `jigs/<治具名>/`(治具名は最初にユーザーに確認する。決まっていなければ案件名)とし、Python ファイルもその直下に置く。別のリポジトリで呼ばれたときは、作業場所を `wd` と呼び、`wd` = `<リポジトリのルート>/draw/<治具名>/` とする。OCP CAD Viewer に表示するモデルを作る Python ファイルは、既定で `wd/ocp/` に保存する。そのほかの `.py` が増えたら `lib/`・`parts/`・`tools/` に分ける。治具に固有でない共通の部品・関数・知見は `src/claude_cad/` に置いてよい。コード・名称ファイル・作業記録・手順書・画像は、すべて作業場所に保存する。生成物(STEP/STL/DXF)は `output/`(git 管理外)。出力形式と出力先も最初に確認する。
 3. **git**: 作業フォルダが git のリポジトリであること(無ければ `git init` を提案する)。区切り(要件が決まった、土台ができた、部品を足した、検証した、手順書をまとめた)ごとに、頼まれなくてもコミットする。push はユーザーに言われるまでしない。
 4. **作業記録**: 作業フォルダに `worklog.md` を置く(書式は `references/worklog_template.md`)。指示ごとに番号・時刻・指示・備考を1行で追記する。時刻は追記時に `date +%s`(epoch)で取り、JST(`TZ=JST-9 date`。`TZ=Asia/Tokyo` は UTC になる)も併記する。時間は epoch の差で測る。記録前の作業は「時刻不明の再構成」と書き、時刻は推測で書かない(「13:07頃」のような概算も書かない。取れなかった行は「時刻不明」とし、直前・直後の epoch だけを備考に残す)。時刻の列がない書式(過去の事例にある)は使わず、`references/worklog_template.md` の書式にする。
-5. **OCP CAD Viewer**: 事前に VS Code で OCP CAD Viewer を開いてもらう。表示は `show(..., reset_camera=Camera.KEEP)`。`Camera.RESET` は使わない。形を変えたらその都度送り直す。新しく作った部品は、台も棒も、それぞれ表示する。ビューアーを使い始めるときは、計測用バックエンドも同時に起動する(下の「計測用バックエンドの起動」)。ビューアーが繋がらないときは、`scripts/render_step.py`(matplotlib)などで PNG を作って確認する。部品名は `show(..., names=[...])` で部品ごとに別の名前を付ける。`show` は `from bope_claude_cad.viewer import show`(`ocp_vscode.show` と引数は同じ)を使うと、表示した形を `output/viewer_registry/` に記録し、ホバーの部品名と ID だけで `pick_id --part <部品名> faces <ID>` と引ける(`references/pick_parts.md`)。マウスオーバーで部品名と ID を出したいときは `scripts/ocp_hover_name.py`(下の「ビューアーのホバーに部品名と面・辺の ID を出す」)。ウィンドウごとに別のビューアを開くときは、計測用バックエンドと同じポートで `viewer bind <ポート>` を実行して、表示先を記録する(`references/viewer_tools.md`)。寸法・注記を重ねるときは `references/annotation.md`。
+5. **OCP CAD Viewer**: 事前に VS Code で OCP CAD Viewer を開いてもらう。表示は `show(..., reset_camera=Camera.KEEP)`。`Camera.RESET` は使わない。形を変えたらその都度送り直す。新しく作った部品は、台も棒も、それぞれ表示する。ビューアーを使い始めるときは、計測用バックエンドも同時に起動する(下の「計測用バックエンドの起動」)。ビューアーが繋がらないときは、`scripts/render_step.py`(matplotlib)などで PNG を作って確認する。部品名は `show(..., names=[...])` で部品ごとに別の名前を付ける。`show` は `from claude_cad.viewer import show`(`ocp_vscode.show` と引数は同じ)を使うと、表示した形を `output/viewer_registry/` に記録し、ホバーの部品名と ID だけで `pick_id --part <部品名> faces <ID>` と引ける(`references/pick_parts.md`)。マウスオーバーで部品名と ID を出したいときは `scripts/ocp_hover_name.py`(下の「ビューアーのホバーに部品名と面・辺の ID を出す」)。ウィンドウごとに別のビューアを開くときは、計測用バックエンドと同じポートで `viewer bind <ポート>` を実行して、表示先を記録する(`references/viewer_tools.md`)。寸法・注記を重ねるときは `references/annotation.md`。
 6. **値を推測しない**: 解釈が分かれる指示、決まっていない寸法・向き・本数・材質・製法は、AskUserQuestion で確認する(選択肢と推奨を示す)。決めた解釈は、回答の中で根拠とともにユーザーに分かる形で書く。解釈が分かれる指示は、現状を図(PNG)で見せてから確認する。
 7. **変更したら数値で確かめて報告する**: 体積、バウンディングボックス、重なり(干渉)、接触、肉厚、穴の位置、当たり面の被覆、アンダーカットなどを測り(`scripts/jig_toolkit.py` の検証関数)、結果を短く報告する。見落としや誤りに気づいたら、そのときに訂正する。
 8. **取り消しやすく作る**: 部品は別々の変数で持ち、結合は別の変数に入れる。結合を取り消すのは**コードだけ**で、ユーザーが作った出力ファイルは勝手に削除しない(消すなら何を消すか先に言う)。
@@ -70,7 +70,7 @@ description: 部品・治具・型などの3Dモデルを、OCP CAD Viewer を�
 
 ## 共通の道具と資料
 
-`scripts/` のスクリプトは、別のリポジトリでは `uv run --frozen --project .claude/skills/claude_cad_general python <path>/scripts/<name>.py ...` で動かす(下の「実行環境」。`python` を明示すると、冒頭のインライン指定ではなく共有の環境を使う)。`bope_claude_cad` の中では `uv run python ...`。
+`scripts/` のスクリプトは、別のリポジトリでは `uv run --frozen --project .claude/skills/claude_cad_general python <path>/scripts/<name>.py ...` で動かす(下の「実行環境」。`python` を明示すると、冒頭のインライン指定ではなく共有の環境を使う)。`claude_cad` の中では `uv run python ...`。
 
 | 用途 | 場所 |
 |------|------|
@@ -111,12 +111,12 @@ build123d・ocp_vscode などは、このスキルのフォルダ(`.claude/skill
 拡張は自動で更新されることがあるので、ビューアの様子がおかしいときや、上の警告が出たときは、まずこれを確かめる。
 
 1. 拡張の版を見る: `ls ~/.vscode/extensions | grep ocp-cad-viewer`(例: `bernhard-42.ocp-cad-viewer-4.3.0`)。
-2. 原本 `bope_claude_cad/skills/claude_cad_general/pyproject.toml` の `ocp-vscode` の範囲を、拡張と同じ系列にする(例: 4.3.0 なら `>=4.3.0,<4.4`)。コメントの拡張の版、この SKILL.md の「4.2.0」の記述も直す。
+2. 原本 `claude_cad/skills/claude_cad_general/pyproject.toml` の `ocp-vscode` の範囲を、拡張と同じ系列にする(例: 4.3.0 なら `>=4.3.0,<4.4`)。コメントの拡張の版、この SKILL.md の「4.2.0」の記述も直す。
 3. `uv lock --project skills/claude_cad_general` で `uv.lock` を更新し、`pyproject.toml`・`uv.lock`・`SKILL.md` を `.claude/skills/claude_cad_general/` へ写して、`uv sync --frozen --project .claude/skills/claude_cad_general` を実行する。
-4. `bope_claude_cad` 本体の `pyproject.toml` の `ocp-vscode` も同じ系列にそろえ、`uv lock`・`uv sync` する(本体の `.venv` も同じ拡張につなぐため)。
+4. `claude_cad` 本体の `pyproject.toml` の `ocp-vscode` も同じ系列にそろえ、`uv lock`・`uv sync` する(本体の `.venv` も同じ拡張につなぐため)。
 5. 拡張へのパッチを当て直す: `ocp_python.py apply`、`ocp_hover_name.py apply`、`ocp_mouse.py apply`、`ocp_view_keys.py apply`(更新でパッチが消えるため。下の各節)。
 6. `uv run pytest tests/test_skill_consistency.py` で、拡張と `uv.lock` の版、原本とインストール先がそろったことを確かめ、コミットする。
-- **依存を足す・版を上げる**: 原本(`bope_claude_cad` の `skills/claude_cad_general/pyproject.toml`)を直し、`uv lock --project skills/claude_cad_general` で `uv.lock` を更新して、`pyproject.toml` と `uv.lock` を `.claude/skills/claude_cad_general/` へ写し、`uv sync --frozen --project .claude/skills/claude_cad_general` を実行する。ずれは `tests/test_skill_consistency.py` が検出する。
+- **依存を足す・版を上げる**: 原本(`claude_cad` の `skills/claude_cad_general/pyproject.toml`)を直し、`uv lock --project skills/claude_cad_general` で `uv.lock` を更新して、`pyproject.toml` と `uv.lock` を `.claude/skills/claude_cad_general/` へ写し、`uv sync --frozen --project .claude/skills/claude_cad_general` を実行する。ずれは `tests/test_skill_consistency.py` が検出する。
 - 個別スキル(`claude_cad_vss` など)のスクリプトも、この環境で動かす。
 
 ## 計測用バックエンドの起動

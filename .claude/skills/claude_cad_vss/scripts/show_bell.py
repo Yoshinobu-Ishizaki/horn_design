@@ -13,8 +13,8 @@ from ocp_vscode import Camera, StudioBackground, StudioEnvironment, StudioToneMa
 sys.path.insert(0, str(Path(__file__).parent))
 from bell_from_dxf import build_centerline, read_table
 
-from bope_claude_cad.viewer import show, visibility
-from bope_claude_cad.vss import variable_pipe_law, variable_pipe_wall
+from claude_cad.viewer import show, visibility
+from claude_cad.vss import variable_pipe_law, variable_pipe_wall
 
 ap = argparse.ArgumentParser()
 ap.add_argument("dxf")

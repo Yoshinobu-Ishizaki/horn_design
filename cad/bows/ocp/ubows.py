@@ -228,7 +228,7 @@ def main(h: float | None = None):
     from build123d import Pos
     from ocp_vscode import Camera
 
-    from bope_claude_cad.viewer import show
+    from claude_cad.viewer import show
 
     pitches = [30, 40, 50, 60]
     parts, names, x = [], [], 0.0
