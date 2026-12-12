@@ -42,7 +42,8 @@ BORE_D0 = SHANK_IN - SHANK_TAPER * SHANK_LEN  # マウスピースの出口(入�
 BORE_OUT = 12.0  # 太い側の内径
 LOG_L, LOG_S = 450.0, 1.75  # log 型: マウスピースの出口から BORE_OUT に達するまでの芯線の長さと、形のパラメータ s(2026-11-29、impedance/mouthpipe。1.75 → 2.0 → 1.75 同日)
 WALL_MP = 0.4  # 吹込管の板厚
-ENTRY_CLEAR = 1.4  # 2026-11-27: 入口側の直線の管の外面とベル・1番管の近接距離。吹込管平面の ψ をこれで決める(None なら mouthpipe.py の ψ)
+ENTRY_CLEAR = 1.404  # 1.4 → 1.404(2026-12-12、点群での距離は厳密な距離より約 0.004 大きい。厳密に 1.4 以上にする)。 2026-11-27: 入口側の直線の管の外面とベル・1番管の近接距離。吹込管平面の ψ をこれで決める(None なら mouthpipe.py の ψ)。
+# 2026-12-12 から、入口側の直線・オフセット曲線に沿う区間・つなぎ 2 の最小距離(path_clearance)
 
 
 def arg(k, d):
@@ -60,6 +61,7 @@ def fixed_ends(M, T):
         # 旧設計の ψ の探索と曲線の差分進化(キャッシュなしで約 260 秒)は、ここでは T を作り直すだけなので省く(2026-12-08)。
         T0 = np.asarray(T, float)
         # 2026-11-27: ψ は、入口側の直線の管の外面とベル・1番管の表面の近接距離が ENTRY_CLEAR になる値(ベルへ傾ける)
+        # 2026-12-12: 入口側の直線・オフセット曲線に沿う区間・つなぎ 2 の最小距離で(path_clearance)
         follow = (arg("--follow-x-end", FOLLOW_X_END), arg("--thick-x-end", THICK_X_END), arg("--offset-out", OFFSET_OUT))
         clr = arg("--entry-clear", ENTRY_CLEAR)
         psi = SC.memo_value("mouthpipe_try_psi", [round(float(v), 6) for v in (*T0, *M.ravel(), *follow, clr, SHANK_IN, SHANK_TAPER, SHANK_LEN, BORE_OUT, LOG_L, LOG_S, WALL_MP)]
@@ -76,8 +78,26 @@ def fixed_ends(M, T):
     return T0, d["en"]["M"], nrm / np.linalg.norm(nrm), psi
 
 
-def entry_clearance(M, T0, bd, psi, follow, tree=None):
-    """ψ のときの、入口側の直線(接点 → 入口 M)の管の外面と、ベル・1番管の表面の点群との最小距離。外半径は bore(入口からの長さ)/2 + WALL_MP。"""
+def guide(c, T0):
+    """ガイドの円弧(吹込管平面の 2 次元)と、つなぎ 1・2 の端の条件。"""
+    cy, xl, Ra = arg("--arc-cy", ARC_CY), arg("--arc-left-x", ARC_LEFT_X), arg("--arc-r", ARC_R)
+    gy = arg("--guide-y", GUIDE_Y)
+    cen2 = np.array([xl - T0[0] + Ra, (cy - T0[1]) / c["e2"][1]])  # 中心(平面の座標。v はワールドの y = cy になる所)
+    th_of = lambda y: math.pi - math.asin(((y - T0[1]) / c["e2"][1] - cen2[1]) / Ra)  # noqa: E731
+    thA, thB = th_of(-gy), th_of(gy)
+    cpt = lambda th: cen2 + Ra * np.array([math.cos(th), math.sin(th)])  # noqa: E731
+    A2, B2 = cpt(thA), cpt(thB)
+    tA, tB = np.array([math.sin(thA), -math.cos(thA)]), np.array([math.sin(thB), -math.cos(thB)])
+    nA, nB = (cen2 - A2) / Ra, (cen2 - B2) / Ra
+    ka = 1.0 / Ra
+    j1 = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, A2, tA, nA, ka)
+    j2 = (B2, tB, nB, ka, c["E2"], c["de"], c["ne"], c["kap"])
+    return dict(cy=cy, xl=xl, Ra=Ra, gy=gy, cen2=cen2, cpt=cpt, thA=thA, thB=thB, A2=A2, B2=B2, j1=j1, j2=j2)
+
+
+def path_clearance(M, T0, bd, psi, follow, tree=None, join_name="join_hi_psi"):
+    """ψ のときの、入口側の直線(入口 M → 接点)・オフセット曲線に沿う区間・つなぎ 2 の管の外面と、ベル・1番管の表面の点群との最小距離
+    (2026-12-12。それまでは入口側の直線だけ)。外半径は bore(入口からの長さ)/2 + WALL_MP。戻り値は (距離, 点, 入口からの長さ, 区間名)。"""
     from scipy.spatial import cKDTree
 
     tree = tree or cKDTree(bd["P"])
@@ -86,22 +106,40 @@ def entry_clearance(M, T0, bd, psi, follow, tree=None):
     nrm = np.cross(X, en["Yp"])
     nrm /= np.linalg.norm(nrm)
     c = construct(M, T0, en["M"], nrm, *follow)
-    Pt = T0 + c["Pt"][0] * c["e1"] + c["Pt"][1] * c["e2"]
+    to3 = lambda q: T0 + np.asarray(q)[..., 0, None] * c["e1"] + np.asarray(q)[..., 1, None] * c["e2"]  # noqa: E731
+    # 入口 → 接点(直線)
+    Pt = to3(c["Pt"])
     t = np.linspace(0.0, 1.0, 400)
-    pts = en["M"] + np.outer(t, Pt - en["M"])
-    dist = np.linalg.norm(Pt - en["M"]) * t
-    dd = tree.query(pts)[0] - (bore(dist) / 2 + WALL_MP)
-    i = int(np.argmin(dd))
-    return float(dd[i]), pts[i], float(dist[i])
+    seg = [("entry", en["M"] + np.outer(t, Pt - en["M"]))]
+    # 接点 → x = follow_x(オフセット曲線)
+    seg.append(("follow", to3(c["oe"].pos(np.linspace(c["ft"], c["fe"], 400)))))
+    # x = follow_x → ガイドの円弧の B(つなぎ 2、逆向き)
+    g = guide(c, T0)
+    cp2 = join_ctrl(fit_join(join_name, *g["j2"]), *g["j2"])
+    seg.append(("join2", to3(MP.bez(cp2, np.linspace(1.0, 0.0, 400)))))
+    best, s0 = None, 0.0
+    for nm, pts in seg:
+        dist = s0 + np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+        dd = tree.query(pts)[0] - (bore(dist) / 2 + WALL_MP)
+        i = int(np.argmin(dd))
+        if best is None or dd[i] < best[0]:
+            best = (float(dd[i]), pts[i], float(dist[i]), nm)
+        s0 = dist[-1]
+    return best
+
+
+def entry_clearance(M, T0, bd, psi, follow, tree=None):
+    """互換: path_clearance の (距離, 点, 入口からの長さ)。"""
+    return path_clearance(M, T0, bd, psi, follow, tree)[:3]
 
 
 def solve_entry_psi(M, T0, bd, follow, clr):
-    """entry_clearance(ψ) = clr の ψ(今の ψ から負 = ベルへ近づく向きに探す)。"""
+    """path_clearance(ψ) = clr の ψ(0 から負 = ベルへ近づく向きに探す)。"""
     from scipy.optimize import brentq
     from scipy.spatial import cKDTree
 
     tree = cKDTree(bd["P"])
-    f = lambda ps: entry_clearance(M, T0, bd, ps, follow, tree)[0] - clr  # noqa: E731
+    f = lambda ps: path_clearance(M, T0, bd, ps, follow, tree)[0] - clr  # noqa: E731
     a, fa = 0.0, f(0.0)
     for b in np.arange(-0.5, -15.01, -0.5):
         fb = f(b)
@@ -263,25 +301,18 @@ def hook(M, branch, others):
     t3 = lambda t: t[0] * c["e1"] + t[1] * c["e2"]  # noqa: E731
 
     # ガイドの円弧(2026-11-24): 吹込管平面の中、中心の y = ARC_CY、x = ARC_LEFT_X に接する半径 ARC_R。表示は x < ARC_X_MAX だけ
-    cy, xl, Ra, xm = arg("--arc-cy", ARC_CY), arg("--arc-left-x", ARC_LEFT_X), arg("--arc-r", ARC_R), arg("--arc-x-max", ARC_X_MAX)
-    gy = arg("--guide-y", GUIDE_Y)
-    cen2 = np.array([xl - T0[0] + Ra, (cy - T0[1]) / c["e2"][1]])  # 中心(平面の座標。v はワールドの y = cy になる所)
-    cpt = lambda th: cen2 + Ra * np.array([math.cos(th), math.sin(th)])  # noqa: E731
+    g = guide(c, T0)
+    xl, Ra, gy, cen2, cpt = g["xl"], g["Ra"], g["gy"], g["cen2"], g["cpt"]
+    xm = arg("--arc-x-max", ARC_X_MAX)
     a0 = math.acos(max(-1.0, min(1.0, (xm - xl - Ra) / Ra)))  # x = xm になる角度(中心から見て)
     th_g = np.linspace(a0, 2 * np.pi - a0, 361)
     arc_pts = to3(cen2 + Ra * np.c_[np.cos(th_g), np.sin(th_g)])
     e_arc = Edge.make_three_point_arc(*[Vector(*arc_pts[i]) for i in (0, 180, -1)])  # 正確な円弧
 
     # 芯線が円弧に沿う区間: 左側(x < 中心)で、ワールドの y = -gy(A)から +gy(B)まで。太い端 → 入口の向きは時計回り(θ が減る)
-    th_of = lambda y: math.pi - math.asin(((y - T0[1]) / c["e2"][1] - cen2[1]) / Ra)  # noqa: E731
-    thA, thB = th_of(-gy), th_of(gy)
-    A2, B2 = cpt(thA), cpt(thB)
-    tA, tB = np.array([math.sin(thA), -math.cos(thA)]), np.array([math.sin(thB), -math.cos(thB)])
-    nA, nB = (cen2 - A2) / Ra, (cen2 - B2) / Ra
-    ka = 1.0 / Ra
+    thA, thB, A2, B2 = g["thA"], g["thB"], g["A2"], g["B2"]
     # つなぎ 1: 太端の直線の端 S2(向き -X、曲率 0)→ A(円弧、曲率 1/R)。つなぎ 2: B → オフセット曲線の x = fx の点 E2
-    j1 = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, A2, tA, nA, ka)
-    j2 = (B2, tB, nB, ka, c["E2"], c["de"], c["ne"], c["kap"])
+    j1, j2 = g["j1"], g["j2"]
     cp1 = join_ctrl(fit_join("join_lo", *j1), *j1)
     cp2 = join_ctrl(fit_join("join_hi", *j2), *j2)
 
@@ -301,7 +332,8 @@ def hook(M, branch, others):
 
     Pt3, Pe3 = to3(c["Pt"]), to3(c["E2"])
     print(f"mouthpipe: thick end {T0.round(3).tolist()}, entry M {Mp.round(3).tolist()}, psi {psi:.4f} deg"
-          + (" (entry-straight clearance %.3f at %.1f from the entry)" % entry_clearance(M, T0, MP.bell_data(M), psi, (fx, tx, off))[::2] if ENTRY_CLEAR is not None else " (from mouthpipe.py)"))
+          + (" (clearance of entry straight + offset follow + join 2: %.3f at %.1f from the entry, %s)" % tuple(path_clearance(M, T0, MP.bell_data(M), psi, (fx, tx, off))[i] for i in (0, 2, 3))
+             if ENTRY_CLEAR is not None else " (from mouthpipe.py)"))
     print(f"guide arc: centre {to3(cen2).round(3).tolist()}, R {Ra:g} (in the plane), tangent to x = {xl:g}, drawn for x < {xm:g} ({e_arc.length:.3f}); "
           f"centerline on it for y {-gy:g}..{gy:g}: A {to3(A2).round(3).tolist()} -> B {to3(B2).round(3).tolist()} ({e_guide.length:.3f})")
     print(f"offset {off:g} of the projected D275 bell inner circle: tangent point from M {Pt3.round(3).tolist()} (entry straight {e_entry.length:.3f}); "
