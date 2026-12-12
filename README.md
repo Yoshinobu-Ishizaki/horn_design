@@ -3,6 +3,8 @@ Horn as Code
 
 **Bore profile, impedance, CAD — every decision in code.**
 
+*Every calculation is powered by [Claude](https://claude.com/claude-code).*
+
 This is a hobby project to design a horn (the so-called French horn) from start to end, with every design decision written as program code.
 No hand-drawn profiles, no one-off CAD clicks: the bore is a function, the acoustics are a calculation, and the parts are scripts.
 Change a parameter upstream and everything downstream is rebuilt from source.
