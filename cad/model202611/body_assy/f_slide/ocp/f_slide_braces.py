@@ -24,6 +24,17 @@
   (軸 Y)の間。2 本の管の外面の円筒面(半径 6.8)の軸の共通垂線の上。胴どうしの間 1.4 → 座 0.7 ずつ。座はそれぞれの管の
   周方向に長く巻く(2 本の軸が直交するので、2 枚は十字に重なって頂点で接する)。桂の飾りとの重なりは問題なし(ユーザー)。
 
+主管抜差の外管 1 と F管1 の支柱(brace_ms1_f1、2026-12-12、ms1_f1_brace()。main_slide_fit の hook で作る):
+- 芯の軸: 外管 1 の軸の上の点 X0 を通り、外管の軸(つばの側 +X)と角 MS1_F1_A(35°)をなして −Z へ倒し、外管の軸のまわりに
+  +Y の方へ B 回した線。F管1(f_route_r の芯線)の点 Q と交わり、Q での F管1 の接線と直角になるように X0 と B を決める
+  (Q を芯線の上で動かすと、接線に垂直な平面と外管の軸の交点が X0、X0 → Q の向きの A が決まる。A(Q) = 35° を brentq で。
+  外管の範囲(つばの端面から 0〜38)に収まる解)。
+- F管1 側: 通常の座(局所の円筒、半径 6.4、長手は周方向)。芯の端面が座の頂点に接する。
+- 芯: 基準の長さ = F管1 側の座の頂点から、芯の軸と外管側の座の表面(半径 6.8 + 0.7)の交点まで。その長さの菱形断面
+  (両端 φ3.5・中央 φ5)で、外管側の円錐は角度を保ったまま座の表面を越えるまでまっすぐ伸ばし、座の表面の円筒で斜めに切る(core_extended)。
+- 外管側: 楕円の座(18 × 6)を長手を管軸にそろえて巻き付け(seat_on_cylinder、ブランクを 90° 回す)。周方向は芯の軸の向き、
+  管軸の位置は、つばの側の端が芯の端面の一番つば側の点から MS1_SEAT_OUT(1)出るところ(芯の軸と外面の交点を中心にしたら、つばにかぶった)。
+
 作り方(brace()):
 - 管ごとの局所の円筒: 平面 x ± DX の断面の外面の輪の中心を結ぶ線を軸、軸から平面 x の外面の輪までの最小距離を半径に
   (寸法がわかっている管は半径を与える: 外管 outer_tube.OD / 2 = 6.8、吹込管の太い側 BORE_OUT / 2 + WALL_MP = 6.4)。
@@ -258,6 +269,107 @@ def back_to_back_cyl(name, sa, ra, sb, rb):
     lst = lambda v: [float(q) for q in v]  # noqa: E731
     info = dict(name=name, cyl=True, Pa=lst(Pa), da=lst(da), ra=float(ra), Pb=lst(Pb), db=lst(db), rb=float(rb), n=lst(n), gap=gap, t=t)
     return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])], info
+
+
+MS1_F1_A = 34.0  # 主管抜差の外管 1 と F管1 の支柱: 芯の軸と外管の軸(+X)のなす角(2026-12-12 ユーザー指定。35 → 34、外管側の座がつばに近すぎた)
+MS1_SEAT_OUT = 1.0  # 外管側の座のつば側の端を、芯の端面のつば側の点からこれだけ出す(2026-12-12 ユーザー指定)
+
+
+D_END_CORE, D_MID_CORE = 3.5, 5.0  # brace_core と同じ
+
+
+def core_extended(L, ext):
+    """brace_core(L) と同じ菱形断面(軸 Z、z = 0〜L、両端 φ3.5・中央 φ5)で、z = L の側の円錐を角度を保ったまま ext だけ伸ばした回転体。"""
+    from build123d import Axis, Plane, Polyline, make_face, revolve
+
+    r0, r1, h = D_END_CORE / 2, D_MID_CORE / 2, L / 2
+    r_ext = r0 - (r1 - r0) / h * ext
+    assert r_ext > 0, "伸ばした先で半径が 0 以下"
+    prof = make_face(Plane.XZ * Polyline((0, 0), (r0, 0), (r1, h), (r0, L), (r_ext, L + ext), (0, L + ext), close=True))
+    return revolve(prof, Axis.Z)
+
+
+def ms1_f1_brace(name, cl, e, ax, ot_len, A=MS1_F1_A, r_t=6.8, r_f=6.4, t=T_SEAT):
+    """主管抜差の外管 1(つばの端面 e、管軸 ax = つば → 先、長さ ot_len)と F管1(芯線 cl)の支柱。([(名前, 形)] 3 つ, 情報)。"""
+    from brace_plate_blank import blank_face
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Cylinder, Location, Plane, Rot
+    from scipy.optimize import brentq
+
+    e, ax = np.asarray(e, float), np.asarray(ax, float) / np.linalg.norm(ax)
+    up = -ax  # 外管の軸の +X(つばの側)
+
+    def sol(u):
+        Q = np.array(tuple(cl @ u))
+        T = np.array(tuple(cl % u))
+        T /= np.linalg.norm(T)
+        lam = ((Q - e) @ T) / (ax @ T)  # 接線に垂直な平面(Q を通る)と外管の軸の交点 X0 = e + lam·ax
+        X0 = e + lam * ax
+        v = (Q - X0) / np.linalg.norm(Q - X0)
+        return Q, T, X0, v, lam, float(np.degrees(np.arccos(np.clip(v @ up, -1, 1))))
+
+    us = np.linspace(0.0, 0.5, 2001)
+    vals = [sol(u) for u in us]
+    cand = [(us[k], us[k + 1]) for k in range(len(us) - 1)
+            if (vals[k][5] - A) * (vals[k + 1][5] - A) < 0 and 0 <= vals[k][4] <= ot_len and 0 <= vals[k + 1][4] <= ot_len]
+    assert len(cand) == 1, f"{name}: A = {A} の解が外管の範囲に {len(cand)} 個"
+    u0 = brentq(lambda u: sol(u)[5] - A, *cand[0], xtol=1e-12)
+    Q, T, X0, v, lam, Ac = sol(u0)
+    w = v - (v @ ax) * ax
+    w /= np.linalg.norm(w)
+    B = float(np.degrees(np.arctan2(w[1], -w[2])))  # −Z から +Y へ
+    sA = np.sin(np.radians(Ac))
+    P1 = X0 + (r_t / sA) * v  # 芯の軸と外管の外面の交点
+    P2 = Q - r_f * v  # F管1 の外面(v は接線に直角)
+    # F管1 側の座(周方向に長い)
+    seat_f, _ = seat_on_cylinder(r_f, 0.0, 0.0, t)
+    seat_f = Location(Plane(origin=tuple(Q), x_dir=tuple(-v), z_dir=tuple(T))) * seat_f
+    # 芯(2026-12-12): 基準の長さ L = F管1 側の座の頂点(P2 − t·v)から、芯の軸と外管側の座の表面(半径 r_t + t)の交点 Ps まで。
+    # その長さで菱形断面(両端 φ3.5・中央 φ5)、外管側の円錐は角度を保ったまま座の表面を越えるまでまっすぐ伸ばし、座の表面の円筒で斜めに切る
+    tip_f = P2 - t * v
+    Ps = X0 + ((r_t + t) / sA) * v
+    L = float(np.linalg.norm(tip_f - Ps))
+    ext = (D_END_CORE / 2) / np.tan(np.radians(Ac)) + 1.0  # 斜めの切り口が届く分 + 余裕
+    core = Location(Plane(origin=tuple(tip_f), x_dir=tuple(ax), z_dir=tuple(-v))) * core_extended(L, ext)
+    cyl = Location(Plane(origin=tuple(e - 50 * ax), z_dir=tuple(ax))) * Cylinder(r_t + t, 200, align=None)
+    core = core - cyl
+    core = core.solids()[0] if len(core.solids()) == 1 else core
+    # 外管側の座(長手を管軸に): ブランクを 90° 回す(ブランクの x → 周方向、y → 管軸)。周方向の中心は芯の軸の向き w。
+    # 管軸の位置(2026-12-12): つばの側の端が、芯の端面(座の外面で切った面)の一番つば側の点から MS1_SEAT_OUT(1)出るところ
+    #(中心に置くとつばにかぶった)
+    end_pts = np.array([tuple(q) for f in core.faces() for q in f.vertices()]
+                       + [tuple(ed @ k) for f in core.faces() for ed in f.edges() for k in np.linspace(0, 1, 41)])
+    rad = np.linalg.norm(np.cross(end_pts - e, ax), axis=1)
+    on_end = end_pts[np.abs(rad - (r_t + t)) < 1e-4]
+    a_end = float(((on_end - e) @ up).max())  # つばの側(+X)へ一番出ている点の、つばの端面からの位置(負 = 先の側)
+    half = blank_face().bounding_box().size.X / 2  # ブランクの長手の半分(9)
+    a_c = a_end + MS1_SEAT_OUT - half
+    c1 = e + a_c * up
+    seat_t, _ = seat_on_cylinder(r_t, 0.0, 0.0, t, outline=Rot(0, 0, 90) * blank_face())
+    seat_t = Location(Plane(origin=tuple(c1), x_dir=tuple(w), z_dir=tuple(ax))) * seat_t
+    lst = lambda q: [float(x) for x in q]  # noqa: E731
+    info = dict(name=name, ms1=True, u=float(u0), Q=lst(Q), T=lst(T), X0=lst(X0), from_collar=float(lam), v=lst(v), A=Ac, B=B, P1=lst(P1), P2=lst(P2),
+                perp=float(np.degrees(np.arccos(abs(v @ T)))), core_full=L, core_vol=float(core.volume),
+                seat_end=float(-(a_end + MS1_SEAT_OUT)), core_end=float(-a_end))
+    return [(f"{name}_seat_tube", seat_t), (f"{name}_seat_f1", seat_f), (f"{name}_core", core)], info
+
+
+def ms1_f1_parts(cl, e, ax, ot_len):
+    import shape_cache as SC
+
+    name = "brace_ms1_f1"
+    return SC.cached(name, [MS1_F1_A, T_SEAT, MS1_SEAT_OUT, "core_extended"], Path(__file__), lambda: ms1_f1_brace(name, cl, e, ax, ot_len))
+
+
+def report_ms1(ps, i):
+    f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
+    print(f"{i['name']} (main slide outer tube 1 - F tube 1): X0 on the tube axis {f(i['X0'])} ({i['from_collar']:.3f} from the collar face), "
+          f"A {i['A']:.3f} deg to the axis (+X), B {i['B']:.3f} deg (-Z toward +Y); meets F tube 1 at {f(i['Q'])} (u {i['u']:.6f}), "
+          f"tangent {f(i['T'])}, axis {f(i['v'])} ({i['perp']:.4f} deg to the tangent); tube surface {f(i['P1'])}, F1 surface {f(i['P2'])}, "
+          f"core nominal length (F1 seat apex - tube seat surface on the axis) {i['core_full']:.3f}, tube-side cone extended and cut by the seat surface; "
+          f"tube seat: core end face reaches {i['core_end']:.3f} from the collar face, seat collar-side end {i['seat_end']:.3f} (+{MS1_SEAT_OUT:g})")
+    for n, sh in ps:
+        print(f"  {n}: valid {sh.is_valid}, volume {sh.volume:.3f}")
 
 
 def plane_x(name, collar=None):

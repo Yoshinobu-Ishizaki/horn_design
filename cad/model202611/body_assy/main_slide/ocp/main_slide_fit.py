@@ -63,6 +63,11 @@ def hook(M, branch, others):
 
     lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf)}, {}, table=FBR.LATE_BRACES, b2b={}, b2b_cyl={})
     FBR.report(lb_, lbi)
+    # 主管抜差の外管 1 と F管1 の支柱(2026-12-12)
+    o1 = next((x, i) for k, x, i in os_ if k == "main_slide_outer_tube1")
+    msb, msi = FBR.ms1_f1_parts(dict(list(others) + list(zip(n0, p0)))["f_route_r_centerline"], o1[1]["e"], o1[1]["t"], o1[1]["length"])
+    FBR.report_ms1(msb, msi)
+    lb_ = lb_ + msb
     # ベルと 1番管の継ぎ目の桂(2026-12-05、branch2/ocp/ferrule_bell_branch1.py)
     import ferrule_bell_branch1 as FB
 
