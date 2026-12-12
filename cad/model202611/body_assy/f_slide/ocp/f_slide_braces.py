@@ -25,6 +25,10 @@
 - brace_st_l34_bb1(2026-12-12): 桂 ferrule_st_l34(bb34 の L 字管の始まり、軸 X)と Bb 第 1 抜差の左の外管 Bb1_outer_tube_L
   (軸 Y)の間。2 本の管の外面の円筒面(半径 6.8)の軸の共通垂線の上。胴どうしの間 1.4 → 座 0.7 ずつ。座はそれぞれの管の
   周方向に長く巻く(2 本の軸が直交するので、2 枚は十字に重なって頂点で接する)。桂の飾りとの重なりは問題なし(ユーザー)。
+- brace_bb2l_bb3r・brace_bb2r_bb1l・brace_f2l_f3r・brace_f2r_f1l(2026-12-12): 第 2 抜差の外管と隣の第 3・第 1 の外管(Bb・F とも)。
+  軸は平行(Y)で間 15、外面の間 1.4 → 座 0.7 ずつ。平面 y = 第 2 の外管のつば(リング)の端面から V2_RING_FROM 15。
+- brace_bb1r_f1r・brace_bb3l_f3l(2026-12-12): Bb と F の第 1 の右どうし・第 3 の左どうしを Z の向きに。軸の間 17、外面の間 3.4 →
+  座 T_SEAT 0.7 ずつと芯(長さ 2.0)。平面 y = 外管のつば(リング)の端面から V13_RING_FROM 20。
 
 管とベルの芯のある支柱(TUBE_BELL、tube_bell_brace()):
 - brace_v4u_bell(2026-12-12): Bb の戻りの U(第 4 の 1 階右下からの U、v4_f1_315_U)とベル胴。芯線の全部とベルの最近接位置
@@ -261,9 +265,20 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
     return [(f"{name}_seat_a", seat_a), (f"{name}_seat_b", sol)], info
 
 
+V13_RING_FROM = 20.0  # Bb と F の第 1 の右どうし・第 3 の左どうしの支柱: 外管のつば(リング)の端面からの距離(2026-12-12 ユーザー指定)
+V2_RING_FROM = 15.0  # 第 2 抜差の外管と隣の外管の支柱: 第 2 の外管のつば(リング)の端面からの距離(2026-12-12 ユーザー指定)
 BACK_TO_BACK_CYL = {
-    # 名前 → (管 a, 管 b)
+    # 名前 → (管 a, 管 b[, 平面])。平面を渡さなければ 2 本の軸の共通垂線の上。軸が平行なときは平面 ("ring", 距離) を渡す:
+    # 管 a(第 2 の外管、軸 Y、つばが −Y の端)のつばの端面から +Y へ距離の平面 y の上で、管 a の軸の点から管 b の軸へ垂直に
     "brace_st_l34_bb1": ("ferrule_st_l34", "Bb1_outer_tube_L"),
+    # 第 2 抜差の外管と隣の第 1・第 3 の外管(軸の間 15、外面の間 1.4。2026-12-12)
+    "brace_bb2l_bb3r": ("Bb2_outer_tube_L", "Bb3_outer_tube_R", ("ring", V2_RING_FROM)),
+    "brace_bb2r_bb1l": ("Bb2_outer_tube_R", "Bb1_outer_tube_L", ("ring", V2_RING_FROM)),
+    "brace_f2l_f3r": ("F2_outer_tube_L", "F3_outer_tube_R", ("ring", V2_RING_FROM)),
+    "brace_f2r_f1l": ("F2_outer_tube_R", "F1_outer_tube_L", ("ring", V2_RING_FROM)),
+    # Bb と F の第 1 の右どうし・第 3 の左どうしを Z の向きに(軸の間 17、外面の間 3.4 → 座 T_SEAT と芯。2026-12-12)
+    "brace_bb1r_f1r": ("Bb1_outer_tube_R", "F1_outer_tube_R", ("ring", V13_RING_FROM), "core"),
+    "brace_bb3l_f3l": ("Bb3_outer_tube_L", "F3_outer_tube_L", ("ring", V13_RING_FROM), "core"),
 }
 
 
@@ -280,8 +295,8 @@ def cylinder_axis(shape, r, near):
     return np.array([p.X(), p.Y(), p.Z()]), np.array([d.X(), d.Y(), d.Z()])
 
 
-def back_to_back_cyl(name, sa, ra, sb, rb):
-    """2 本の円筒の背合わせ支柱。([(名前, 形)] 2 つ, 情報)。"""
+def back_to_back_cyl(name, sa, ra, sb, rb, y=None, core=False, t_seat=T_SEAT):
+    """2 本の円筒の背合わせ支柱。y: 平面 y(軸が平行な 2 本、BACK_TO_BACK_CYL の ("ring", 距離) から)。([(名前, 形)] 2 つ, 情報)。"""
     from brace_plate_wrap import seat_on_cylinder
     from build123d import Location, Plane
 
@@ -289,22 +304,32 @@ def back_to_back_cyl(name, sa, ra, sb, rb):
     cb = np.array(tuple(sb.bounding_box().center()))
     pa, da = cylinder_axis(sa, ra, cb)
     pb, db = cylinder_axis(sb, rb, ca)
-    # 共通垂線: pa + s·da と pb + w·db の最近点
-    w0 = pa - pb
-    a, b, c, d, e = da @ da, da @ db, db @ db, da @ w0, db @ w0
-    den = a * c - b * b
-    s_, w_ = (b * e - c * d) / den, (a * e - b * d) / den
-    Pa, Pb = pa + s_ * da, pb + w_ * db
+    if y is None:  # 共通垂線: pa + s·da と pb + w·db の最近点
+        w0 = pa - pb
+        a, b, c, d, e = da @ da, da @ db, db @ db, da @ w0, db @ w0
+        den = a * c - b * b
+        s_, w_ = (b * e - c * d) / den, (a * e - b * d) / den
+        Pa, Pb = pa + s_ * da, pb + w_ * db
+    else:  # 平面 y の上の管 a の軸の点から、管 b の軸へ垂直に(軸が平行)
+        Pa = pa + ((y - pa[1]) / da[1]) * da
+        Pb = pb + ((Pa - pb) @ db) * db
     n = (Pb - Pa) / np.linalg.norm(Pb - Pa)
     gap = float(np.linalg.norm(Pb - Pa) - ra - rb)
-    t = gap / 2
+    t = t_seat if core else gap / 2  # 芯ありは座 T_SEAT と芯(長さ gap − 2t)、なしは間を 2 枚の座で埋める
     seats = []
     for P, ax, r, x in ((Pa, da, ra, n), (Pb, db, rb, -n)):
         seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
         seats.append(Location(Plane(origin=tuple(P), x_dir=tuple(x), z_dir=tuple(ax))) * seat)
     lst = lambda v: [float(q) for q in v]  # noqa: E731
-    info = dict(name=name, cyl=True, Pa=lst(Pa), da=lst(da), ra=float(ra), Pb=lst(Pb), db=lst(db), rb=float(rb), n=lst(n), gap=gap, t=t)
-    return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])], info
+    info = dict(name=name, cyl=True, Pa=lst(Pa), da=lst(da), ra=float(ra), Pb=lst(Pb), db=lst(db), rb=float(rb), n=lst(n), gap=gap, t=t, y=None if y is None else float(y))
+    out = [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])]
+    if core:
+        from brace_core import brace_core
+
+        L = gap - 2 * t
+        info["core_len"] = float(L)
+        out.append((f"{name}_core", Location(Plane(origin=tuple(Pa + (ra + t) * n), x_dir=tuple(da), z_dir=tuple(n))) * brace_core(L)))
+    return out, info
 
 
 TUBE_BELL = {
@@ -569,9 +594,14 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
         ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y, tube=shapes[tb]))
         out += ps
         infos.append(info)
-    for name, (a, b) in b2b_cyl.items():
+    for name, (a, b, *pl) in b2b_cyl.items():
         ra, rb = radius_of(a), radius_of(b)
-        ps, info = SC.cached(name, [ra, rb], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb))
+        y = None
+        if pl:  # ("ring", 距離): 管 a のつば(−Y の端)の端面から
+            assert pl[0][0] == "ring"
+            y = float(shapes[a].bounding_box().min.Y + pl[0][1])
+        core = "core" in pl
+        ps, info = SC.cached(name, [ra, rb, y, core, T_SEAT], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb, y, core))
         out += ps
         infos.append(info)
     for name, (c, bl, r, sel) in tube_bell.items():
@@ -604,10 +634,11 @@ def report(ps, infos):
                 print(f"  {k}: valid {s.is_valid}, volume {s.volume:.3f}")
             continue
         if i.get("cyl"):
-            a, b = BACK_TO_BACK_CYL[i["name"]]
+            a, b = BACK_TO_BACK_CYL[i["name"]][:2]
             print(f"{i['name']} (back to back, {a} - {b}): a axis point {f(i['Pa'])} dir {f(i['da'])} r {i['ra']:.3f}, b axis point {f(i['Pb'])} dir {f(i['db'])} "
-                  f"r {i['rb']:.3f}, common normal {f(i['n'])}, gap {i['gap']:.4f} -> seats t {i['t']:.4f} each")
-            for k in ("seat_a", "seat_b"):
+                  f"r {i['rb']:.3f}, {'plane y = %.3f, ' % i['y'] if i.get('y') is not None else ''}common normal {f(i['n'])}, gap {i['gap']:.4f} -> seats t {i['t']:.4f} each"
+                  + (f", core length {i['core_len']:.3f}" if "core_len" in i else ""))
+            for k in ("seat_a", "seat_b") + (("core",) if "core_len" in i else ()):
                 sh = d[f"{i['name']}_{k}"]
                 print(f"  {k}: valid {sh.is_valid}, volume {sh.volume:.3f}")
             continue
@@ -636,7 +667,7 @@ def main() -> None:
 
     reg = ROOT / "output/viewer_registry"
     names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]} | {n for v in CROSS_BRACES.values() for n in v[:2]}
-                   | {n for v in BACK_TO_BACK_CYL.values() for n in v})
+                   | {n for v in BACK_TO_BACK_CYL.values() for n in v[:2]})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
     ps, infos = parts(shapes, collars)
