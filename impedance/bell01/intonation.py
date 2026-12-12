@@ -1,7 +1,7 @@
 """bell01(1番管 + ベル)を付けたホルンの入力インピーダンスを calcimp で計算し、Bb 管と F 管の音程を見る。
 
 構成(マウスピース側から):
-- 上流: kanutils のサンプル refhornBb000.men の x=0〜1413(マウスピース RefMP、吹込管、ロータリー・抜差管など。
+- 上流: サンプル RefHorn(変数 RefHorn。windimp には入っていない) の x=0〜1413(マウスピース RefMP、吹込管、ロータリー・抜差管など。
   最後は ⌀12.0 の円筒)。RefHorn の T1(1番管にあたる部分)とベルの手前まで。
 - bell01: メンズール関数(cad/bell01/tools/make_mensur.py)の L=1350(⌀12.00)から L=0(リム ⌀300)まで。
 - 比較: RefHorn そのもの(refhornBb000.men)。
@@ -9,7 +9,7 @@
   F_ABOVE_BB セント高くなるように決める(F 側の f' を Bb 側より少し高くしておく。低いと楽器として調整しにくい)。
   RefHorn も同じ方法で F 管を作る。
 - 表示は第 N_MAX 倍音まで。
-- 右手: kanutils の righthand(挿入深さ 220 mm)。メンズールを反転 → XY → 右手補正 → メンズール → 反転。
+- 右手: windimp の righthand(挿入深さ 220 mm)。メンズールを反転 → XY → 右手補正 → メンズール → 反転。
 
 音程は、各倍音のピーク周波数を、Bb 管なら Bb1、F 管なら F1 の倍音列に最も近い平均律の音(A=440 Hz)と
 比べたセント(A4 = 442 Hz)。calcimp の温度は既定の 24 ℃。
@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,9 +30,12 @@ from scipy.optimize import brentq
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-KAN = Path.home() / "develop/kanutils"
-BIN = KAN / "src"
-RefHorn = sorted(KAN.glob("sample/*Bb000.men"))[0]  # 上流のサンプル(kanutils/sample の *Bb000.men)
+# calcimp・imppeak・righthand・men2xy・xy2men・reversemen・calcspd は windimp(kanutils の音響部分の後継、名前は同じ)。
+# 置き場所は環境変数 WINDIMP_BIN、なければ ~/develop/windimp/src。
+BIN = Path(os.environ.get("WINDIMP_BIN", Path.home() / "develop/windimp/src"))
+# 上流のサンプル RefHorn(windimp には入っていない)。環境変数 HORN_REFHORN_MEN、なければ ~/develop/kanutils/sample の *Bb000.men。
+_KAN_SAMPLE = Path.home() / "develop/kanutils/sample"
+RefHorn = Path(os.environ["HORN_REFHORN_MEN"]) if "HORN_REFHORN_MEN" in os.environ else sorted(_KAN_SAMPLE.glob("*Bb000.men"))[0]
 sys.path.insert(0, str(ROOT / "cad/bell01/tools"))
 from make_mensur import D12_EXTRA, X_END, diameter  # noqa: E402
 
