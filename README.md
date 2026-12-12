@@ -29,4 +29,4 @@ Change a parameter upstream and everything downstream is rebuilt from source.
 Acknowledgements
 ---
 
-This site would not have been possible without [Claude](https://claude.com/claude-code).
+This project would not have been possible without [Claude](https://claude.com/claude-code).
