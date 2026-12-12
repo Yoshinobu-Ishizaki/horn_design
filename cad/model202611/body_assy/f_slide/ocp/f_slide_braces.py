@@ -8,6 +8,13 @@
   右の経路 f_route_r のベル平面の直線(f_route_r_wall の faces_18)の間。平面 x = X_ROUTES(−25、第 3 抜差の外管の右側の軸線)。
   f_route の断面は外管 1 の軸の (y, z) に近い輪、f_route_r の断面はそれに近い輪を選ぶ(x = −25 には中管 2 側の直線も通る)。
 
+背合わせ支柱(BACK_TO_BACK、座 2 枚を直接張り合わせる。芯なし):
+- f_brace_route_r_bell(2026-12-12): f_route_r とベル胴の間。f_route_r がベル平面の中でベルに沿う区間(オフセット曲線、y −10〜−50)の
+  平面 y = Y_ROUTE_R_BELL(−30)。芯線と平面の交点 C・接線 T、C からベルの外面への最近点 Q、向き n = (Q − C)/|Q − C|
+  (T とほぼ直交)。管の表面とベルの外面の間は 1.400 で、座 0.7 の 2 枚が外面の頂点で接する(厚さ = 間 / 2)。
+  管の側: 局所の円筒(軸 C + w·T、半径 6.4)に seat_on_cylinder。ベルの側: surface_map の wrap(長さを保つ)で、基準点 Q、
+  長手 = 管の周方向 T × n に写した輪郭で、ベルの外面を管の側へ t 厚くした殻を切り抜く(座の内面 = ベルの外面)。
+
 作り方(brace()):
 - 管ごとの局所の円筒: 平面 x ± DX の断面の外面の輪の中心を結ぶ線を軸、軸から平面 x の外面の輪までの最小距離を半径に
   (寸法がわかっている管は半径を与える: 外管 outer_tube.OD / 2 = 6.8、吹込管の太い側 BORE_OUT / 2 + WALL_MP = 6.4)。
@@ -40,6 +47,8 @@ sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
 T_SEAT = 0.7  # 座の厚さ(cad/braces の支柱組立の例と同じ)
 DX = 3.0  # 局所の軸を求める断面の間隔(± DX)
 MP_FROM_COLLAR = 15.0  # 外管 1 と吹込管の支柱: 外管 1 のつばの端面から管軸に沿って
+CUT_T = 2.0  # 背合わせ支柱のベル側の座を切り抜く型の厚さ(面の両側へ)
+Y_ROUTE_R_BELL = -30.0  # f_route_r とベル胴の背合わせ支柱の平面の y(2026-12-12 ユーザー指定)
 X_ROUTES = -25.0  # f_route と f_route_r の支柱の平面の x(第 3 抜差の外管の右側の軸線、2026-12-12 ユーザー指定)
 COLOR_SEAT, COLOR_CORE = "#d4b060", "#c8c8c8"
 # 支柱: 名前 → (管 a, 管 b)。a は外管(つばの端面と管軸を使う)
@@ -126,6 +135,63 @@ def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT, ref=None):
     return list(zip((f"{name}_seat_a", f"{name}_seat_b", f"{name}_core"), (*seats, core))), info
 
 
+BACK_TO_BACK = {
+    # 名前 → (管の芯線, 管, ベル, 平面の y)
+    "f_brace_route_r_bell": ("f_route_r_centerline", "f_route_r_wall", "bell03_bell_wall", Y_ROUTE_R_BELL),
+}
+
+
+def back_to_back(name, cl, tube_r, bell, y):
+    """背合わせ支柱。([(名前, 形)] 2 つ, 情報)。cl = 管の芯線、bell = ベルの壁。"""
+    from brace_plate_blank import blank_face
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane, Vertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    from bope_claude_cad.surface_map import SeatParams, make_seat
+
+    hit = cl.intersect(Plane(origin=(0, y, 0), z_dir=(0, 1, 0))).vertices()
+    assert len(hit) == 1, f"{name}: 芯線と平面 y = {y} の交点が {len(hit)} 個"
+    C = np.array(tuple(hit[0]))
+    ts = np.linspace(0.0, 1.0, 4001)
+    u0 = ts[int(np.argmin([(cl @ t - hit[0].center()).length for t in ts]))]
+    u0 = min(np.linspace(max(0.0, u0 - 1 / 4000), min(1.0, u0 + 1 / 4000), 2001), key=lambda t: (cl @ t - hit[0].center()).length)
+    T = np.array(tuple(cl.tangent_at(u0)))
+    T /= np.linalg.norm(T)
+    d = BRepExtrema_DistShapeShape(Vertex(*C).wrapped, bell.wrapped)
+    d.Perform()
+    q = d.PointOnShape2(1)
+    Q = np.array([q.X(), q.Y(), q.Z()])
+    n = (Q - C) / np.linalg.norm(Q - C)
+    gap = float(np.linalg.norm(Q - C) - tube_r)
+    t = gap / 2
+    side = np.cross(T, n)
+    side /= np.linalg.norm(side)
+    # 管の側
+    nx = n - (n @ T) * T
+    seat_a, _ = seat_on_cylinder(tube_r, 0.0, 0.0, t)
+    seat_a = Location(Plane(origin=tuple(C), x_dir=tuple(nx / np.linalg.norm(nx)), z_dir=tuple(T))) * seat_a
+    # ベルの側: ベルの外面そのものを管の側へ t 厚くした殻を、wrap で写した輪郭の型(面の両側へ厚くした形)で切り抜く
+    # (wrap の面に直接厚みを付けると、面が 0.07 浮き、厚みの向きもベルの中へ向いた)
+    from build123d import Solid
+
+    face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
+    cutter, rep_b = None, None
+    for outward in (True, False):
+        sol, rep_b = make_seat(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x"))
+        sol = sol if not isinstance(sol, list) else sol[0]
+        cutter = sol if cutter is None else cutter + sol
+    nq = face.normal_at(Vertex(*Q).center())
+    sgn = 1.0 if (np.array(tuple(nq)) @ -n) > 0 else -1.0  # 面の法線が管の側(−n)を向くなら +
+    shell = Solid.thicken(face, sgn * t)
+    sol = shell & cutter
+    sol = sol.solids()[0] if len(sol.solids()) == 1 else sol
+    lst = lambda v: [float(x) for x in v]  # noqa: E731
+    info = dict(name=name, y=float(y), C=lst(C), T=lst(T), Q=lst(Q), n=lst(n), gap=gap, t=t,
+                width_worst=float(rep_b.get("width_worst", 0.0)), surface_dev=float(rep_b.get("surface_dev", 0.0)), warnings=list(map(str, rep_b.get("warnings", []))))
+    return [(f"{name}_seat_a", seat_a), (f"{name}_seat_b", sol)], info
+
+
 def plane_x(name, collar=None):
     """支柱の平面の x。collar = 外管のつばの (端面の点, 管軸)(f_slide_fit.outers の情報 e・t)。"""
     if name == "f_brace_branch1":
@@ -159,6 +225,11 @@ def parts(shapes, collars):
         ps, info = SC.cached(name, [x, ra, rb, T_SEAT, DX, ref], Path(__file__), lambda: brace(name, shapes[a], shapes[b], x, ra, rb, T_SEAT, ref))
         out += ps
         infos.append(info)
+    for name, (c, tb, bl, y) in BACK_TO_BACK.items():
+        r = radius_of(tb)
+        ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y))
+        out += ps
+        infos.append(info)
     return out, infos
 
 
@@ -170,6 +241,14 @@ def report(ps, infos):
     f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
     d = dict(ps)
     for i in infos:
+        if i["name"] in BACK_TO_BACK:
+            print(f"{i['name']} (back to back, {BACK_TO_BACK[i['name']][1]} - {BACK_TO_BACK[i['name']][2]}) at y = {i['y']:g}: centreline {f(i['C'])} tangent {f(i['T'])}, "
+                  f"bell point {f(i['Q'])}, direction {f(i['n'])} ({np.degrees(np.arccos(abs(np.dot(i['n'], i['T'])))):.3f} deg to the tangent), "
+                  f"gap {i['gap']:.4f} -> seats t {i['t']:.4f} each; bell seat width worst {i['width_worst']:.4f}, surface dev {i['surface_dev']:.4f}, warnings {i['warnings']}")
+            for k in ("seat_a", "seat_b"):
+                s = d[f"{i['name']}_{k}"]
+                print(f"  {k}: valid {s.is_valid}, volume {s.volume:.3f}")
+            continue
         a, b = BRACES[i["name"]]
         print(f"{i['name']} ({a} - {b}) at x = {i['x']:.3f}: a centre {f(i['A'])} r {i['ra']:.3f} axis {f(i['ta'])}, b centre {f(i['B'])} r {i['rb']:.3f} "
               f"axis {f(i['tb'])}; brace axis {f(i['u'])}, surfaces P1 {f(i['P1'])} -> P2 {f(i['P2'])} "
@@ -186,7 +265,7 @@ def main() -> None:
     from bope_claude_cad.viewer import show
 
     reg = ROOT / "output/viewer_registry"
-    names = sorted({n for ab in BRACES.values() for n in ab})
+    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
     ps, infos = parts(shapes, collars)
