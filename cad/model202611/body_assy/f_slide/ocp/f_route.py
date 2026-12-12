@@ -35,6 +35,7 @@ BELL_OFF = 1.4 + 6.4  # ベルの曲げ内側の外面から(隙間 1.4 + 管の
 BELL_PAD = 0.02  # 点群(間隔 0.8)で判定する分の余裕
 BELL_W = 1e6  # ベルの罰則の重み(既定の 1e3 では 0.07 の余裕でも厳密に 1.3976 まで入り込んだ)
 BELL_CLEAR = 1.4 + 6.4  # つなぎ 1・2 の芯線からベル(bell03_bell_wall)の外面までの最小距離(2026-12-12、管の外面どうし 1.4。前は 1.294 まで近づいていた)
+W_XY1 = 20.0  # つなぎ 1 で、XY へ投影した曲線の最大曲率を小さくする重み(2026-12-12、上から見て F管1 と同じくらいの曲がりに)
 W_XY = 5.0  # (1 → 5)つなぎ 2 で、XY へ投影した曲線の最大曲率を小さくする重み(2026-11-26、上から見て y の頂点が尖らないように)
 EXT = 300  # オフセット曲線のスプラインを範囲の外へ延ばす点の数(bell_inner_offset の点列の間隔で)
 TUBE_OD, TUBE_ID = 12.8, 12.0  # 経路の管の外径・内径
@@ -119,8 +120,9 @@ def hook(M, branch, others):
     B, t1, K = frame(e_mid, 0.0)
     t0 = np.array([-1.0, 0.0, 0.0])
     b1_clear, bell_clear = arg("--b1-clear", B1_CLEAR), arg("--bell-clear", BELL_CLEAR)
-    cp, info = memo_join("f_route_join1", (S1, t0, np.zeros(3), B, t1, K, b1_clear, bell_clear),
-                         lambda: g2_join(S1, t0, np.zeros(3), B, t1, K, obstacles=[(surface_tree(branch, S1, B), b1_clear + 0.1),
+    w_xy1 = arg("--w-xy1", W_XY1)
+    cp, info = memo_join("f_route_join1", (S1, t0, np.zeros(3), B, t1, K, b1_clear, bell_clear) + ((w_xy1,) if w_xy1 else ()),
+                         lambda: g2_join(S1, t0, np.zeros(3), B, t1, K, w_xy=w_xy1, obstacles=[(surface_tree(branch, S1, B), b1_clear + 0.1),
                                                                                    (dense_tree(d["bell03_bell_wall"], S1, B), bell_clear + BELL_PAD, BELL_W)]))
     e_j = Edge.make_bezier(*[Vector(*q) for q in cp])
     Bj, tj, Kj = frame(e_j, 1.0)
@@ -129,6 +131,9 @@ def hook(M, branch, others):
           f"curvature 0 -> {np.linalg.norm(K):.6f} (1/R {1 / np.linalg.norm(K):.3f}); legs a {info['a'].round(3).tolist()} b {info['b'].round(3).tolist()}")
     print(f"  G2 check: start curvature {np.linalg.norm(Ka):.2e}, tangent {np.degrees(np.arccos(min(1, ta @ t0))):.2e} deg; "
           f"end position {np.linalg.norm(Bj - B):.1e}, tangent {np.degrees(np.arccos(min(1, tj @ t1))):.2e} deg, curvature vector diff {np.linalg.norm(Kj - K):.2e}")
+    pj1 = bez(cp, np.linspace(0, 1, 2001))
+    kxy1 = curv3(np.column_stack([pj1[:, 0], pj1[:, 1], np.zeros(len(pj1))]))[2:-2]
+    print(f"  XY projection (w_xy1 {w_xy1:g}): min R {1 / kxy1.max():.2f} at {pj1[2 + int(np.argmax(kxy1)), :2].round(2).tolist()}")
     print(f"  join to bell wall {e_j.distance_to(d['bell03_bell_wall']):.3f} (centerline; tube outer radius 6.4)")
     d_b1 = e_j.distance_to(branch)
     print(f"  join to branch1 (bell03_branch1_wall) {d_b1:.3f} (required >= {b1_clear:g}: {'OK' if d_b1 >= b1_clear else 'NG'})")
