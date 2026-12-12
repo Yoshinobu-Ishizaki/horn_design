@@ -131,8 +131,13 @@ def hook(M, branch, others, check=True):
         VF.check(fs, js, allp)
         check_outers(os_, allp + fs, F_OUTERS)
         raise SystemExit(0)
-    return (branch, p0 + [s for _, s in fs] + [s for _, s, _ in os_], n0 + [n for n, _ in fs] + [k for k, _, _ in os_],
-            c0 + [COLOR] * len(fs) + [OUTER_COLOR] * len(os_))
+    # 外管 2 と 1番管の間の支柱(2026-12-12、f_brace_branch1.py)
+    import f_brace_branch1 as FB1
+
+    bp, bi = FB1.parts(dict((k, x) for k, x, _ in os_)["f_slide_outer_tube2"], branch)
+    FB1.report(bp, bi)
+    return (branch, p0 + [s for _, s in fs] + [s for _, s, _ in os_] + [x for _, x in bp], n0 + [n for n, _ in fs] + [k for k, _, _ in os_] + [n for n, _ in bp],
+            c0 + [COLOR] * len(fs) + [OUTER_COLOR] * len(os_) + [FB1.COLOR_SEAT, FB1.COLOR_SEAT, FB1.COLOR_CORE])
 
 
 def main() -> None:
