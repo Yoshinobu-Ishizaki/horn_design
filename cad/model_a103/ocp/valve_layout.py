@@ -10,7 +10,7 @@
 - 口の平面は Z = V4_Z = 25.5(F 管の階 Z 17 と B♭ 管の階 Z 34 の真ん中)。蓋のボスの先は Z 47.5(第 1〜3 のフランジ Z 48 とほぼ同じ)、
   ネックの端は Z 1.5(第 1〜3 の開口 Z 0 とほぼ同じ)。(一時、蓋を -Z に向けて口の平面を Z 14 にしていた)
 - 向き: valve4 の座標を Z 軸まわりに V4_ROT 回す。valve4 の角度 θ の口は、ワールドで V4_ROT + θ。
-  仮に、B♭ 出口(第 1 の B♭ から)が第 1 の植込の向きを向くようにした(写真との照合は未)。
+  口の 1 組が X 軸を向き、B♭ 入口が -X(第 3 の B♭ 側へ)を向く(ユーザー指示)。
 
     uv run python cad/model_a103/ocp/valve_layout.py
 """
@@ -34,7 +34,9 @@ V4_ALONG, V4_SIDE = 30.0, 35.0
 V4_X, V4_Y = V1_X + V4_ALONG, V4_SIDE
 V4_Z = (17.0 + 34.0) / 2  # 口の平面のワールドの Z(F 管の階と B♭ 管の階の真ん中)
 TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第 1 の軸へ向かう向き
-V4_ROT = TOWARD_V1 - V4.PORTS["bb_out"]  # B♭ 出口を第 1 へ向ける
+# 口の 1 組(向かい合う 2 つ)が X 軸を向き、吹込管から入って B♭ 管へ抜ける口(B♭ 入口)が -X を向いて第 3 の B♭ 側に入る(2026-12-13 ユーザー指示)。
+# → V4_ROT = 180 − 30 = 150。X 軸を向く組は B♭ 入口(180°)と B♭ 出口(0°)。
+V4_ROT = 180.0 - V4.PORTS["bb_in"]
 
 
 def v4_transform():
@@ -47,6 +49,24 @@ def port_world_angles() -> dict[str, float]:
     return {n: (V4_ROT + a) % 360.0 for n, a in V4.PORTS.items()}
 
 
+# 左側(-X)の枝管を、F・B♭ のどちらの階も +Y へ曲げる植込(2026-12-13 ユーザー指示: 第 3 の左側の枝管は +Y 側に出る)。
+# model202611 では -X へ曲がる。ユニットは反転して置く(x → -x)ので、ワールドの左側はケースの座標の 45° の枝管。
+# 曲げる向きを逆(時計回り → 反時計回り)にすると、2 本目はケースの座標の +Y(反転しても +Y)を向く。
+LEFT_TO_PLUS_Y = {"valve3"}
+
+
+def left_knuckle_plus_y(x0: float, knuckle_name: str):
+    from build123d import Pos, Rot
+
+    import valve_row as VR
+    from valve_assy import place_knuckle
+    from valve_case import SPACING, Z_LOW
+
+    lv = int(knuckle_name.split("_L")[1].split("_")[0])
+    z = Z_LOW + (lv - 1) * SPACING
+    return Pos(x0, 0, VR.Z_TOP) * Rot(0, 180, 0) * place_knuckle(45.0, +1, z)
+
+
 def build(rot_pos: float = 0.0):
     import valve_row as VR  # model202611 の植込の並び(cad/valves)
 
@@ -54,6 +74,8 @@ def build(rot_pos: float = 0.0):
     for name in ("valve3", "valve2", "valve1"):
         case, ks, names = VR.place_unit(VR.VALVES[name], mirror_stopper=name in VR.MIRROR_STOPPER)
         parts.append((f"{name}_case", case))
+        if name in LEFT_TO_PLUS_Y:
+            ks = [left_knuckle_plus_y(VR.VALVES[name], n) if n.endswith("_45") else k for n, k in zip(names, ks)]
         parts += [(f"{name}_{n}", k) for n, k in zip(names, ks)]
     T = v4_transform()
     c, _ = V4.case()
