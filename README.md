@@ -5,7 +5,7 @@ Horn as Code
 
 *Every calculation is powered by [Claude](https://claude.com/claude-code).*
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 This is a hobby project to design a horn (the so-called French horn) from start to end, with every design decision written as program code.
 No hand-drawn profiles, no one-off CAD clicks: the bore is a function, the acoustics are a calculation, and the parts are scripts.
@@ -19,7 +19,7 @@ Change a parameter upstream and everything downstream is rebuilt from source.
 [mensur](mensur) folder contains bore profile definitions for parts such as the bell, mouthpipe and mouthpiece.
 
 [impedance](impedance) folder contains input impedance calculations and their analysis.
-The calculations use the C version of calcimp and its companion tools by the author: `imppeak` (resonance peaks), `righthand` (right-hand correction in the bell) and `men2xy` / `xy2men`. These are part of the author's windimp (the successor of kanutils), which is not public yet.
+The calculations use the C version of calcimp and its companion tools by the author: `imppeak` (resonance peaks), `righthand` (right-hand correction in the bell) and `men2xy` / `xy2men`. These are part of the author's [windimp](https://github.com/Yoshinobu-Ishizaki/windimp).
 Other implementations of calcimp by the same author are public: [calcimp-python](https://github.com/Yoshinobu-Ishizaki/calcimp-python) (C extension for Python), [calcimpy](https://github.com/Yoshinobu-Ishizaki/calcimpy), [calcimp.jl](https://github.com/Yoshinobu-Ishizaki/calcimp.jl) and [calcimp-R](https://github.com/Yoshinobu-Ishizaki/calcimp-R).
 
 [cad](cad) folder contains the CAD code: common parts (bell, valves, tubes, bows, ...) and the assembled models ([cad/model202611](cad/model202611)).
