@@ -394,8 +394,15 @@ class _ArcCurve:
 
 def _section_curve(surface: Face, plane: Plane, base: Vector, direction: Vector) -> _ArcCurve:
     """曲面を平面で切った交線のうち、基準点を通るものを、基準点からの弧長で引ける曲線にする。"""
-    res = surface.intersect(plane)
-    edges = res.edges() if res is not None else []
+    edges = []
+    # OCCT の曲面と平面の交わりは、まれに(B スプライン面のある位置で)空を返す。そのときは平面を法線の向きにごくわずか
+    # ずらして取り直す(1e-7〜1e-3 mm。形への影響は無視できる。2026-12-12、ベルの外面の支柱座で起きた)
+    for dz in (0.0, 1e-7, -1e-7, 1e-6, -1e-6, 1e-5, -1e-5, 1e-4, -1e-4, 1e-3, -1e-3):
+        pl = plane if dz == 0.0 else Plane(origin=Vector(plane.origin) + Vector(plane.z_dir) * dz, x_dir=plane.x_dir, z_dir=plane.z_dir)
+        res = surface.intersect(pl)
+        edges = res.edges() if res is not None else []
+        if edges:
+            break
     if not edges:
         raise RuntimeError("曲面と断面の平面が交わらない(面が足りない)")
     wires = Wire.combine(edges, tol=1e-3)
