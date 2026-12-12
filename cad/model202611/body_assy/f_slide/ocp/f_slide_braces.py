@@ -152,14 +152,19 @@ def line_cylinder(A, u, C, t, r):
 
 def brace(name, sa, sb, x, ra=None, rb=None, t=T_SEAT, ref=None):
     """管 sa・sb の間、平面 x の支柱。ref: 管 a の断面を選ぶ点(None なら sa の外形の中心)。([(名前, 形)] 3 つ, 情報)。"""
-    from brace_core import brace_core
-    from brace_plate_wrap import seat_on_cylinder
-    from build123d import Location, Plane
-
     bb = sa.bounding_box(optimal=False)
     ref = np.array([x, (bb.min.Y + bb.max.Y) / 2, (bb.min.Z + bb.max.Z) / 2]) if ref is None else np.asarray(ref, float)
     A, ta, ra = local_cylinder(sa, x, ref, ra)
     B, tb, rb = local_cylinder(sb, x, A, rb)
+    return brace_between(name, A, ta, ra, B, tb, rb, t, x)
+
+
+def brace_between(name, A, ta, ra, B, tb, rb, t, x):
+    """管 a(軸 A + w·ta、半径 ra)の点 A から管 b(軸 B + w·tb、半径 rb)の点 B へ向かう線の上の支柱。brace() と brace_cross() から。"""
+    from brace_core import brace_core
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane
+
     u = (B - A) / np.linalg.norm(B - A)
     P1 = A + line_cylinder(A, u, A, ta, ra)[1] * u  # A は管 a の中: 正の側の交点
     P2 = A + line_cylinder(A, u, B, tb, rb)[0] * u  # 管 b の手前の面
@@ -308,6 +313,26 @@ TUBE_BELL = {
     # Bb の戻りの U(第 4 の 1 階右下 → 中管、v4_f1_315_U、内径 12.0・板厚 0.4)とベル。最近接は U の曲がりの中(2026-12-12)
     "brace_v4u_bell": ("v4_f1_315_U_centerline", "bell03_bell_wall", 6.4, "all"),
 }
+
+
+# 軸が X と交わる外管(Bb 第 3 の左の外管は軸 Y)と、X に沿う管の支柱: 名前 → (外管, 管 b, 平面 x)。
+# 外管の円筒の軸の上の点 A は、管 b の平面 x の断面の中心 B の真横(A → B が外管の軸と直角)
+CROSS_BRACES = {
+    "brace_bb3l_branch1": ("Bb3_outer_tube_L", "bell03_branch1_wall", -45.0),  # Bb 第 3 の左の外管と 1番管(2026-12-12 ユーザー指定 x = −45)
+}
+
+
+def brace_cross(name, sa, ra, sb, x, t=T_SEAT):
+    """CROSS_BRACES の支柱。管 b の断面は、2 つの形の最短距離の点の近くの輪を使う。"""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    d = BRepExtrema_DistShapeShape(sa.wrapped, sb.wrapped)
+    d.Perform()
+    q = d.PointOnShape2(1)
+    B, tb, rb = local_cylinder(sb, x, np.array([x, q.Y(), q.Z()]))
+    Pa, da = cylinder_axis(sa, ra, B)
+    A = Pa + ((B - Pa) @ da) * da
+    return brace_between(name, A, da, ra, B, tb, rb, t, x)
 
 
 def u_edges(cl):
@@ -522,7 +547,7 @@ def ref_point(name, x, collars):
     return None
 
 
-def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None):
+def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, cross=None):
     """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
     ([(名前, 形)], [情報])。キャッシュ付き。"""
     import shape_cache as SC
@@ -531,6 +556,7 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None):
     b2b = BACK_TO_BACK if b2b is None else b2b
     b2b_cyl = BACK_TO_BACK_CYL if b2b_cyl is None else b2b_cyl
     tube_bell = TUBE_BELL if tube_bell is None else tube_bell
+    cross = CROSS_BRACES if cross is None else cross
     out, infos = [], []
     for name, (a, b) in table.items():
         x = plane_x(name, collars.get(a))
@@ -550,6 +576,11 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None):
         infos.append(info)
     for name, (c, bl, r, sel) in tube_bell.items():
         ps, info = SC.cached(name, [r, T_SEAT, sel], Path(__file__), lambda: tube_bell_brace(name, shapes[c], r, shapes[bl], edges=sel))
+        out += ps
+        infos.append(info)
+    for name, (a, b, x) in cross.items():
+        ra = radius_of(a)
+        ps, info = SC.cached(name, [x, ra, T_SEAT, DX], Path(__file__), lambda: brace_cross(name, shapes[a], ra, shapes[b], x))
         out += ps
         infos.append(info)
     return out, infos
@@ -588,7 +619,7 @@ def report(ps, infos):
                 s = d[f"{i['name']}_{k}"]
                 print(f"  {k}: valid {s.is_valid}, volume {s.volume:.3f}")
             continue
-        a, b = {**BRACES, **LATE_BRACES}[i["name"]]
+        a, b = {**BRACES, **LATE_BRACES, **{k: v[:2] for k, v in CROSS_BRACES.items()}}[i["name"]]
         print(f"{i['name']} ({a} - {b}) at x = {i['x']:.3f}: a centre {f(i['A'])} r {i['ra']:.3f} axis {f(i['ta'])}, b centre {f(i['B'])} r {i['rb']:.3f} "
               f"axis {f(i['tb'])}; brace axis {f(i['u'])}, surfaces P1 {f(i['P1'])} -> P2 {f(i['P2'])} "
               f"({np.linalg.norm(np.subtract(i['P2'], i['P1'])):.3f}), core length {i['core_len']:.3f} (seats t {T_SEAT})")
@@ -604,7 +635,7 @@ def main() -> None:
     from bope_claude_cad.viewer import show
 
     reg = ROOT / "output/viewer_registry"
-    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]}
+    names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]} | {n for v in CROSS_BRACES.values() for n in v[:2]}
                    | {n for v in BACK_TO_BACK_CYL.values() for n in v})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)
