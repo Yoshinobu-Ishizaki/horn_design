@@ -32,7 +32,9 @@
 
 管とベルの芯のある支柱(TUBE_BELL、tube_bell_brace()):
 - brace_v4u_bell(2026-12-12): Bb の戻りの U(第 4 の 1 階右下からの U、v4_f1_315_U)とベル胴。芯線の全部とベルの最近接位置
-  (U の曲がりの中で、両端の桂から離れている)。芯の軸は U の芯線に直交する平面の中(= ベルの面の法線)。U 側は通常の座、
+  (U の曲がりの中で、両端の桂から離れている)。
+- brace_f3_bell(2026-12-12): F管3(f_route)のつなぎ 2 とベル胴。brace_v4u_bell に対応させ、y 30(上から見た頂点)の手前で、
+  F管3 の接線に直交する平面の中のベルまでの間が同じ 9.253 になる点(perp_gap_point)。芯の軸は F管3 の接線に直交(ベルの法線とは限らない)。芯の軸は U の芯線に直交する平面の中(= ベルの面の法線)。U 側は通常の座、
   ベル側は wrap の座で長手をベルの周方向(流れの向きに直角)に。芯の端面と座の面の多少の傾きは許す。
 
 主管抜差の外管 1 と F管1 の支柱(brace_ms1_f1、2026-12-12、ms1_f1_brace()。main_slide_fit の hook で作る):
@@ -332,11 +334,14 @@ def back_to_back_cyl(name, sa, ra, sb, rb, y=None, core=False, t_seat=T_SEAT):
     return out, info
 
 
+F3_BELL_GAP = 9.253  # brace_f3_bell の間(brace_v4u_bell の間 9.253 と同じ。芯 7.853)
 TUBE_BELL = {
     # 名前 → (管の芯線, ベルの壁, 管の外半径, 辺)。辺 "u_min_x": 芯線のうち U(x が最も小さい点を含む辺と前後の辺)、
     # "all": 芯線の全部。その辺とベルの最近接位置
     # Bb の戻りの U(第 4 の 1 階右下 → 中管、v4_f1_315_U、内径 12.0・板厚 0.4)とベル。最近接は U の曲がりの中(2026-12-12)
     "brace_v4u_bell": ("v4_f1_315_U_centerline", "bell03_bell_wall", 6.4, "all"),
+    # F管3(f_route)のつなぎ 2 とベル。brace_v4u_bell に対応させて、y 30 の手前で間が同じ 9.253 になる点。芯の軸は F管3 の接線に直交(2026-12-12)
+    "brace_f3_bell": ("f_route_centerline", "bell03_bell_wall", 6.4, ("gap", 3, F3_BELL_GAP)),
 }
 
 
@@ -387,7 +392,35 @@ def bell_circ_dir(face, Q):
     return res[0][1], 1.0 / res[0][0], res[1][1]  # 周方向, 断面の半径, 流れの向き(もう 1 本の曲線の接線)
 
 
-def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x"):
+def perp_gap_point(e, bell, tube_r, gap):
+    """辺 e の上の点 C(e の始まりから y の頂点までの間)で、C での接線 T に直交する平面とベルの壁の交線のうち C に一番近い点 Q までの
+    間(|Q − C| − tube_r)が gap になるもの。(C, T, Q)。間は始まり(ベルに近い)から頂点へ増える(2026-12-12、F管3 のつなぎ 2 で確かめた)。"""
+    from build123d import Plane, Vertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from scipy.optimize import brentq
+
+    def at(s):
+        C = np.array(tuple(e @ s))
+        T = np.array(tuple(e % s))
+        T /= np.linalg.norm(T)
+        sec = bell.intersect(Plane(origin=tuple(C), z_dir=tuple(T)))
+        eds = sec.edges() if hasattr(sec, "edges") else [x for sh in sec for x in sh.edges()]
+        best = None
+        for ed in eds:
+            d = BRepExtrema_DistShapeShape(Vertex(*C).wrapped, ed.wrapped)
+            d.Perform()
+            if best is None or d.Value() < best[0]:
+                q = d.PointOnShape2(1)
+                best = (d.Value(), np.array([q.X(), q.Y(), q.Z()]))
+        return C, T, best[1], best[0] - tube_r
+
+    ts = np.linspace(0.0, 1.0, 2001)
+    s_top = float(ts[int(np.argmax([(e @ s).Y for s in ts]))])
+    s = brentq(lambda s: at(s)[3] - gap, 0.05, s_top, xtol=1e-10)
+    return at(s)[:3]
+
+
+def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     """管(芯線 cl の U、外半径 tube_r)とベルの間の、芯のある支柱(2026-12-12)。([(名前, 形)] 3 つ, 情報)。
     最近接位置: U の芯線とベルの壁の最短距離の 2 点 C(芯線)・Q(ベルの外面)。芯の軸 n = (Q − C)/|Q − C| は C での芯線の接線 T に
     直交する平面の中(最短距離の条件)で、Q でのベルの面の法線でもある(ベルの芯線の接線とは、ベルの広がりの分だけ直角からずれる)。
@@ -402,17 +435,20 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x"):
 
     from bope_claude_cad.surface_map import SeatParams, make_seat
 
-    es = u_edges(cl) if edges == "u_min_x" else cl.edges()
-    d = BRepExtrema_DistShapeShape(Wire(es).wrapped, bell.wrapped)
-    d.Perform()
-    p, q = d.PointOnShape1(1), d.PointOnShape2(1)
-    C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
-    e = min(es, key=lambda x: x.distance_to(Vertex(*C)))
-    ts = np.linspace(0.0, 1.0, 4001)
-    s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
-    s0 = min(np.linspace(max(0.0, s0 - 1 / 4000), min(1.0, s0 + 1 / 4000), 2001), key=lambda s: (e @ s - Vertex(*C).center()).length)
-    T = np.array(tuple(e % s0))
-    T /= np.linalg.norm(T)
+    if at is not None:  # ("gap", 辺の番号, 間): 芯線の上で、接線に直交する平面の中のベルまでの間が指定の値になる点
+        C, T, Q = perp_gap_point(cl.edges()[at[1]], bell, tube_r, at[2])
+    else:
+        es = u_edges(cl) if edges == "u_min_x" else cl.edges()
+        d = BRepExtrema_DistShapeShape(Wire(es).wrapped, bell.wrapped)
+        d.Perform()
+        p, q = d.PointOnShape1(1), d.PointOnShape2(1)
+        C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
+        e = min(es, key=lambda x: x.distance_to(Vertex(*C)))
+        ts = np.linspace(0.0, 1.0, 4001)
+        s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
+        s0 = min(np.linspace(max(0.0, s0 - 1 / 4000), min(1.0, s0 + 1 / 4000), 2001), key=lambda s: (e @ s - Vertex(*C).center()).length)
+        T = np.array(tuple(e % s0))
+        T /= np.linalg.norm(T)
     n = (Q - C) / np.linalg.norm(Q - C)
     gap = float(np.linalg.norm(Q - C) - tube_r)
     # 管の側
@@ -605,7 +641,9 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
         out += ps
         infos.append(info)
     for name, (c, bl, r, sel) in tube_bell.items():
-        ps, info = SC.cached(name, [r, T_SEAT, sel], Path(__file__), lambda: tube_bell_brace(name, shapes[c], r, shapes[bl], edges=sel))
+        at = list(sel) if isinstance(sel, tuple) else None
+        ps, info = SC.cached(name, [r, T_SEAT, sel if at is None else at], Path(__file__),
+                             lambda: tube_bell_brace(name, shapes[c], r, shapes[bl], edges=None if at else sel, at=at))
         out += ps
         infos.append(info)
     for name, (a, b, x) in cross.items():
