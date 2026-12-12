@@ -18,7 +18,8 @@ Model 103 の切り替えバルブ(1909 年の特許)の特徴: 大径のロー�
 - ローター: ケースの内面のテーパ(TAPER_DEG、model202611 と同じ 1.73°、+Z へ太くなる)に沿う円錐台。z = 0 で直径 2·R_P = 40。
   z = Z0 = -9 〜 Z1 = 9(通路 ⌀12 の上下に肉 3)。レバー側(-Z)の軸はネックの穴に沿うテーパ、蓋の側(+Z)は短い軸。
 - ケース: 外径 2·R_OUT = 44、ネック・フランジ・内側のボス・上端のねじの段は model202611 の valve_case と同じ作り方(寸法は大きさに合わせた)。
-- 蓋: 外径 CAP_OD = 46。ねじは仮想の円筒面(山は作らない)。
+- 蓋: 外径 CAP_OD = 46。ねじは仮想の円筒面(山は作らない)。外側に、ローターの軸を逃がすボス(⌀13、高さ 4.5、角 R3)と穴(⌀11、深さ 5)。
+  形は model202611 の蓋(cad/rotor/ocp/valve_cap.py)と同じ。
 
     uv run python cad/model_a103/ocp/valve4.py          # B♭ の位置
     uv run python cad/model_a103/ocp/valve4.py --pos F  # F の位置(ローターを +60°)
@@ -51,10 +52,12 @@ PASS_D, PASS_RHO = 12.0, 10.0  # 通路の内径、円弧の芯線の半径(9.5 
 STUB_LEN = 14.0  # 表示用の枝管(まっすぐな管)の、ケースの外面から先の長さ
 
 SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
-SHAFT2_L, SHAFT2_D_MIN = 6.0, 6.8  # 蓋の側の軸: 長さ(11 → 6、2026-12-13: 蓋を突き抜けていた。先端 z 15 は蓋の円板の裏 z 15.5 の 0.5 手前)、先端の径
+SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 蓋の側の軸: 長さ(先端 z 20。蓋のボスの穴に入る。一時 6 にしたが、蓋にボスを付けて 11 に戻した 2026-12-13)、先端の径
 
 CAP_OD = 46.0  # 38.6 → 46(2026-12-13。写真で蓋の径が管の外径の約 3.7 倍)
 CAP_DISC_T = 2.0
+CAP_BOSS_D, CAP_BOSS_H, CAP_BOSS_FILLET = 13.0, 4.5, 3.0  # 蓋の外側のボス(軸を逃がす): 径、円板の外面からの高さ、角の R(model202611 の蓋と同じ)
+CAP_HOLE_D, CAP_HOLE_DEPTH = 11.0, 5.0  # ボスの穴: 径、円板の裏からの深さ(軸の先端 z 20 との隙間 0.5)
 
 
 def tan_t() -> float:
@@ -152,14 +155,19 @@ def rotor(rot: float = 0.0):
 
 
 def cap():
-    from build123d import Align, Cylinder, Pos
+    from build123d import Align, Axis, Cylinder, Pos, fillet
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     r_th = R_OUT - THREAD_STEP
     z_a, z_b = Z_TOP - 4.0, Z_TOP + 1.5
     ring = Pos(0, 0, z_a) * (Cylinder(CAP_OD / 2, z_b - z_a, align=al) - Cylinder(r_th, z_b - z_a, align=al))
     disc = Pos(0, 0, z_b) * Cylinder(CAP_OD / 2 + 1.0, CAP_DISC_T, align=al)
-    return ring + disc
+    z_c = z_b + CAP_DISC_T  # 円板の外面
+    boss = Pos(0, 0, z_c) * Cylinder(CAP_BOSS_D / 2, CAP_BOSS_H, align=al)
+    boss = fillet(boss.edges().sort_by(Axis.Z)[-1], CAP_BOSS_FILLET)  # 先の外周の辺
+    hole = Pos(0, 0, z_b) * Cylinder(CAP_HOLE_D / 2, CAP_HOLE_DEPTH, align=al)
+    out = ring + disc + boss - hole
+    return out.solids()[0] if len(out.solids()) == 1 else out
 
 
 def stubs():
