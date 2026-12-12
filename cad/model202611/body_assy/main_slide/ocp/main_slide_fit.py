@@ -61,7 +61,8 @@ def hook(M, branch, others):
     # 桂と吹込管の間の支柱(2026-12-12、f_slide/ocp/f_slide_braces.py の LATE_BRACES)
     import f_slide_braces as FBR
 
-    lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf)}, {}, table=FBR.LATE_BRACES, b2b={}, b2b_cyl={})
+    lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf), **{k: x for k, x, _ in os_}},
+                         {k: (i["e"], i["t"], i["length"]) for k, _, i in os_}, table=FBR.LATE_BRACES, b2b={}, b2b_cyl={})
     FBR.report(lb_, lbi)
     # 主管抜差の外管 1 と F管1 の支柱(2026-12-12)
     o1 = next((x, i) for k, x, i in os_ if k == "main_slide_outer_tube1")

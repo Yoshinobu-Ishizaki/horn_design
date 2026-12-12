@@ -6,6 +6,8 @@
   MP_FROM_COLLAR(15)の所(x = 49.560 − 15 = 34.560)。
 - brace_mouthpipe_ferrule12(2026-12-12): 1番管と 2番管の桂(ferrule_branch12)と吹込管(太い端の直線)の間。平面 x = 桂の幅の中心
   (ferrule_branch12.JOINT_X = 25)。桂の半径は ferrule_branch12.OD / 2(飾りの外)。表 LATE_BRACES(main_slide_fit の hook で作る)。
+- brace_ms2_f1(2026-12-12): 主管抜差の外管 2 と F管1(ベル平面の直線。f_route_r.X1 を 45 → 85.318 に伸ばして座の幅まで直線に)の間。
+  平面 x = 外管 2 のつばと反対側の端面から MS2_FROM_END(20)(x 62.318 + 20 = 82.318)。表 LATE_BRACES。
 - f_brace_routes(2026-12-12): 左の経路 f_route の、外管 1 の先から −X へ伸びる直線(f_route_wall の faces_2)と、
   右の経路 f_route_r のベル平面の直線(f_route_r_wall の faces_18)の間。平面 x = X_ROUTES(−25、第 3 抜差の外管の右側の軸線)。
   f_route の断面は外管 1 の軸の (y, z) に近い輪、f_route_r の断面はそれに近い輪を選ぶ(x = −25 には中管 2 側の直線も通る)。
@@ -80,12 +82,14 @@ BRACES = {
 # 桂(1番管と 2番管の継ぎ目、main_slide_fit の hook で作る)ができてから立てる支柱。main_slide_fit から parts(..., table=LATE_BRACES, b2b={})
 LATE_BRACES = {
     "brace_mouthpipe_ferrule12": ("ferrule_branch12", "mouthpipe_wall"),
+    "brace_ms2_f1": ("main_slide_outer_tube2", "f_route_r_wall"),
 }
+MS2_FROM_END = 20.0  # 主管抜差の外管 2 と F管1 の支柱: 外管 2 のつばと反対側の端面から(2026-12-12 ユーザー指定)
 
 
 def radius_of(name):
     """寸法がわかっている管の外半径(なければ None で、断面から測る)。"""
-    if name.startswith("f_slide_outer_tube") or "_outer_tube_" in name:  # 外管(F管抜差・Bb/F の抜差)
+    if "outer_tube" in name:  # 外管(F管抜差・主管抜差・Bb/F の抜差)
         from outer_tube import OD
 
         return OD / 2
@@ -387,6 +391,9 @@ def plane_x(name, collar=None):
         import ferrule_branch12 as BF
 
         return float(BF.JOINT_X)
+    if name == "brace_ms2_f1":  # collar = (つばの端面の点, 管軸, 長さ)
+        e, t, length = collar
+        return float(e[0] + (length - MS2_FROM_END) * t[0])
     raise KeyError(name)
 
 
