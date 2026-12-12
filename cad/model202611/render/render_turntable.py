@@ -6,7 +6,7 @@
 - 光: Blender 付属のスタジオ用の環境光(HDRI)と、柔らかい主光 1 つ。床は影だけを写す(背景は透明。GIF にするとき色を付ける)。
 - 材質: 真鍮(ラッカー仕上げの金色)と洋白(抜差の外管・中管・継ぎ目の輪など)。
 
-    blender -b -P cad/model202611/render/render_turntable.py -- [--frames 72] [--size 640] [--samples 48] [--only 0] [--hdri forest.exr]
+    blender -b -P cad/model202611/render/render_turntable.py -- [--frames 72] [--size 640] [--samples 48] [--only 0] [--hdri forest.exr] [--skip 1]
 """
 
 from __future__ import annotations
@@ -128,6 +128,8 @@ def main() -> None:
     for f in frames:
         rig.rotation_euler = (0.0, 0.0, math.radians(360.0 * f / n))  # 等速で 1 回転
         r.filepath = str(out / f"f{f:03d}.png")
+        if o.get("skip") and Path(r.filepath).exists():  # --skip 1: 途中で止めたレンダリングの続き(同じコマ数・大きさのとき)
+            continue
         bpy.ops.render.render(write_still=True)
         print(f"frame {f} -> {r.filepath}", flush=True)
 
