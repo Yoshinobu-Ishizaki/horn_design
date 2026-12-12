@@ -51,7 +51,7 @@ PASS_D, PASS_RHO = 12.0, 10.0  # 通路の内径、円弧の芯線の半径(9.5 
 STUB_LEN = 14.0  # 表示用の枝管(まっすぐな管)の、ケースの外面から先の長さ
 
 SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
-SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 蓋の側の軸: 長さ、先端の径
+SHAFT2_L, SHAFT2_D_MIN = 6.0, 6.8  # 蓋の側の軸: 長さ(11 → 6、2026-12-13: 蓋を突き抜けていた。先端 z 15 は蓋の円板の裏 z 15.5 の 0.5 手前)、先端の径
 
 CAP_OD = 46.0  # 38.6 → 46(2026-12-13。写真で蓋の径が管の外径の約 3.7 倍)
 CAP_DISC_T = 2.0
@@ -201,7 +201,8 @@ def main():
     x = r & c
     print(f"case: valid {c.is_valid}, volume {c.volume:.2f}, z {z_neck:g}..{Z_TOP:g}, OD {2 * R_OUT:g}; "
           f"rotor: valid {r.is_valid}, solids {len(r.solids())}, D {2 * bore_r(Z0):.3f}..{2 * bore_r(Z1):.3f} (z {Z0:g}..{Z1:g}), "
-          f"overlap with the case {x.volume if x is not None else 0:.2e}; cap OD {CAP_OD:g}")
+          f"overlap with the case {x.volume if x is not None else 0:.2e}; cap OD {CAP_OD:g}; "
+          f"rotor shaft tip z {Z1 + SHAFT2_L:g}, rotor to cap {r.distance_to(k):.3f}, overlap {(r & k).volume if (r & k) is not None else 0:.2e}")
     names = ["valve4_case", "valve4_rotor", "valve4_cap"] + [f"valve4_port_{n}" for n in st]
     shapes = [c, r, k] + list(st.values())
     colors = ["#c8a040", "#4080d0", "#c0c0c8"] + ["#d8b860"] * len(st)
