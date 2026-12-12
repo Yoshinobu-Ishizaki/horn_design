@@ -19,6 +19,11 @@
 
 - f_brace_route_bell(2026-12-12): F管3(f_route)とベル胴の間。平面 y は f_brace_route_r_bell と同じ(−30)。間 1.3997 → 座 0.6998 ずつ。
 
+2 本の円筒の背合わせ支柱(BACK_TO_BACK_CYL、back_to_back_cyl()):
+- brace_st_l34_bb1(2026-12-12): 桂 ferrule_st_l34(bb34 の L 字管の始まり、軸 X)と Bb 第 1 抜差の左の外管 Bb1_outer_tube_L
+  (軸 Y)の間。2 本の管の外面の円筒面(半径 6.8)の軸の共通垂線の上。胴どうしの間 1.4 → 座 0.7 ずつ。座はそれぞれの管の
+  周方向に長く巻く(2 本の軸が直交するので、2 枚は十字に重なって頂点で接する)。桂の飾りとの重なりは問題なし(ユーザー)。
+
 作り方(brace()):
 - 管ごとの局所の円筒: 平面 x ± DX の断面の外面の輪の中心を結ぶ線を軸、軸から平面 x の外面の輪までの最小距離を半径に
   (寸法がわかっている管は半径を与える: 外管 outer_tube.OD / 2 = 6.8、吹込管の太い側 BORE_OUT / 2 + WALL_MP = 6.4)。
@@ -69,10 +74,14 @@ LATE_BRACES = {
 
 def radius_of(name):
     """寸法がわかっている管の外半径(なければ None で、断面から測る)。"""
-    if name.startswith("f_slide_outer_tube"):
+    if name.startswith("f_slide_outer_tube") or "_outer_tube_" in name:  # 外管(F管抜差・Bb/F の抜差)
         from outer_tube import OD
 
         return OD / 2
+    if name.startswith("ferrule_") and name not in ("ferrule_branch12",):  # 共通の桂(cad/tubes/ocp/ferrule.py)の胴
+        from ferrule import OD as FOD
+
+        return FOD / 2
     if name == "ferrule_branch12":
         import ferrule_branch12 as BF
 
@@ -205,6 +214,52 @@ def back_to_back(name, cl, tube_r, bell, y):
     return [(f"{name}_seat_a", seat_a), (f"{name}_seat_b", sol)], info
 
 
+BACK_TO_BACK_CYL = {
+    # 名前 → (管 a, 管 b)
+    "brace_st_l34_bb1": ("ferrule_st_l34", "Bb1_outer_tube_L"),
+}
+
+
+def cylinder_axis(shape, r, near):
+    """shape の半径 r の円筒面のうち near に一番近いものの軸 (点, 単位ベクトル)。"""
+    from build123d import GeomType, Vertex
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    fs = [f for f in shape.faces() if f.geom_type == GeomType.CYLINDER and abs(BRepAdaptor_Surface(f.wrapped).Cylinder().Radius() - r) < 1e-6]
+    assert fs, f"半径 {r} の円筒面がない"
+    f = min(fs, key=lambda f: f.distance_to(Vertex(*near)))
+    ax = BRepAdaptor_Surface(f.wrapped).Cylinder().Axis()
+    p, d = ax.Location(), ax.Direction()
+    return np.array([p.X(), p.Y(), p.Z()]), np.array([d.X(), d.Y(), d.Z()])
+
+
+def back_to_back_cyl(name, sa, ra, sb, rb):
+    """2 本の円筒の背合わせ支柱。([(名前, 形)] 2 つ, 情報)。"""
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane
+
+    ca = np.array(tuple(sa.bounding_box().center()))
+    cb = np.array(tuple(sb.bounding_box().center()))
+    pa, da = cylinder_axis(sa, ra, cb)
+    pb, db = cylinder_axis(sb, rb, ca)
+    # 共通垂線: pa + s·da と pb + w·db の最近点
+    w0 = pa - pb
+    a, b, c, d, e = da @ da, da @ db, db @ db, da @ w0, db @ w0
+    den = a * c - b * b
+    s_, w_ = (b * e - c * d) / den, (a * e - b * d) / den
+    Pa, Pb = pa + s_ * da, pb + w_ * db
+    n = (Pb - Pa) / np.linalg.norm(Pb - Pa)
+    gap = float(np.linalg.norm(Pb - Pa) - ra - rb)
+    t = gap / 2
+    seats = []
+    for P, ax, r, x in ((Pa, da, ra, n), (Pb, db, rb, -n)):
+        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seats.append(Location(Plane(origin=tuple(P), x_dir=tuple(x), z_dir=tuple(ax))) * seat)
+    lst = lambda v: [float(q) for q in v]  # noqa: E731
+    info = dict(name=name, cyl=True, Pa=lst(Pa), da=lst(da), ra=float(ra), Pb=lst(Pb), db=lst(db), rb=float(rb), n=lst(n), gap=gap, t=t)
+    return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])], info
+
+
 def plane_x(name, collar=None):
     """支柱の平面の x。collar = 外管のつばの (端面の点, 管軸)(f_slide_fit.outers の情報 e・t)。"""
     if name == "f_brace_branch1":
@@ -231,13 +286,14 @@ def ref_point(name, x, collars):
     return None
 
 
-def parts(shapes, collars, table=None, b2b=None):
+def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None):
     """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
     ([(名前, 形)], [情報])。キャッシュ付き。"""
     import shape_cache as SC
 
     table = BRACES if table is None else table
     b2b = BACK_TO_BACK if b2b is None else b2b
+    b2b_cyl = BACK_TO_BACK_CYL if b2b_cyl is None else b2b_cyl
     out, infos = [], []
     for name, (a, b) in table.items():
         x = plane_x(name, collars.get(a))
@@ -248,6 +304,11 @@ def parts(shapes, collars, table=None, b2b=None):
     for name, (c, tb, bl, y) in b2b.items():
         r = radius_of(tb)
         ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y))
+        out += ps
+        infos.append(info)
+    for name, (a, b) in b2b_cyl.items():
+        ra, rb = radius_of(a), radius_of(b)
+        ps, info = SC.cached(name, [ra, rb], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb))
         out += ps
         infos.append(info)
     return out, infos
@@ -261,6 +322,14 @@ def report(ps, infos):
     f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
     d = dict(ps)
     for i in infos:
+        if i.get("cyl"):
+            a, b = BACK_TO_BACK_CYL[i["name"]]
+            print(f"{i['name']} (back to back, {a} - {b}): a axis point {f(i['Pa'])} dir {f(i['da'])} r {i['ra']:.3f}, b axis point {f(i['Pb'])} dir {f(i['db'])} "
+                  f"r {i['rb']:.3f}, common normal {f(i['n'])}, gap {i['gap']:.4f} -> seats t {i['t']:.4f} each")
+            for k in ("seat_a", "seat_b"):
+                sh = d[f"{i['name']}_{k}"]
+                print(f"  {k}: valid {sh.is_valid}, volume {sh.volume:.3f}")
+            continue
         if i["name"] in BACK_TO_BACK:
             print(f"{i['name']} (back to back, {BACK_TO_BACK[i['name']][1]} - {BACK_TO_BACK[i['name']][2]}) at y = {i['y']:g}: centreline {f(i['C'])} tangent {f(i['T'])}, "
                   f"bell point {f(i['Q'])}, direction {f(i['n'])} ({np.degrees(np.arccos(abs(np.dot(i['n'], i['T'])))):.3f} deg to the tangent), "

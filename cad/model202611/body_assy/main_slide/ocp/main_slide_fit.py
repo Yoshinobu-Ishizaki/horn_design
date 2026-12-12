@@ -61,7 +61,7 @@ def hook(M, branch, others):
     # 桂と吹込管の間の支柱(2026-12-12、f_slide/ocp/f_slide_braces.py の LATE_BRACES)
     import f_slide_braces as FBR
 
-    lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf)}, {}, table=FBR.LATE_BRACES, b2b={})
+    lb_, lbi = FBR.parts({**dict(list(others) + list(zip(n0, p0))), **dict(bf)}, {}, table=FBR.LATE_BRACES, b2b={}, b2b_cyl={})
     FBR.report(lb_, lbi)
     # ベルと 1番管の継ぎ目の桂(2026-12-05、branch2/ocp/ferrule_bell_branch1.py)
     import ferrule_bell_branch1 as FB
