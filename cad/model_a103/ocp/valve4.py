@@ -12,8 +12,11 @@ Model 103 の切り替えバルブ(1909 年の特許)の特徴: ローターを 
 - 通路: ローターの中に 2 本(2026-12-13 ユーザー指示。それまでは 3 本で、使わない側の管も輪につないでいた)。
   通路 A は吹込管と、その隣の B♭ 入口 / F 入口を、通路 B はベルと、その隣の B♭ 出口 / F 出口をつなぎ、60° 回すと切り替わる:
   B♭ の位置(回転 0°): 吹込管–B♭ 入口、B♭ 出口–ベル。F の位置(+60°): 吹込管–F 入口、ベル–F 出口。
-  形は、口から中心へ向かう 2 本の直線と、その 2 本に接する半径 PASS_RHO の円弧(120° 曲がる)。第 1〜3 と同じく、
-  通路の口はローターの外面に開く。内径 PASS_D = 11(⌀12 より細くてよい、ユーザー指示)。2 本は向かい合い、中心の肉は 2·PASS_RHO − PASS_D。
+  形は第 1〜3 のローター(cad/rotor/ocp/rotor.py)と同じ作り方: 口から中心へ向かう 2 本の直線を、二等分線に垂直な直線(弦)でつなぐ
+  (角はとがったまま、Transition.RIGHT)。弦の芯線はローターの外面から PASS_DEPTH = 5 の所(中心から PASS_H = R_P − 5 = 9)を通る
+  (2026-12-13 ユーザー指示。それまでは半径 7 の円弧)。通路の半径 5.5 > 5 なので、弦の部分はローターの外面を 0.5 突き抜ける:
+  エンドミルで削るには、正面(二等分線の向き)から見て孔が外面に出ていないとならない。内径 PASS_D = 11(⌀12 より細くてよい、ユーザー指示)。
+  2 本は向かい合い、中心の肉は 2·(PASS_H − PASS_D/2) = 7。
 - 大きさ: 6 本の管(外径 12.8)が 60° おきに中心へ向かうので、隣の管どうしは中心から 12.8 の所まで交わる。
   ケースの内面の半径 R_P = 14(z = 0、ローターの直径 28)で、隣の管の間の肉はケースの内面で 1.2。
   (経緯: 3.7 倍で ⌀46 → 写真の比 1.38 倍で ⌀38.6 → 2026-12-13「まだ大きい」で、通路 2 本・管の間の肉で決まる最小に近い今の大きさ)
@@ -51,7 +54,9 @@ PORTS = {"bb_in": 30.0, "mouthpipe": 90.0, "f_in": 150.0, "bb_out": 210.0, "bell
 PAIRS_BB = (("bb_in", "mouthpipe"), ("bb_out", "bell"))  # 回転 0° のときに通路でつながる口(通路 2 本)
 ROT_F = 60.0  # F の位置の回転角
 
-PASS_D, PASS_RHO = 11.0, 7.0  # 通路の内径、円弧の芯線の半径(√3·ρ = 12.12 < R_P、向かい合う通路の間の肉 2·ρ − d = 3)
+PASS_D = 11.0  # 通路の内径
+PASS_DEPTH = 5.0  # 弦の芯線の、ローターの外面(z = 0)からの深さ(2026-12-13。それまでは半径 7 の円弧)
+PASS_H = R_P - PASS_DEPTH  # 弦の芯線の、中心からの距離(9)
 STUB_LEN = 4.5  # 表示用の枝管の、ケースの外面(R_OUT)から先の長さ(14 → 4 → 4.5、2026-12-13: 桂を 4 差し込み、桂の端面とケースの間に 0.5。いちばん短いのは上下 z = ±6.4 の線)
 
 SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
@@ -112,19 +117,11 @@ def case():
     return body, z_neck
 
 
-def passage_path(beta: float, r_end: float):
-    """二等分線の向き beta の通路の芯線(口の外 r_end → 中心寄りの円弧 → 隣の口の外 r_end)。"""
-    from build123d import Line, ThreePointArc
-
-    rho = PASS_RHO
-    rt = math.sqrt(3) * rho
+def passage_points(beta: float, r_end: float):
+    """二等分線の向き beta の通路の芯線の点(口の外 r_end → 弦の両端 → 隣の口の外 r_end)。弦は二等分線に垂直で、中心から PASS_H。"""
     a1, a2 = beta - 30.0, beta + 30.0
-    o1 = tuple(r_end * c for c in u(a1)) + (0.0,)
-    t1 = tuple(rt * c for c in u(a1)) + (0.0,)
-    m = tuple(rho * c for c in u(beta)) + (0.0,)
-    t2 = tuple(rt * c for c in u(a2)) + (0.0,)
-    o2 = tuple(r_end * c for c in u(a2)) + (0.0,)
-    return Line(o1, t1) + ThreePointArc(t1, m, t2) + Line(t2, o2)
+    rc = PASS_H / math.cos(math.radians(30.0))  # 口の向きの線と弦の交点の、中心からの距離
+    return [tuple(r * c for c in u(a)) + (0.0,) for r, a in ((r_end, a1), (rc, a1), (rc, a2), (r_end, a2))]
 
 
 def passage_betas(rot: float = 0.0) -> list[float]:
@@ -132,13 +129,14 @@ def passage_betas(rot: float = 0.0) -> list[float]:
 
 
 def passages(rot: float = 0.0):
-    from build123d import Circle, Plane, sweep
+    from build123d import Circle, Plane, Polyline, Transition, sweep
 
     out = []
     for beta in passage_betas(rot):
-        path = passage_path(beta, R_P + 3.0)
-        prof = Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(PASS_D / 2)
-        out.append(sweep(prof, path))
+        pts = passage_points(beta, R_P + 3.0)
+        path = Polyline(*pts)
+        prof = Plane(origin=pts[0], z_dir=path.tangent_at(0)) * Circle(PASS_D / 2)
+        out.append(sweep(prof, path, transition=Transition.RIGHT))
     return out
 
 
