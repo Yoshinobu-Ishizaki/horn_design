@@ -10,7 +10,7 @@
 
 | 部分 | 内容 |
 |---|---|
-| 上流 | kanutils のサンプル `refhornBb000.men` の x = 0〜1413 mm(マウスピース RefMP、吹込管、ロータリー・抜差管など。最後は ⌀12.0 の円筒) |
+| 上流 | サンプル RefHorn のメンズール(windimp には入っていない)の x = 0〜1413 mm(マウスピース RefMP、吹込管、ロータリー・抜差管など。最後は ⌀12.0 の円筒) |
 | ⌀12 の円筒の増減 | 上流の最後の円筒の長さを変える(`dcyl`)。Bb 管の全長を調整し、1番管の末端の直線にあたる |
 | F 側の延長管(F 管だけ) | ⌀12.0 の円筒(長さ `Fx`)。F 側の実際の経路がないための近似 |
 | ベル | リム ⌀300 から ⌀12 までのメンズール関数(1.3) |
@@ -19,7 +19,7 @@ RefHorn そのもの(サンプルのまま)も同じ条件で計算し、比べ�
 
 ### 1.2 右手補正と計算条件
 
-- 右手: kanutils の `righthand`(挿入深さ 220 mm)。メンズールを反転(ベル側から)→ XY → 右手補正 → メンズール → 反転、の順に掛ける。
+- 右手: [windimp](https://github.com/Yoshinobu-Ishizaki/windimp) の `righthand`(挿入深さ 220 mm)。メンズールを反転(ベル側から)→ XY → 右手補正 → メンズール → 反転、の順に掛ける。
 - 入力インピーダンス: `calcimp`(0〜1500 Hz、1 Hz 刻み、24 ℃、放射はフランジなし、管壁損失あり)。
 - ピーク: `imppeak`(前後3点の多項式で近似)。ピークを低い順に第1、第2…倍音とする。
 
@@ -137,4 +137,4 @@ uv run python impedance/bell02/refine_perturb.py 1400
 uv run python impedance/bell02/refine_perturb.py 1450 impedance/bell02/refine_x1400.json
 ```
 
-calcimp などは `~/develop/kanutils/src/` の実行ファイルを使う。1回の合わせ込みは数分〜40分(4つまで並列に実行した)。
+calcimp などは [windimp](https://github.com/Yoshinobu-Ishizaki/windimp) の実行ファイルを使う(置き場所は環境変数 `WINDIMP_BIN`、なければ `~/develop/windimp/src`。`impedance/bell01/intonation.py` の `BIN`)。1回の合わせ込みは数分〜40分(4つまで並列に実行した)。
