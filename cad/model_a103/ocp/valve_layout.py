@@ -135,7 +135,28 @@ def bell_parts():
     M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
-    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(info["branch"], M))]
+    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BP.WALL], __file__, branch1_wall)
+    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+
+
+def branch1_wall():
+    """1番管の壁(設計の座標)。bell03 の 1番管と同じ作り方(bell_place.build_bell)で、末端の直線を組立の姿勢(Z 軸まわり BELL_ROT_Z)で
+    +X に向ける(make_centerline の rot_z。2026-12-13 ユーザー指示: 1番管の細端を +X に。bell03 は ASSEMBLY_ROT_Z = 15° の姿勢で +X)。"""
+    import bell03_surface as BS
+    import numpy as np
+    from claude_cad.vss import variable_pipe_wall
+    from make_centerline import build_branch_wire
+    from make_mensur import X_END, diameter
+
+    import bell_place as BP
+
+    cl = BS.centerline()
+    bcl = build_branch_wire(rot_z=BELL_ROT_Z)
+    l0b = cl.length
+    Lb = np.linspace(l0b, l0b + bcl.length, 401)
+    Db = diameter(np.minimum(Lb, X_END))
+    bwall, _ = variable_pipe_wall(bcl, Lb - l0b, Db, BP.WALL, method="sweep")
+    return bwall
 
 
 def build(rot_pos: float = 0.0):
