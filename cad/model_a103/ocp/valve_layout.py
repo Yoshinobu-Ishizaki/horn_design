@@ -112,6 +112,7 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
     return Plane(origin=(ex - insert * d[0], ey - insert * d[1], ez - insert * d[2]), z_dir=d) * ferrule(int(length))
 
 
+BELL_B = -40.0  # 曲げ内側の円(直径 275)の中心の Y(model202611 は −60)。2026-12-13 ユーザー指示: F 管 1 が Z から見てベルの内円に 5 mm ほど離れて収まる → 平面で F 管 1 の外面のいちばん遠い点が円から 5 になる −39.928 を丸めた
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
 
 
@@ -131,7 +132,7 @@ def bell_parts():
     a = math.radians(BELL_ROT_Z)
     c = geometry()["c"]
     cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
-    M = np.array([[math.cos(a), -math.sin(a), 0, BP.BELL_X - cx], [math.sin(a), math.cos(a), 0, BP.BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
+    M = np.array([[math.cos(a), -math.sin(a), 0, BP.BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(info["branch"], M))]
@@ -166,8 +167,8 @@ def build(rot_pos: float = 0.0):
             parts.append((f"valve4_port_{i}_{n}", T * s))
     import tubes
 
-    # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭
-    parts += [("bb_tube_3", tubes.v4_to_v3_bb()[0]), ("tube_v4_3_to_v3_f", tubes.v4_to_v3_f()[0]),
+    # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
+    parts += [("bb_tube_3", tubes.v4_to_v3_bb()[0]), ("f_tube_1", tubes.v4_to_v3_f()[0]),
               ("bb_tube_2", tubes.v1_bb_out_elbow()[0]), ("bb_tube_1", tubes.bb_tube_1()[0])]
     sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
