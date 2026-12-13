@@ -41,6 +41,7 @@ F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げ�
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
+F3_V1_STRAIGHT = 30.0  # f_tube_3_v1: 第 1 の F 右の枝管の出口から出す直線
 F3_DIP, F3_DIP_U = 6.5, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷
 F3_LEAVE_X, F3_C_END, F3_C_H, F3_END_STRAIGHT = -32.169, (0.0, -44.35), (32.5, 35.0), 25.0  # f_tube_3: 1番管から離れる x、C 字の終わり、H、その先の +X の直線(仮)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
@@ -539,6 +540,21 @@ def f_tube_3():
     pieces = [_tube([edges[0]])[0], _tube([edges[-1]])[0]] + [_loft_tube(e, np.linspace(0, 1, int(e.length / 3) + 2), np.full(int(e.length / 3) + 2, ID), (OD - ID) / 2)
                                        for e in edges[1:-1]]
     return Compound(pieces), Wire(edges)
+
+
+def f_tube_3_v1():
+    """F 管 3 の第 1 側(2026-12-13 ユーザー指示: つながる先の第 1 の F 右の枝管(knuckle_L2_135、B♭ 右 knuckle_L1_135 の 1 段下)の
+    出口から逆にたどる。まず軸の向きに直線 F3_V1_STRAIGHT = 30)。"""
+    import numpy as np
+    from build123d import Line
+
+    import valve_layout as L
+    import valve_row as VR
+
+    e, d = L.knuckle_end(VR.VALVES["valve1"], "knuckle_L2_135")
+    e, d = np.array(e), np.array(d)
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    return _tube([Line(tp(e), tp(e + F3_V1_STRAIGHT * d))])
 
 
 def pipe(path, d: float):
