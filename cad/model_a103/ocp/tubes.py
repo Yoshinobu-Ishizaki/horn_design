@@ -35,8 +35,9 @@ OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せ�
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
-F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -10.0, (21.0, 6.0), (14.0, 39.0)  # f_tube_2
-BRANCH2_LIFT = 15.0  # branch2 の中間部を +Z へ持ち上げる量(F 管 4 との隙間 0.5)
+F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, -5.0, -10.0, (12.0, 22.0), (14.0, 39.0)
+F2_DIP = 10.0  # F 管 4 の入口側の曲線を Z へ下げる量(2 番管を主管の中管の延長の下に通すため)  # f_tube_2
+BRANCH2_LIFT, BRANCH2_T = 6.5, (0.15, 0.95, 0.25)  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -200,6 +201,7 @@ def branch2():
     """2番管(2026-12-13 ユーザー指示): 1番管の細端と、第 4 の 2 番(ベルへの出口)の枝管の端をつなぐ U 字。両端とも x = V4_X + 18 で +X 向き。
     もとは平面の中の U 字: 2 つの端と X 軸を含む平面に、model202611 の U 字の頭管と同じ u_bow(ピッチ = 2 つの端の距離、
     X 方向の直線 5 = ubows.LEG)を置いた。そのうえで F 管 4(f_tube_2)を避けるよう、中間部をワールドの +Z へ BRANCH2_LIFT 持ち上げる
+    (今は 6.5、台形 BRANCH2_T: X 方向から見て主管の中管の延長と隙間 3.1、F 管 4 と 0.43、最小曲げ半径 19.2。以下は最初の 15 のときの記録)
     (2026-12-13 ユーザー指示: 隙間 0.2 以上)。持ち上げ量は、両端の直線の間の芯線の長さの割合 t に対して
     LIFT·g(2t)·g(2(1 − t))、g は 7 次の smootherstep(両端で 3 階微分まで 0、直線と G2 以上でつながる)。
     0.5 刻みで探した: 14.5 では足りず、15 で隙間 0.5、最小曲げ半径 27(平らなときは 32)。sin⁴ の山は 16 で 0.36・23、
@@ -232,7 +234,8 @@ def branch2():
         x = np.clip(x, 0.0, 1.0)
         return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
 
-    X[:, 2] += BRANCH2_LIFT * g(2 * t) * g(2 * (1 - t))
+    t1, t2, rr = BRANCH2_T
+    X[:, 2] += BRANCH2_LIFT * g((t - t1) / rr) * g((t2 - t) / rr)
     a1, b1 = a + [LEG, 0, 0], b + [LEG, 0, 0]
     idx = np.searchsorted(sl, np.linspace(LEG, sl[-1] - LEG, 121))
     pts = [tuple(a1)] + [tuple(X[k]) for k in idx[1:-1]] + [tuple(b1)]
@@ -301,14 +304,16 @@ def main_aux_tube():
 def f_tube_2():
     """F 管 2(2026-12-13 ユーザー指示): 第 4 の 6 番(F 迂回への出口)の枝管の端から、F 管抜差の中管 1(slides.SLIDES["f_slide"] の 1 本目、y −68)の
     +X 側の端へ、Z 方向に変位のある U 字。ベル平面に収まる区間を大きめに: ベルの曲げ内側の円(半径 137.5)を内側へ F2_OFFSET = 6.4 + 3.6
-    ずらした円(半径 127.5、ベル平面の上)の弧を、ワールドの平面の角度 F2_IN(10°)から F2_OUT(−10°)まで通る(時計回り、20°)。
+    ずらした円(半径 127.5、ベル平面の上)の弧を、ワールドの平面の角度 F2_IN から F2_OUT まで通る(時計回り)。
+    10° → −30° → 10° → −10° → −5° → −10°(2026-12-13。最後は X 方向から見て 2 番管を主管の中管の延長に当てないため、入口側の曲線を Z へ F2_DIP = 10 下げ、
+    弧を 5° に減らした。入口 10/5/0/−5° と下げ量 0〜12 を 2 番管の持ち上げと一緒に探した。F 管 4 の最小曲げ半径 16.9、2 番管 19.2)。
     Z から見て U 字を保つ: 芯線は中管(y −72)より −Y へ出ない(出口 −30° では y −86 まで出ていたので、中管を −68 → −72 に下げ、出口を −10° にした。
     中管 y −68/−72/−76 で出口 −10° → 最小曲げ半径 16.8/20.4/24.2、−15° → 8.0/11.7/15.5)。
     両端に直線 F2_STRAIGHT = 5 以上(6 番側は +X、中管側は −X、中管の端と 1 離す)。直線と円弧の間は 5 次 Bézier で、端の位置・接線・曲率を
     そろえる(G2。円の側は曲率 1/127.5)。入口・出口の角度は、円弧を長くすると曲げ半径が小さくなる兼ね合いで選んだ
     (入口 0/10/20/30° → 最小曲げ半径 40.0/20.1/9.6/4.4)。H は 1 刻みで探した値。"""
     import numpy as np
-    from build123d import Bezier, Line, ThreePointArc
+    from build123d import Bezier, Line, Spline, ThreePointArc
 
     import bow_plane as BPL
     import slides
@@ -342,9 +347,20 @@ def f_tube_2():
     a0, a1 = F2_H_IN
     b0, b1 = F2_H_OUT
     bz1 = [s, s + a0 * d0, s + 2 * a0 * d0, p1 - 2 * a1 * t1 + 1.25 * k * a1 * a1 * n1, p1 - a1 * t1, p1]
+    # 入口側の曲線を Z へ F2_DIP 下げる(2026-12-13): Bézier のパラメータ u に対して F2_DIP·g(2u)·g(2(1 − u))、g は 7 次 smootherstep
+    # (両端で 3 階微分まで 0 なので、直線・円弧と G2 のまま)。点を取ってスプラインにする
+    from math import comb
+
+    def gg(x):
+        x = np.clip(x, 0.0, 1.0)
+        return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
+
+    uu = np.linspace(0.0, 1.0, 121)
+    bp = np.array([comb(5, i) * (1 - uu) ** (5 - i) * uu**i for i in range(6)]).T @ np.array(bz1)
+    bp[:, 2] -= F2_DIP * gg(2 * uu) * gg(2 * (1 - uu))
     bz2 = [p2, p2 + b0 * t2, p2 + 2 * b0 * t2 + 1.25 * k * b0 * b0 * n2, e - 2 * b1 * d1, e - b1 * d1, e]
     tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
-    return _tube([Line(tp(e6), tp(s)), Bezier(*[tp(v) for v in bz1]), ThreePointArc(tp(p1), tp(pm), tp(p2)),
+    return _tube([Line(tp(e6), tp(s)), Spline(*[tp(v) for v in bp], tangents=[tp(d0), tp(t1)]), ThreePointArc(tp(p1), tp(pm), tp(p2)),
                   Bezier(*[tp(v) for v in bz2]), Line(tp(e), tp(q))])
 
 
