@@ -30,7 +30,7 @@ OUT = ROOT / "output/model_a103"
 FOLLOW_X = MT.arg("--follow-x", 0.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
-X_MIN = MT.arg("--x-min", -60.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える
+X_MIN = MT.arg("--x-min", -75.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える → 中ほどで曲率が 0 になり折れて見えたので緩和して −75(−65 は 0、−70 は R 667、−75 は R 238)
 
 
 def fit_join_xmin(j, xmin, v_mid=None):
@@ -170,7 +170,8 @@ def main():
     for nm, cp in (("join 1", cp1), ("join 2", cp2))[: 2 if GUIDE else 1]:
         _, kj = MT.MP.curv2(cp)
         print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'} "
-              f"(largest ccw curvature {kj.max():.2e} at {np.argmax(kj) / (len(kj) - 1):.3f} of the join)")
+              f"(largest ccw curvature {kj.max():.2e} at {np.argmax(kj) / (len(kj) - 1):.3f} of the join); "
+              f"middle (0.3..0.7) curvature min {np.abs(kj)[int(0.3 * len(kj)):int(0.7 * len(kj))].min():.4f} vs max {np.abs(kj).max():.4f}")
     print(f"offset {MT.OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
     from OCP.BRepAdaptor import BRepAdaptor_Curve
