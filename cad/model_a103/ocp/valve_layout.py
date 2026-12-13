@@ -119,6 +119,7 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
 BELL_X, BELL_B = 10.0, -23.0  # 曲げ内側の円(直径 275)の中心の X・Y(model202611 は 5・−60)。2026-12-13: −40(F 管 1 から 5)のあと、親指用の第 4 レバーの場所を空けるため、販売店の写真(レバー側から、Trevor Jones)で第 2 の円板に対するベルの曲げ内側の縁(左・上・右)の円の中心を読み、0.5 単位で決めた(植込の間隔と円の直径で縮尺 2.57〜2.82 px/mm → (+10, −22〜−24))
 BRANCH1_END_DY = 3.476466 - 10.0  # 1番管の末端の直線の高さ(円板の中心から、組立の姿勢で上へ。bell03 は 3.476466)。2026-12-13 ユーザー指示: 1番管の Y を 10 下げる
 BRANCH1_END_S = 73.0  # 1番管の末端の位置(make_centerline の BRANCH_END_S と同じ意味。31.732023 → 73.0: 端面の x 41.732 → 83 = V4_X + 18、2026-12-13)
+BELL_DZ = 1.5  # ベル - 1番管組立を植込に対して Z へ上げる量(曲げ内側の円の中心の Z = bell_place.BELL_C + BELL_DZ)。2026-12-13 ユーザー指示: X 方向から見て 1番管の延長が F 管 4 に当たらないように。0.5 刻みで 0 → −1.03、1 → −0.03、1.5 → 0.46
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
 
 
@@ -147,7 +148,7 @@ def bell_matrix():
     a = math.radians(BELL_ROT_Z)
     c = geometry()["c"]
     cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
-    M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
+    M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C + BELL_DZ], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
     return M
