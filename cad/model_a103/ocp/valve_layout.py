@@ -112,7 +112,7 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
     return Plane(origin=(ex - insert * d[0], ey - insert * d[1], ez - insert * d[2]), z_dir=d) * ferrule(int(length))
 
 
-BELL_B = -40.0  # 曲げ内側の円(直径 275)の中心の Y(model202611 は −60)。2026-12-13 ユーザー指示: F 管 1 が Z から見てベルの内円に 5 mm ほど離れて収まる → 平面で F 管 1 の外面のいちばん遠い点が円から 5 になる −39.928 を丸めた
+BELL_X, BELL_B = 10.0, -23.0  # 曲げ内側の円(直径 275)の中心の X・Y(model202611 は 5・−60)。2026-12-13: −40(F 管 1 から 5)のあと、親指用の第 4 レバーの場所を空けるため、販売店の写真(レバー側から、Trevor Jones)で第 2 の円板に対するベルの曲げ内側の縁(左・上・右)の円の中心を読み、0.5 単位で決めた(植込の間隔と円の直径で縮尺 2.57〜2.82 px/mm → (+10, −22〜−24))
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
 
 
@@ -132,7 +132,7 @@ def bell_parts():
     a = math.radians(BELL_ROT_Z)
     c = geometry()["c"]
     cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
-    M = np.array([[math.cos(a), -math.sin(a), 0, BP.BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
+    M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(info["branch"], M))]
