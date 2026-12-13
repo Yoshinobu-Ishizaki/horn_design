@@ -3,7 +3,7 @@
 5 次 Bézier(両端の 2 つの制御点を直線の上に置く)。制御点の間隔 H0・H1 は、芯線の最小曲げ半径が最大になる値(探した値を書いておく)。
 
 呼び名(2026-12-13 ユーザー指示): B♭ 管 1 = bb_tube_1、B♭ 抜差頭 = 第 1 の B♭ 右の抜差の U 字管、B♭ 管 2 = v1_bb_out_elbow(第 1 につながる L 字)、
-B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)、F 管 2 = f_tube_2(第 4 の 6 番 → F 管抜差の中管 1)。
+B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)、F 管 4 = f_tube_2(第 4 の 6 番 → F 管抜差の中管 1。2026-12-13 に F 管 4 と命名)。
 
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
@@ -36,6 +36,7 @@ BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
 F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -10.0, (21.0, 6.0), (14.0, 39.0)  # f_tube_2
+BRANCH2_LIFT = 15.0  # branch2 の中間部を +Z へ持ち上げる量(F 管 4 との隙間 0.5)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -197,15 +198,19 @@ def bb_tube_1():
 
 def branch2():
     """2番管(2026-12-13 ユーザー指示): 1番管の細端と、第 4 の 2 番(ベルへの出口)の枝管の端をつなぐ U 字。両端とも x = V4_X + 18 で +X 向き。
-    いったんは平面の中の U 字: 2 つの端と X 軸を含む平面に、model202611 の U 字の頭管と同じ u_bow(ピッチ = 2 つの端の距離、
-    X 方向の直線 5 = ubows.LEG)を置く。管は外径 12.8 / 内径 12.0。戻り値: (形, 情報)。"""
+    もとは平面の中の U 字: 2 つの端と X 軸を含む平面に、model202611 の U 字の頭管と同じ u_bow(ピッチ = 2 つの端の距離、
+    X 方向の直線 5 = ubows.LEG)を置いた。そのうえで F 管 4(f_tube_2)を避けるよう、中間部をワールドの +Z へ BRANCH2_LIFT 持ち上げる
+    (2026-12-13 ユーザー指示: 隙間 0.2 以上)。持ち上げ量は、両端の直線の間の芯線の長さの割合 t に対して
+    LIFT·g(2t)·g(2(1 − t))、g は 7 次の smootherstep(両端で 3 階微分まで 0、直線と G2 以上でつながる)。
+    0.5 刻みで探した: 14.5 では足りず、15 で隙間 0.5、最小曲げ半径 27(平らなときは 32)。sin⁴ の山は 16 で 0.36・23、
+    傾斜を短くすると(割合 0.4・0.3)15 で 21・14。管は外径 12.8 / 内径 12.0。戻り値: (形, 情報)。"""
     import numpy as np
-    from build123d import Location, Plane
+    from build123d import Line, Location, Plane, Spline
 
     import valve_layout as L
 
     sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
-    from ubows import u_bow
+    from ubows import LEG, u_bow
 
     a, _ = L.branch1_end()
     b, _ = L.v4_planar_knuckle_end(2)
@@ -213,9 +218,27 @@ def branch2():
     w = (b - a) / np.linalg.norm(b - a)  # u_bow の局所 +X(左の脚 → 右の脚)
     n = np.cross(w, [1.0, 0.0, 0.0])  # 局所 +Z。局所 +Y = n × w = ワールド +X
     pitch = float(np.linalg.norm(b - a))
-    bow, info = u_bow(pitch)
-    pl = Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))
-    return Location(pl) * bow, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist())
+    _, info = u_bow(pitch, with_solid=False)
+    from ubows import _UB
+
+    wire = Location(Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))) * _UB[(pitch, None, None)][0]
+    m = 3000
+    X = np.array([tuple(wire.position_at(k / m)) for k in range(m + 1)])
+    sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]
+    t = (sl - LEG) / (sl[-1] - 2 * LEG)
+
+    def g(x):
+        x = np.clip(x, 0.0, 1.0)
+        return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
+
+    X[:, 2] += BRANCH2_LIFT * g(2 * t) * g(2 * (1 - t))
+    a1, b1 = a + [LEG, 0, 0], b + [LEG, 0, 0]
+    idx = np.searchsorted(sl, np.linspace(LEG, sl[-1] - LEG, 121))
+    pts = [tuple(a1)] + [tuple(X[k]) for k in idx[1:-1]] + [tuple(b1)]
+    ex = (1.0, 0.0, 0.0)
+    path_edges = [Line(tuple(a), tuple(a1)), Spline(*pts, tangents=[ex, (-1.0, 0.0, 0.0)]), Line(tuple(b1), tuple(b))]
+    solid, path = _tube(path_edges)
+    return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path)
 
 
 def main_aux_tube():
