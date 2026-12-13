@@ -271,7 +271,7 @@ def build(rot_pos: float = 0.0):
     sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
-    parts.append(("branch2", tubes.branch2()[0]))
+    # parts.append(("branch2", tubes.branch2()[0]))  # 2 番管はいったん非表示(2026-12-13 ユーザー指示。Z の上下が美しくないので作り直す)
     import slides
 
     parts += slides.inner_tubes()
