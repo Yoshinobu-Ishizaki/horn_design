@@ -27,11 +27,12 @@ model_paths.add()
 import mouthpipe_try as MT  # noqa: E402
 
 OUT = ROOT / "output/model_a103"
-FOLLOW_X = MT.arg("--follow-x", 0.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)
+THICK_X = MT.arg("--thick-x", 15.0)  # 太い端の直線(−Y 側)の左端の x。model202611 は 0。2026-12-14 ユーザー指示で 15(全長を縮める)
+FOLLOW_X = MT.arg("--follow-x", 20.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)→ 20(同日、全長を縮める)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
 JOIN_DEG = int(MT.arg("--join-deg", 5))  # つなぎのベジェの次数(7 なら中の自由な点が 2 つ、5 なら 0)。2026-12-14 ユーザー指示(y 43 あたりで折れて見える、制御点を減らす): 7 → 5(曲率の山が 3 → 2)
-X_MIN = MT.arg("--x-min", -75.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える → 中ほどで曲率が 0 になり折れて見えたので緩和して −75(−65 は 0、−70 は R 667、−75 は R 238)
+X_MIN = MT.arg("--x-min", -55.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える → 中ほどで曲率が 0 になり折れて見えたので緩和して −75(−65 は 0、−70 は R 667、−75 は R 238)→ −55(2026-12-14 ユーザー指示: 両端のつなぎの位置を +X へ 15・20 動かしたのに合わせ、中間部を +X へ 20)
 
 
 def join_ctrl_m(x, j, m=None):
@@ -92,7 +93,7 @@ def construct(M, T0, Mp, nrm):
     real = sys.modules.get("make_centerline")
     sys.modules["make_centerline"] = types.SimpleNamespace(geometry=lambda: {"c": (0.0, 0.0), "ri": 1.0})
     try:
-        return MT.construct(M, T0, Mp, nrm, FOLLOW_X, MT.THICK_X_END, MT.OFFSET_OUT)
+        return MT.construct(M, T0, Mp, nrm, FOLLOW_X, THICK_X, MT.OFFSET_OUT)
     finally:
         if real is None:
             del sys.modules["make_centerline"]
