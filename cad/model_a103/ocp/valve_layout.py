@@ -30,7 +30,7 @@ import valve4 as V4  # noqa: E402
 
 PITCH = 35.0
 V1_X = PITCH
-V4_ALONG, V4_SIDE = 30.0, 37.0  # 35 → 37(2026-12-13 ユーザー指示: 第 1 の 2 階の右の桂と、第 4 の 5 番のねじった枝管のすき間が 0.2 程度になるよう 0.5 刻みで +Y へ。37 で 0.124、37.5 で 0.412)
+V4_ALONG, V4_SIDE = 30.0, 38.0  # 35 → 37 → 38(2026-12-13 ユーザー指示: 第 1 の 2 階の右の桂とのすき間が 0.2 程度になるよう 0.5 刻みで +Y へ。5 番の枝管だけのときは 37(0.124)、5 番にも桂 L8 を付けて桂どうしで 38(0.208。37.5 では 0.002 mm³ 重なる))
 V4_X, V4_Y = V1_X + V4_ALONG, V4_SIDE
 V4_Z = 34.0 + 17.0 / 2  # 口の平面のワールドの Z(25.5 → 42.5、2026-12-13 ユーザー指示: 第 1〜3 の B♭ 管の階 34 より上。試しに階の間隔 17 の半分だけ上)
 TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第 1 の軸へ向かう向き
@@ -44,6 +44,7 @@ PORT_NO = {1: "bb_out", 2: "bell", 3: "f_out", 4: "bb_in", 5: "mouthpipe", 6: "f
 # 曲がった枝管にする口: 番号 → (2 本目の水平の向き(ワールド、+X から反時計回り)、+Z 側へ上がるか)
 #   5(吹込管から): 入口の軸が -Y を向き、+Z 側へ斜めに上がる(2026-12-13 ユーザー指示)
 BENT = {5: (270.0, True)}
+V4_FERRULES = {5: (8.0, 4.0)}  # 桂を付ける曲がった枝管: 番号 → (長さ、差し込み)(5 番に L8、2026-12-13 ユーザー指示)
 
 
 def v4_transform():
@@ -131,6 +132,9 @@ def build(rot_pos: float = 0.0):
             toward, up = BENT[i]
             s, _ = V4.bent_knuckle(n, toward - V4_ROT, up)
             parts.append((f"valve4_knuckle_{i}_{n}", T * s))
+            if i in V4_FERRULES:
+                f, _ = V4.bent_knuckle(n, toward - V4_ROT, up, ferrule_l=V4_FERRULES[i][0], ferrule_insert=V4_FERRULES[i][1])
+                parts.append((f"valve4_ferrule_{i}_{n}", T * f))
         else:
             parts.append((f"valve4_port_{i}_{n}", T * s))
     return parts
@@ -152,8 +156,12 @@ def main():
         n = PORT_NO[i]
         k = d[f"valve4_knuckle_{i}_{n}"]
         _, phi = V4.bent_knuckle(n, toward - V4_ROT, up)
-        for m in [m for m in d if "_ferrule_" in m]:
+        for m in [m for m in d if "_ferrule_" in m and not m.startswith("valve4_")]:
             print(f"  gap to {m}: {k.distance_to(d[m]):.3f}")
+            if f"valve4_ferrule_{i}_{n}" in d:
+                f = d[f"valve4_ferrule_{i}_{n}"]
+                x = f & d[m]
+                print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
     col = ["#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
