@@ -2,7 +2,9 @@
 +Y の最大の所とその周辺(入口の直線の接点から x = FOLLOW_X_END まで)を、a103 のベルの内側の円を吹込管平面へ投影して
 外側へ OFFSET_OUT ずらした曲線に沿わせる。
   太い端 T0: 主管の中管 2 の −X 端から 1(ocp/mouthpipe.py の target())。
-  入口 M・吹込管平面の向き: model202611 の値を、太い端と同じだけ平行移動したもの(暫定)。
+  吹込管平面の向き: model202611 の値(暫定)。
+  入口側の直線(2026-12-14 ユーザー指示): 長さは model202611 と同じで、オフセット曲線に接したまま傾きを変え、
+  入口 M とベルの縁(リム)の近接点を結ぶ直線の長さを model202611 と同じにする。
   ガイドの円弧・つなぎ 1・2: model202611 と同じ決め方(つなぎは a103 用に解き直す)。
 入力: output/model_a103/mouthpipe202611.json(tools/export_mouthpipe202611.py)・bell_circle_a103.json(ocp/mouthpipe.py の実行)。
 出力: output/model_a103/mouthpipe_a103_centerline.brep。model202611 の import パスで動かすので、a103 とは別のプロセスにする。
@@ -27,6 +29,32 @@ import mouthpipe_try as MT  # noqa: E402
 OUT = ROOT / "output/model_a103"
 
 
+def construct(M, T0, Mp, nrm):
+    """MT.construct を、ベルの円を a103 の円(M の列)にして呼ぶ(make_centerline.geometry をその間だけ差し替える)。"""
+    real = sys.modules.get("make_centerline")
+    sys.modules["make_centerline"] = types.SimpleNamespace(geometry=lambda: {"c": (0.0, 0.0), "ri": 1.0})
+    try:
+        return MT.construct(M, T0, Mp, nrm, MT.FOLLOW_X_END, MT.THICK_X_END, MT.OFFSET_OUT)
+    finally:
+        if real is None:
+            del sys.modules["make_centerline"]
+        else:
+            sys.modules["make_centerline"] = real
+
+
+def rim_point(P, rim, ax, r):
+    """点 P に最も近い、ベルの縁(中心 rim・軸 ax・半径 r の円)の点。"""
+    ax = ax / np.linalg.norm(ax)
+    q = P - rim
+    q_in = q - (q @ ax) * ax
+    return rim + r * q_in / np.linalg.norm(q_in)
+
+
+def rim_dist(P, rim, ax, r):
+    """点 P と、ベルの縁の近接点との距離。"""
+    return float(np.linalg.norm(P - rim_point(P, rim, ax, r)))
+
+
 def main():
     from build123d import Edge, Vector, Wire, export_brep
 
@@ -39,8 +67,36 @@ def main():
     a3, b3, c3 = (np.array(bc[k]) for k in ("a3", "b3", "c3"))
     M = np.eye(4)
     M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = a3, b3, np.cross(a3, b3) / np.linalg.norm(np.cross(a3, b3)), c3
-    sys.modules["make_centerline"] = types.SimpleNamespace(geometry=lambda: {"c": (0.0, 0.0), "ri": 1.0})
-    c = MT.construct(M, T0, Mp, nrm, MT.FOLLOW_X_END, MT.THICK_X_END, MT.OFFSET_OUT)
+    c = construct(M, T0, Mp, nrm)
+    # 入口側の直線: 長さ L_in(model202611 と同じ)、接点 φ を動かして |M − R(M)| を model202611 と同じに
+    from build123d import import_brep
+    from scipy.optimize import brentq
+
+    import bell03_surface as BS
+
+    to3_ = lambda q: T0 + q[0] * c["e1"] + q[1] * c["e2"]  # noqa: E731
+    L_in = import_brep(str(OUT / "mouthpipe202611_centerline.brep")).edges()[-1].length
+    r0 = src["rim"]
+    d0 = rim_dist(np.array(src["Mp"]), np.array(r0["rim"]), np.array(r0["ax"]), r0["rim_r"])
+    Ma = np.array(bc["M"])
+    cl = BS.centerline()
+    p0, t0 = cl.position_at(0), cl.tangent_at(0)
+    rim = Ma[:3, :3] @ np.array([p0.X, p0.Y, p0.Z]) + Ma[:3, 3]
+    ax = Ma[:3, :3] @ np.array([t0.X, t0.Y, t0.Z])
+    oe, sg = c["oe"], c["sgn"]
+    entry_of = lambda f: to3_(oe.pos(f)[0] - sg * L_in * oe.tan(f)[0])  # noqa: E731
+    gap = lambda f: rim_dist(entry_of(f), rim, ax, r0["rim_r"]) - d0  # noqa: E731
+    fs = c["ft"] + np.linspace(-0.6, 0.6, 1201)
+    v = np.array([gap(f) for f in fs])
+    ks = np.where(np.sign(v[:-1]) != np.sign(v[1:]))[0]
+    if not len(ks):
+        raise ValueError(f"no entry angle gives |M - R| = {d0:.3f} (range {v.min():.3f}..{v.max():.3f} from it)")
+    k = min(ks, key=lambda k: abs(fs[k] - c["ft"]))
+    f_new = brentq(gap, fs[k], fs[k + 1], xtol=1e-14)
+    Mp_old, Mp = Mp, entry_of(f_new)
+    c = construct(M, T0, Mp, nrm)
+    print(f"entry straight {L_in:.3f} (model202611); |M - R| model202611 {d0:.3f} -> a103 {rim_dist(Mp, rim, ax, r0['rim_r']):.3f}; "
+          f"entry M {np.round(Mp_old, 3).tolist()} -> {np.round(Mp, 3).tolist()}; tangent point moved {math.degrees(f_new - fs[600]):+.3f} deg on the offset curve")
     to3 = lambda q: T0 + np.asarray(q)[..., 0, None] * c["e1"] + np.asarray(q)[..., 1, None] * c["e2"]  # noqa: E731
     t3 = lambda t: t[0] * c["e1"] + t[1] * c["e2"]  # noqa: E731
     g = MT.guide(c, T0)
@@ -58,6 +114,10 @@ def main():
              Edge.make_spline([Vector(*q) for q in Q], tangents=[Vector(*t3(tq[0])), Vector(*t3(tq[-1]))], scale=False),
              Edge.make_line(Vector(*Q[-1]), Vector(*Mp))]
     w = Wire(edges)
+    old = import_brep(str(OUT / "mouthpipe202611_centerline.brep")).edges()[-1]
+    for nm, e in (("model202611", old), ("a103", edges[-1])):
+        t = e.tangent_at(1)
+        print(f"entry straight direction ({nm}): XY {math.degrees(math.atan2(t.Y, t.X)):.2f} deg from +X, Z slope {math.degrees(math.asin(t.Z)):.2f} deg")
     for nm, cp in (("join 1", cp1), ("join 2", cp2)):
         _, kj = MT.MP.curv2(cp)
         print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'}")
@@ -65,6 +125,9 @@ def main():
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
     print("centerline: " + " + ".join(f"{e.length:.3f}" for e in edges) + f" = {w.length:.3f} (model202611 {src['length']:.3f})")
     export_brep(w, str(OUT / "mouthpipe_a103_centerline.brep"))
+    # 補助線(2026-12-14 ユーザー指示で表示): 入口 M とベルの縁の近接点 R を結ぶ直線
+    R = rim_point(Mp, rim, ax, r0["rim_r"])
+    (OUT / "mouthpipe_a103.json").write_text(json.dumps(dict(M=Mp.tolist(), R=R.tolist()), indent=1))
 
 
 if __name__ == "__main__":

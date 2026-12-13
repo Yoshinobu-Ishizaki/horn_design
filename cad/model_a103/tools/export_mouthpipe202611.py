@@ -33,6 +33,8 @@ def hook(M, branch, others):
     b2 = cap["slide2"]
     T = [b2.min.X - MT.MP.GAP, 0.5 * (b2.min.Y + b2.max.Y), 0.5 * (b2.min.Z + b2.max.Z)]
     _, cap["Mp"], cap["nrm"], _ = MT.fixed_ends(M, T)
+    bd = MT.MP.bell_data(M)  # ベルの縁(リムの中心・軸・半径)。入口 M と縁の近接点の距離を a103 でそろえるため(2026-12-14)
+    cap["rim"] = dict(rim=[float(v) for v in bd["rim"]], ax=[float(v) for v in bd["ax"]], rim_r=float(bd["rim_r"]))
     return r
 
 
@@ -49,7 +51,7 @@ export_brep(w, str(OUT / "mouthpipe202611_centerline.brep"))
 export_brep(tube, str(OUT / "mouthpipe202611_tube.brep"))
 e0 = w.edges()[0]
 info = dict(T0=list(e0.position_at(0.0)), thick_dir=list(e0.tangent_at(0.0)), length=w.length,
-            Mp=[float(v) for v in cap["Mp"]], nrm=[float(v) for v in cap["nrm"]],
+            Mp=[float(v) for v in cap["Mp"]], nrm=[float(v) for v in cap["nrm"]], rim=cap["rim"],
             slide2_minus_x_end=[b2.min.X, 0.5 * (b2.min.Y + b2.max.Y), 0.5 * (b2.min.Z + b2.max.Z)])
 (OUT / "mouthpipe202611.json").write_text(json.dumps(info, indent=1))
 print("saved", info)

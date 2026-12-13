@@ -347,6 +347,14 @@ def build(rot_pos: float = 0.0):
 
     src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
     parts.append(("mouthpipe_centerline", _cached("mouthpipe_centerline", _b_mouthpipe_centerline, [(f.name, f.stat().st_mtime_ns) for f in src])))
+    mr = mouthpipe.SRC / "mouthpipe_a103.json"
+    if mr.exists():  # 補助線(2026-12-14 ユーザー指示): 吹込管の入口 M とベルの縁の近接点 R を結ぶ直線
+        import json
+
+        from build123d import Edge, Vector
+
+        d = json.loads(mr.read_text())
+        parts.append(("mouthpipe_entry_rim_line", Edge.make_line(Vector(*d["R"]), Vector(*d["M"]))))
     if not F3_CENTERLINE_ONLY:  # F 管 3 は x 17.5 で 3A(第 1 側)・3B に分けた部品で(2026-12-13 ユーザー指示)
         parts += list(_cached("f_tube_3_parts", _b_f3_parts).items())
     return parts
@@ -377,7 +385,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 

@@ -52,7 +52,7 @@ def write_bell_circle():
     R3, T3 = M[:3, :3], M[:3, 3]
     c = np.array(geometry(rot_z=L.BELL_ROT_Z)["c"])
     out = dict(c3=(R3 @ np.r_[c, 0.0] + T3).tolist(), a3=(R3 @ np.array([RI, 0.0, 0.0])).tolist(), b3=(R3 @ np.array([0.0, RI, 0.0])).tolist(),
-               target=list(target()))
+               target=list(target()), M=M.tolist())
     SRC.mkdir(parents=True, exist_ok=True)
     (SRC / "bell_circle_a103.json").write_text(json.dumps(out, indent=1))
     return out
