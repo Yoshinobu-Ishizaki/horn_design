@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import sys
+import math
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,9 +24,11 @@ sys.path.insert(0, str(HERE))
 
 INNER_LEN = 40.0  # 中管の長さ(暫定)
 # 名前 → (脚の y の組、頭の側の端の x、頭の向き +1 = +X / −1 = −X)
+F_PITCH = 50.0  # F 管抜差の 2 本の中管の芯の距離(= 頭の U 字管 u_bow のピッチ)
+BPL_A = -0.06658  # 主管頭平面の傾き(bow_plane.A と同じ値。ここで import すると循環するので写す)
 SLIDES = {
     "main_slide": ((-10.0, -50.0), 118.0, +1),  # 写真の y 10.5・−29.5 を 2 本とも −10 → 0.5・−39.5 → 上の中管を y −10 に(ピッチ 40 のまま、2026-12-13 ユーザー指示)
-    "f_slide": ((-72.0, -122.0), -15.0, -1),  # 写真の −68・−130 → 1 本目を −72(F 管 2 が中管より −Y へ出ないで U 字を保つ)、ピッチ 50(2026-12-13 ユーザー指示)
+    "f_slide": ((-72.0, -72.0 - F_PITCH / math.sqrt(1.0 + BPL_A**2)), -15.0, -1),  # 写真の −68・−130 → 1 本目を −72(F 管 2 が中管より −Y へ出ないで U 字を保つ)、ピッチ 50(2026-12-13 ユーザー指示)。2 本目は主管頭平面の傾きの分を見て芯の距離がちょうど 50 になる y(−121.89。y の差 50 では 50.11)
 }
 
 
@@ -44,4 +47,30 @@ def inner_tubes() -> list[tuple[str, object]]:
             # 中管は x_head から頭と反対へ INNER_LEN。inner_tube の軸は局所 Z、片端が原点
             pl = Plane(origin=(x_head - sgn * INNER_LEN, y, z), z_dir=(sgn, 0.0, 0.0))
             out.append((f"{name}_inner_tube_{i}", pl * inner_tube(INNER_LEN)))
+    return out
+
+
+def bows() -> list[tuple[str, object]]:
+    """抜差の頭の U 字管(2026-12-13 ユーザー指示: F 管抜差)。u_bow(芯の距離)を、2 本の中管の頭の側の端(x_head)に脚の端を合わせ、
+    2 本の芯を含む平面(主管頭平面)の上に頭の向き(sgn·X)へ置く。中管と同じく桂・外管は出さない。"""
+    import numpy as np
+    from build123d import Location, Plane
+
+    import bow_plane as BPL
+
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    from ubows import u_bow
+
+    out = []
+    for name in ("f_slide",):
+        (y1, y2), x_head, sgn = SLIDES[name]
+        p1 = np.array([x_head, y1, BPL.A * y1 + BPL.B])
+        p2 = np.array([x_head, y2, BPL.A * y2 + BPL.B])
+        pitch = float(np.linalg.norm(p2 - p1))
+        w = (p2 - p1) / pitch  # 局所 +X(1 本目 → 2 本目)
+        yl = np.array([float(sgn), 0.0, 0.0])  # 局所 +Y = 脚の伸びる向き(頭の向き)
+        bow, info = u_bow(pitch)
+        pl = Plane(origin=tuple((p1 + p2) / 2), x_dir=tuple(w), z_dir=tuple(np.cross(w, yl)))
+        out.append((f"{name}_bow", Location(pl) * bow))
+        print(f"{name} bow: pitch {pitch:.3f}")
     return out

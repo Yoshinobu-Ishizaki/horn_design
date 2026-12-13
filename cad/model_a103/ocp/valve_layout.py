@@ -276,6 +276,7 @@ def build(rot_pos: float = 0.0):
     import slides
 
     parts += slides.inner_tubes()
+    parts += slides.bows()
     parts.append(("main_aux_tube", tubes.main_aux_tube()[0]))
     parts.append(("f_tube_2", tubes.f_tube_2()[0]))
     return parts
