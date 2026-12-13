@@ -137,6 +137,10 @@ def build(rot_pos: float = 0.0):
                 parts.append((f"valve4_ferrule_{i}_{n}", T * f))
         else:
             parts.append((f"valve4_port_{i}_{n}", T * s))
+    import tubes
+
+    parts += [("tube_v4_4_to_v3_bb", tubes.v4_to_v3_bb()[0]), ("tube_v4_3_to_v3_f", tubes.v4_to_v3_f()[0]),
+              ("tube_v1_bb_out_elbow", tubes.v1_bb_out_elbow()[0])]
     return parts
 
 
@@ -148,11 +152,12 @@ def main():
     parts = build()
     v1 = dict(parts)["valve1_case"]
     v4 = dict(parts)["valve4_case"]
-    print(f"valve 4 at ({V4_X:g}, {V4_Y:g}), ports plane Z {V4_Z:g}, rot {V4_ROT:.3f}; valve 1 to valve 4 axis distance {math.hypot(V4_X - V1_X, V4_Y):.3f}, "
-          f"case-to-case gap {v1.distance_to(v4):.3f}")
+    print(f"valve 4 at ({V4_X:g}, {V4_Y:g}), ports plane Z {V4_Z:g}, rot {V4_ROT:.3f}; valve 1 to valve 4 axis distance {math.hypot(V4_X - V1_X, V4_Y):.3f}")
+    if "--check" in sys.argv:
+        print(f"case-to-case gap {v1.distance_to(v4):.3f}")
     print("port directions (world, deg from +X):", {f"{k} {n}": round(port_world_angles()[n], 1) for k, n in PORT_NO.items()})
     d = dict(parts)
-    for i, (toward, up) in BENT.items():
+    for i, (toward, up) in (BENT.items() if "--check" in sys.argv else ()):  # 距離・重なりの計算は --check のときだけ(重い)
         n = PORT_NO[i]
         k = d[f"valve4_knuckle_{i}_{n}"]
         _, phi = V4.bent_knuckle(n, toward - V4_ROT, up)
