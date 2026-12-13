@@ -269,16 +269,21 @@ def branch2():
         dd = diameter(np.minimum(l_start + s_at + ss, X_END))
         if e.geom_type.name == "LINE":
             w, _ = variable_pipe_wall(Wire([e]), ss, dd, BP.WALL, method="sweep")
-        else:  # 持ち上げたスプラインでは MakePipeShell が失敗した(補正フレネもフレネも)ので、芯線に垂直な円をロフトでつなぐ
-            w = _loft_tube(e, ss / e.length, dd, BP.WALL)
+        else:  # 241 点のスプラインでは法則の掃引(MakePipeShell)が失敗したが、41 点で引き直すと通る(ずれ 0.019、2026-12-13)。
+            # 通らなければ、芯線に垂直な円のロフト(継ぎ目がねじれて線がうねって見える)
+            from build123d import Spline
+
+            e41 = Spline(*[tuple(e.position_at(k / 40)) for k in range(41)], tangents=[tuple(e.tangent_at(0.0)), tuple(e.tangent_at(1.0))])
+            try:
+                w, _ = variable_pipe_wall(Wire([e41]), np.linspace(0.0, e41.length, 101), dd, BP.WALL, method="sweep")
+            except RuntimeError:
+                w = _loft_tube(e, ss / e.length, dd, BP.WALL)
         pieces.append(w)
         s_at += e.length
         ds += [float(dd[0]), float(dd[-1])]
-    solid = pieces[0].fuse(*pieces[1:])
-    if not solid.solids():  # 平面の U 字(直線の掃引 + スプラインのロフト)では和が空になったので、そのときは 3 つを並べたまま
-        from build123d import Compound
+    from build123d import Compound
 
-        solid = Compound(pieces)
+    solid = Compound(pieces)  # 和はとらず並べたまま(和は空になったり体積が壊れたりした、2026-12-13)
     return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path, d_start=ds[0], d_end=ds[-1],
                        l_start=l_start, l_d12=X_END - l_start)
 
@@ -312,6 +317,28 @@ def _branch2_flat_then_down(a, b, pitch, leg):
     idx = np.searchsorted(sl, np.linspace(leg, s_e, 241))[1:-1]
     mid = Spline(tp(a1), *[tp(X[k]) for k in idx], tp(b1), tangents=[(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)])
     return [Line(tp(a), tp(a1)), mid, Line(tp(b1), tp(b))]
+
+
+def _sweep_tube(e):
+    """辺 e 1 本に沿って外径 OD・内径 ID の円を掃引した管(MakePipeShell、補正フレネ)。長い芯線を 1 本の Wire のまま
+    MakePipe(DiscreteTrihedron)で掃引すると遅く形も不正だったが、辺ごとに分ければ 0.1 秒で正しい(2026-12-13)。
+    ロフトは断面の円の継ぎ目がねじれて、継ぎ目の線が増えてうねって見えたのでやめた。"""
+    from build123d import Circle, Plane, Solid, Wire
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
+
+    def one(d):
+        w = (Plane(origin=e.position_at(0.0), z_dir=e.tangent_at(0.0)) * Circle(d / 2)).wire()
+        for frenet in (False, True):  # 補正フレネ、だめならフレネ
+            m = BRepOffsetAPI_MakePipeShell(Wire([e]).wrapped)
+            m.SetMode(frenet)
+            m.Add(w.wrapped)
+            m.Build()
+            if m.IsDone() and m.MakeSolid():
+                return Solid.cast(m.Shape())
+        print(f"_sweep_tube: MakePipeShell failed on {e.geom_type.name} L{e.length:.1f}")
+        raise RuntimeError("MakePipeShell failed")
+
+    return one(OD) - one(ID)
 
 
 def _loft_tube(e, fr, dd, wall):
@@ -551,10 +578,7 @@ def f_tube_3():
     # MakePipe はこの長いスプラインで遅く、形も不正になったので、曲線の辺は芯線に垂直な円のロフトで作る(2番管と同じ)
     from build123d import Compound, Wire
 
-    lines = [e for e in edges if e.geom_type.name == "LINE"]
-    curves = [e for e in edges if e.geom_type.name != "LINE"]
-    pieces = [_tube([e])[0] for e in lines] + [_loft_tube(e, np.linspace(0, 1, int(e.length / 3) + 2), np.full(int(e.length / 3) + 2, ID), (OD - ID) / 2)
-                                       for e in curves]
+    pieces = [_tube([e])[0] if e.geom_type.name == "LINE" else _sweep_tube(e) for e in edges]
     return Compound(pieces), Wire(edges)
 
 
