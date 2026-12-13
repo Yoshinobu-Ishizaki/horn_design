@@ -18,6 +18,7 @@
   3. 起動後に `show(..., reset_camera=Camera.KEEP)` でモデルを送る。順番が逆だと計測で `KeyError` を出して止まる。「backend is not connected」と出たら、バックエンドが動いていない。
   4. ビューアの距離ツールで測りたい2か所を選ぶ。結果は3Dビューの線と数値、サイドバーの Distance に出る。
   - ビューアを再起動するとバックエンドも止まるので、手順2からやり直す。
+- 計算・表示を速くする工夫(形のキャッシュ・常駐プロセス・距離は芯線の点で近い所だけ)は `.claude/skills/claude_cad_general/references/speedup.md`。新しいモデルは最初からこの形で書く。
 - 寸法・注記を重ねるときは `claude_cad.annotation`(詳細は `.claude/skills/claude_cad_general/references/annotation.md`)。
 - 生成物(STEP/STL/DXF)は `output/` に出力する(git管理外)。
 

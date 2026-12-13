@@ -282,29 +282,55 @@ def _valve4(rot_pos: float) -> dict:
     return out
 
 
-def build(rot_pos: float = 0.0):
-    import slides
+# 部品を作る関数(キャッシュの builder)。build() の中のラムダにすると、build() を 1 行直しただけで全部が作り直しになる
+# (shape_cache はラムダを、それを含む関数のソースで代表する)ので、部品ごとにモジュールの関数にする(2026-12-13)。
+def _b_valve4(rot_pos):
+    return _valve4(rot_pos)
+
+
+def _b_tube(name):
     import tubes
 
+    return getattr(tubes, name)()[0]
+
+
+def _b_bb_slide():
+    import tubes
+
+    return {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")}
+
+
+def _b_slides():
+    import slides
+
+    return dict(slides.inner_tubes() + slides.bows())
+
+
+def _b_f3_centerline():
+    import tubes
+
+    return tubes.f_tube_3()[1]
+
+
+def build(rot_pos: float = 0.0):
+    from functools import partial
+
     parts = list(_cached("valves123", _valves123).items())
-    parts += list(_cached("valve4", lambda: _valve4(rot_pos), [rot_pos]).items())
+    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos]).items())
     # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
-    for name, fn in (("bb_tube_3", tubes.v4_to_v3_bb), ("f_tube_1", tubes.v4_to_v3_f), ("bb_tube_2", tubes.v1_bb_out_elbow),
-                     ("bb_tube_1", tubes.bb_tube_1)):
-        parts.append((name, _cached(name, lambda fn=fn: fn()[0])))
-    sl = _cached("bb_slide", lambda: {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")})
+    for name, fn in (("bb_tube_3", "v4_to_v3_bb"), ("f_tube_1", "v4_to_v3_f"), ("bb_tube_2", "v1_bb_out_elbow"), ("bb_tube_1", "bb_tube_1")):
+        parts.append((name, _cached(name, partial(_b_tube, fn))))
+    sl = _cached("bb_slide", _b_bb_slide)
     # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
-    parts.append(("branch2", _cached("branch2", lambda: tubes.branch2()[0])))  # 2 番管
-    parts += list(_cached("slides", lambda: dict(slides.inner_tubes() + slides.bows())).items())
+    parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
+    parts += list(_cached("slides", _b_slides).items())
     if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
-        parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", lambda: tubes.f_tube_3()[1])))
-    rest = (("main_aux_tube", tubes.main_aux_tube), ("f_tube_2", tubes.f_tube_2))
-    if not F3_CENTERLINE_ONLY:
-        rest += (("f_tube_3", tubes.f_tube_3),)
+        parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", _b_f3_centerline)))
+    rest = [("main_aux_tube", "main_aux_tube"), ("f_tube_2", "f_tube_2")] + ([] if F3_CENTERLINE_ONLY else [("f_tube_3", "f_tube_3")])
     for name, fn in rest:
-        parts.append((name, _cached(name, lambda fn=fn: fn()[0])))
+        parts.append((name, _cached(name, partial(_b_tube, fn))))
     return parts
 
 
@@ -338,4 +364,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # モジュール名を valve_layout にそろえて動かす(__main__ のままだと、tubes から import した valve_layout と別物になり、
+    # キャッシュの依存の記録が実行の仕方で変わって毎回外れていた、2026-12-13)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import valve_layout
+
+    valve_layout.main()

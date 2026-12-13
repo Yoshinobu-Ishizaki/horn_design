@@ -35,8 +35,13 @@ OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せ�
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
-F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 0.0, -20.0, (16.0, 13.0), (13.0, 34.0)  # 入口 10° → 0°、H (21, 6) → (16, 13)(2026-12-13: (129, 13) 付近の角を緩める。入口の曲線の最小曲げ半径 20.6 → 40.4、B♭ 管 1 と 0.70・2 番管と 0.68)。 中管 2 へ: 出口 −20/−30/−40° → 平面図の最小曲げ半径 79.7/58.4/35.1、−50° 以下は中管より −Y へ出る
-F4_FLAT_TO_Y = -113.0  # 2026-12-13: F 管 3 の谷をやめ、F 管 4 を z 48 のまま F 管 3 の下へ逃がす(芯どうし 13.52、最小曲げ半径 15.5。その前は −10)。F 管 4 を第 4 の口の Z の平面(今は 48)に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
+F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 0.0, -30.0, (16.0, 13.0), (13.0, 34.0)  # 出口 −20° → −30°(F4_PARTS: ベル平面を y −90 近くまで)。 入口 10° → 0°、H (21, 6) → (16, 13)(2026-12-13: (129, 13) 付近の角を緩める。入口の曲線の最小曲げ半径 20.6 → 40.4、B♭ 管 1 と 0.70・2 番管と 0.68)。 中管 2 へ: 出口 −20/−30/−40° → 平面図の最小曲げ半径 79.7/58.4/35.1、−50° 以下は中管より −Y へ出る
+F4_FLAT_TO_Y = None  # 使わない(F4_PARTS へ。2026-12-13 まで −113: z 48 のまま F 管 3 の下へ逃がしていた)
+# F 管 4 を部分に分けて高さを付ける(2026-12-13 ユーザー指示: F 管 3 の上(+Z)を通す。中間はベル平面の中の曲げ)。
+#   A: 第 4 〜 y −10 は z 48(完成とみなす)。B: y −10 〜 −55 でベル平面へ上げる。C: y −55 〜 −90 はベル平面の上。
+#   D: y −90 から上げ、出口の曲線の x 70 で中管 2 の高さに達し、そこから中管 2 までは水平(F 管 3 と交わる所では完全に上)。
+# B の終わり −45/−50/−55/−60 → 最小曲げ半径 14.2/17.6/21.6/26.1。弧は出口 F2_OUT = −30°(y −86)まで。
+F4_PARTS = (-10.0, -55.0, -90.0, 70.0)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
@@ -81,6 +86,13 @@ def _tube(points_and_edges):
 
     path = Wire(points_and_edges)
     return pipe(path, OD) - pipe(path, ID), path
+
+
+def _tube_pieces(edges):
+    """辺ごとに掃引した管を並べる(直線は _tube、曲線は _sweep_tube)。長い芯線を 1 本の Wire で掃引しない(遅く、壊れやすい)。"""
+    from build123d import Compound, Wire
+
+    return Compound([_tube([e])[0] if e.geom_type.name == "LINE" else _sweep_tube(e) for e in edges]), Wire(edges)
 
 
 def v4_to_v3_bb():
@@ -436,9 +448,53 @@ def f_tube_2():
     tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
     entry = Spline(*[tp(v) for v in bp], tangents=[tp(d0), tp(t1)]) if F2_DIP else Bezier(*[tp(v) for v in bz1])
     edges = [Line(tp(e6), tp(s)), entry, ThreePointArc(tp(p1), tp(pm), tp(p2)), Bezier(*[tp(v) for v in bz2]), Line(tp(e), tp(q))]
+    if F4_PARTS is not None:
+        return _tube_pieces(_f4_parts(edges, e6[2], q[2], M))
     if F4_FLAT_TO_Y is None:
         return _tube(edges)
     return _tube(_f4_flat(edges, e6[2], q[2]))
+
+
+def _f4_parts(edges, z0, z1, M):
+    """F 管 4 を部分 A〜E に分けて高さを付け直す(F4_PARTS、2026-12-13 ユーザー指示)。平面図(XY)は edges のまま。
+    A: y が F4_PARTS[0] を切るまで z0。B: そこから y = F4_PARTS[1] まで、z0 からベル平面の高さ zp(x, y) へ 7 次 smootherstep で移る。
+    C: y = F4_PARTS[2] まではベル平面の上。D: そこから出口の曲線の x = F4_PARTS[3] までで、ベル平面から z1(中管 2 の高さ)へ移る。
+    E: 末端の直線の手前まで z1。smootherstep は両端で 3 階微分まで 0 なので、つなぎ目で G2 以上。部分ごとにスプライン(端の接線をそろえる)。"""
+    import numpy as np
+    from build123d import Line, Spline, Wire
+
+    yA, yB, yC, xD = F4_PARTS
+    N, T = M[:3, 2], M[:3, 3]
+    w = Wire(edges)
+    n = 6000
+    X = np.array([tuple(w.position_at(k / n)) for k in range(n + 1)])
+    sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X[:, :2], axis=0), axis=1))]
+    zp = T[2] - (N[0] * (X[:, 0] - T[0]) + N[1] * (X[:, 1] - T[1])) / N[2]
+
+    def g(x):
+        x = np.clip(x, 0.0, 1.0)
+        return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
+
+    def s_y(yv):
+        return sl[int(np.argmax(X[:, 1] < yv))]
+
+    sA, sB, sC = s_y(yA), s_y(yB), s_y(yC)
+    sD = sl[int(np.argmax((X[:, 1] < yC) & (X[:, 0] < xD)))]
+    z = z0 + (zp - z0) * g((sl - sA) / (sB - sA))
+    X[:, 2] = z + (z1 - zp) * g((sl - sC) / (sD - sC))
+    l0 = np.searchsorted(sl, edges[0].length)
+    l1 = np.searchsorted(sl, sl[-1] - edges[-1].length)
+    X[: l0 + 1, 2], X[l1:, 2] = z0, z1
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    cuts = [l0] + [int(np.searchsorted(sl, v)) for v in (sA, sB, sC, sD)] + [l1]
+    tan = [(X[min(k + 1, n)] - X[max(k - 1, 0)]) for k in cuts]
+    tan = [t / np.linalg.norm(t) for t in tan]
+    out = [Line(tp(X[0]), tp(X[l0]))]
+    for (a, b), ta, tb in zip(zip(cuts[:-1], cuts[1:]), tan[:-1], tan[1:]):
+        idx = np.unique(np.linspace(a, b, max(int((sl[b] - sl[a]) / 3.0), 6) + 1).astype(int))  # 3 ごと(5 ごとでは B と C のつなぎで曲げ半径 15.7。点が多すぎると掃引が失敗する)
+        out.append(Spline(*[tp(X[k]) for k in idx], tangents=[tp(ta), tp(tb)]))
+    out.append(Line(tp(X[l1]), tp(X[-1])))
+    return out
 
 
 def _f4_flat(edges, z0, z1):

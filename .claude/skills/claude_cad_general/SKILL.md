@@ -90,6 +90,7 @@ description: 部品・治具・型などの3Dモデルを、OCP CAD Viewer を�
 | 成果物の manifest.json(コミット SHA・バージョン・SHA256) | `scripts/make_manifest.py` |
 | 成果物(STEP/STL)の配布と git 管理(Release 添付、release/ へのコミット) | `references/release.md`(共通仕様 16) |
 | build123d の作り方 | `references/recipes.md` |
+| 計算・表示を速くする(形のキャッシュ、常駐プロセス、距離は芯線の点で近い所だけ、管は辺ごとに掃引) | `references/speedup.md` |
 | 市販部品(MISUMI)の探し方・型番・STEP・BOM | `references/misumi.md` |
 | ボルト穴・ザグリの寸法(NBK) | `references/bolt_holes_nbk.md` |
 | 作業記録・手順書の雛形 | `references/worklog_template.md`、`references/report_template.md` |
