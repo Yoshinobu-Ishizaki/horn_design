@@ -30,7 +30,20 @@ OUT = ROOT / "output/model_a103"
 FOLLOW_X = MT.arg("--follow-x", 0.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
+JOIN_DEG = int(MT.arg("--join-deg", 5))  # つなぎのベジェの次数(7 なら中の自由な点が 2 つ、5 なら 0)。2026-12-14 ユーザー指示(y 43 あたりで折れて見える、制御点を減らす): 7 → 5(曲率の山が 3 → 2)
 X_MIN = MT.arg("--x-min", -75.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える → 中ほどで曲率が 0 になり折れて見えたので緩和して −75(−65 は 0、−70 は R 667、−75 は R 238)
+
+
+def join_ctrl_m(x, j, m=None):
+    """m 次ベジェの G2 のつなぎ(MT.join_ctrl を次数 m に一般化)。x = (a1, a2, b1, b2, 中の自由な点 (m − 5) 個の C からの相対 u, v)。"""
+    m = JOIN_DEG if m is None else m
+    S, ds, ns, ks, E, de, ne, ke = j
+    a1, a2, b1, b2 = x[:4]
+    h0, h1 = ks * m * a1 * a1 / (m - 1), ke * m * b1 * b1 / (m - 1)
+    P1, Pm1 = S + a1 * ds, E - b1 * de
+    C = 0.5 * (S + E)
+    mid = [C + x[4 + 2 * i: 6 + 2 * i] for i in range(m - 5)]
+    return np.array([S, P1, P1 + a2 * ds + h0 * ns, *mid, Pm1 - b2 * de + h1 * ne, Pm1, E])
 
 
 def fit_join_xmin(j, xmin, v_mid=None):
@@ -39,10 +52,16 @@ def fit_join_xmin(j, xmin, v_mid=None):
     −X に最も出る位置を、芯線の y の最大と最小のちょうど中間に)。出発点は条件なしの解(MT.fit_join)。"""
     from scipy.optimize import minimize
 
-    x0 = MT.fit_join("a103_join", *j)
+    x7 = MT.fit_join("a103_join", *j)
+    if JOIN_DEG == 7:
+        x0 = x7
+    else:  # 7 次の解の中の 2 点を、次数に合わせて間引く/補う
+        mids = x7[4:].reshape(2, 2)
+        n = JOIN_DEG - 5
+        x0 = np.r_[x7[:4], (np.array([mids[0] + (mids[1] - mids[0]) * (i + 1) / (n + 1) for i in range(n)]).ravel() if n else [])]
 
     def cost(x):
-        cp = MT.join_ctrl(x, *j)
+        cp = join_ctrl_m(x, j)
         s, k = MT.MP.curv2(cp, 300)
         dk = np.diff(k) / np.maximum(np.diff(s), 1e-9)
         c = 100 * np.abs(k).max() + 30 * float(np.sum(dk**2 * np.diff(s)))
@@ -60,7 +79,7 @@ def fit_join_xmin(j, xmin, v_mid=None):
 
         S, E = j[0], j[4]
         H = float(np.linalg.norm(E - S))
-        bounds = [(0.02 * H, 0.6 * H)] * 4 + [(-0.8 * H, 0.8 * H)] * 4
+        bounds = [(0.02 * H, 0.6 * H)] * 4 + [(-0.8 * H, 0.8 * H)] * (2 * (JOIN_DEG - 5))
         best = differential_evolution(cost, bounds, seed=0, popsize=30, maxiter=1500, tol=1e-10, polish=True, init="sobol",
                                       x0=np.clip(best, [b[0] for b in bounds], [b[1] for b in bounds])).x
         for _ in range(3):
@@ -146,7 +165,7 @@ def main():
     else:
         j = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, c["E2"], c["de"], c["ne"], c["kap"])
         v_lo, v_hi = 0.0, float(c["oe"].pos(np.linspace(c["fe"], c["ft"], 2001))[:, 1].max())  # 芯線の v の最小(太い端の直線)と最大(沿う区間)
-        cp1 = cp2 = MT.join_ctrl(fit_join_xmin(j, X_MIN - T0[0], 0.5 * (v_lo + v_hi)), *j)
+        cp1 = cp2 = join_ctrl_m(fit_join_xmin(j, X_MIN - T0[0], 0.5 * (v_lo + v_hi)), j)
     oe = c["oe"]
     fseg = np.linspace(c["fe"], c["ft"], max(40, int(abs(c["ft"] - c["fe"]) * 140 / (2 * math.pi) * 20)))
     Q = to3(oe.pos(fseg))
@@ -171,6 +190,7 @@ def main():
         _, kj = MT.MP.curv2(cp)
         print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'} "
               f"(largest ccw curvature {kj.max():.2e} at {np.argmax(kj) / (len(kj) - 1):.3f} of the join); "
+              f"curvature peaks {int(((kj[1:-1] < kj[:-2]) & (kj[1:-1] < kj[2:])).sum())} (cw is negative); "
               f"middle (0.3..0.7) curvature min {np.abs(kj)[int(0.3 * len(kj)):int(0.7 * len(kj))].min():.4f} vs max {np.abs(kj).max():.4f}")
     print(f"offset {MT.OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
