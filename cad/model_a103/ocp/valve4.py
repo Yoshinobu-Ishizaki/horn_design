@@ -189,7 +189,8 @@ KNUCKLE_BEND = 45.0  # 曲がった枝管の曲げ角
 KNUCKLE_CORNER = 18.41  # 軸から角までの距離(22.9 → 18.41、2026-12-13 ユーザー指示: 曲げの内側の稜線がケースの外面に当たるまで差し込む。重なりが出始めるのが 18.401(二分法)、+0.01)
 
 
-def bent_knuckle(port: str, toward_deg: float, up: bool = True, ferrule_l: float = 0.0, ferrule_insert: float = 4.0):
+def bent_knuckle(port: str, toward_deg: float, up: bool = True, ferrule_l: float = 0.0, ferrule_insert: float = 4.0,
+                 bend: float = KNUCKLE_BEND, corner: float = KNUCKLE_CORNER, l2: float | None = None):
     """口 port から出る、曲げ角 KNUCKLE_BEND の枝管(model202611 の knuckle と同じ形、外径 12.8 / 内径 12.0)。
     曲げの面を 1 本目の軸まわりにねじって、2 本目(管の入口・出口の軸)の水平成分が toward_deg(valve4 の座標、+X から反時計回り)を向くようにする。
     水平の向きを 1 本目から δ 回すには、ねじる角 φ が tan δ = tan(bend)·cos φ を満たす。up: 2 本目が +Z 側へ上がる。
@@ -205,20 +206,21 @@ def bent_knuckle(port: str, toward_deg: float, up: bool = True, ferrule_l: float
     a = PORTS[port]
     delta = (toward_deg - a + 180.0) % 360.0 - 180.0
     turn = 1 if delta >= 0 else -1
-    c = math.tan(math.radians(abs(delta))) / math.tan(math.radians(KNUCKLE_BEND))
+    c = min(1.0, math.tan(math.radians(abs(delta))) / math.tan(math.radians(bend))) if bend < 90 else 0.0
     assert c <= 1.0, f"{port}: 水平に {delta:g}° 回すには曲げ角が足りない"
     phi = math.degrees(math.acos(c))
     twist = (phi if up else -phi) * turn
-    k = knuckle(KNUCKLE_BEND, d1=KNUCKLE_CORNER, s_start=R_P + 0.6)
+    from knuckle import L2 as L2_STD
+
+    l2 = L2_STD if l2 is None else l2
+    k = knuckle(bend, d1=corner, l2=l2, s_start=R_P + 0.6)
     if ferrule_l:  # 桂(cad/tubes の ferrule)を 2 本目の先に ferrule_insert 差し込む
         from build123d import Plane
 
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/tubes/ocp"))
         from ferrule import ferrule
-        from knuckle import L2
-
-        u2 = (math.cos(math.radians(KNUCKLE_BEND)), math.sin(math.radians(KNUCKLE_BEND)), 0.0)
-        o = tuple(KNUCKLE_CORNER * (i == 0) + (L2 - ferrule_insert) * c for i, c in enumerate(u2))
+        u2 = (math.cos(math.radians(bend)), math.sin(math.radians(bend)), 0.0)
+        o = tuple(corner * (i == 0) + (l2 - ferrule_insert) * c for i, c in enumerate(u2))
         k = Plane(origin=o, z_dir=u2) * ferrule(int(ferrule_l))
     if turn < 0:
         from build123d import Plane

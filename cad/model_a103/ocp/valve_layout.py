@@ -46,6 +46,10 @@ PORT_NO = {1: "bb_out", 2: "bell", 3: "f_out", 4: "bb_in", 5: "mouthpipe", 6: "f
 # 曲がった枝管にする口: 番号 → (2 本目の水平の向き(ワールド、+X から反時計回り)、+Z 側へ上がるか)
 #   5(吹込管から): 入口の軸が -Y を向き、+Z 側へ斜めに上がる(2026-12-13 ユーザー指示)
 BENT = {5: (270.0, True)}
+# 平面の中で曲げて +X へ向ける口: 番号 → (曲げ角、軸から角まで、端面の x(第 4 の中心から))(2026-12-13 ユーザー指示: 2・6 を 60° 曲げて +X、
+# 端面の x は切りよく、桂が 4 被せられる)。角は 5 番と同じく曲げの内側の稜線がケースに当たる手前(重なりが出るのは 18.354、+0.016)。
+# 端面の x: 16 / 16.5 / 17 では 4 被せた桂 L8 がケース(0.67 / 0.50 / 0.03 mm³)や曲がりに当たる → 18(2 本目の直線 8.815)
+BENT_PLANAR = {2: (60.0, 18.37, 18.0), 6: (60.0, 18.37, 18.0)}
 V4_FERRULES = {5: (8.0, 4.0)}  # 桂を付ける曲がった枝管: 番号 → (長さ、差し込み)(5 番に L8、2026-12-13 ユーザー指示)
 
 
@@ -184,6 +188,11 @@ def build(rot_pos: float = 0.0):
             if i in V4_FERRULES:
                 f, _ = V4.bent_knuckle(n, toward - V4_ROT, up, ferrule_l=V4_FERRULES[i][0], ferrule_insert=V4_FERRULES[i][1])
                 parts.append((f"valve4_ferrule_{i}_{n}", T * f))
+        elif i in BENT_PLANAR:
+            bend, corner, ex = BENT_PLANAR[i]
+            l2 = ex - corner * math.cos(math.radians(bend))
+            s, _ = V4.bent_knuckle(n, 0.0 - V4_ROT, True, bend=bend, corner=corner, l2=l2)
+            parts.append((f"valve4_knuckle_{i}_{n}", T * s))
         else:
             parts.append((f"valve4_port_{i}_{n}", T * s))
     import tubes
