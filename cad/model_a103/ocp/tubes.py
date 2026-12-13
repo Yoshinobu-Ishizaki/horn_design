@@ -38,6 +38,7 @@ MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0 
 F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -10.0, (21.0, 6.0), (14.0, 39.0)
 F4_FLAT_TO_Y = -10.0  # F 管 4 を第 4 の口の Z の平面(今は 48)に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
+BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
@@ -238,6 +239,8 @@ def branch2():
     t1, t2, rr = BRANCH2_T
     X[:, 2] += BRANCH2_LIFT * g((t - t1) / rr) * g((t2 - t) / rr)
     path_edges = list(wire.edges())  # 平面の U 字: u_bow の芯線そのまま(BRANCH2_LIFT = 0 のとき)
+    if BRANCH2_Y_DOWN is not None:
+        path_edges = _branch2_flat_then_down(a, b, pitch, LEG)
     a1, b1 = a + [LEG, 0, 0], b + [LEG, 0, 0]
     idx = np.searchsorted(sl, np.linspace(LEG, sl[-1] - LEG, 121))
     pts = [tuple(a1)] + [tuple(X[k]) for k in idx[1:-1]] + [tuple(b1)]
@@ -273,6 +276,37 @@ def branch2():
         solid = Compound(pieces)
     return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path, d_start=ds[0], d_end=ds[-1],
                        l_start=l_start, l_d12=X_END - l_start)
+
+
+def _branch2_flat_then_down(a, b, pitch, leg):
+    """2番管の芯線(2026-12-13 ユーザー指示): 平面図は u_bow(ピッチ = 2 つの端の XY の距離)の U 字。1番管の端の Z の水平面を、
+    芯線の y が BRANCH2_Y_DOWN(F 管 4 の第 4 側の直線の芯線の y のあたり)に来るまで保ち、そこから第 4 の 2 番の端の直線の始点まで
+    7 次 smootherstep で Z を下げる(両端で 3 階微分まで 0、水平と G2 以上)。末端の直線は第 4 の 2 番の高さ。点を取ってスプライン。"""
+    import numpy as np
+    from build123d import Line, Location, Plane, Spline
+
+    from ubows import _UB, u_bow
+
+    pa, pb = np.array([a[0], a[1], 0.0]), np.array([b[0], b[1], 0.0])
+    w = (pb - pa) / np.linalg.norm(pb - pa)
+    pl = Plane(origin=tuple((pa + pb) / 2), x_dir=tuple(w), z_dir=(0.0, 0.0, -1.0 if w[1] > 0 else 1.0))  # 局所 +Y = ワールド +X
+    p2 = float(np.linalg.norm(pb - pa))
+    u_bow(p2, with_solid=False)
+    wire = Location(pl) * _UB[(p2, None, None)][0]
+    n = 4000
+    X = np.array([tuple(wire.position_at(k / n)) for k in range(n + 1)])
+    if np.linalg.norm(X[0, :2] - pa[:2]) > 1e-3:
+        X = X[::-1]
+    sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]
+    s_c = sl[int(np.argmax(X[:, 1] >= BRANCH2_Y_DOWN))]
+    s_e = sl[-1] - leg
+    u = np.clip((sl - s_c) / (s_e - s_c), 0.0, 1.0)
+    X[:, 2] = a[2] + (b[2] - a[2]) * u**4 * (35 - 84 * u + 70 * u**2 - 20 * u**3)
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    a1, b1 = np.array(a) + [leg, 0, 0], np.array(b) + [leg, 0, 0]
+    idx = np.searchsorted(sl, np.linspace(leg, s_e, 241))[1:-1]
+    mid = Spline(tp(a1), *[tp(X[k]) for k in idx], tp(b1), tangents=[(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)])
+    return [Line(tp(a), tp(a1)), mid, Line(tp(b1), tp(b))]
 
 
 def _loft_tube(e, fr, dd, wall):
