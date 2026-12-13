@@ -3,7 +3,7 @@
 5 次 Bézier(両端の 2 つの制御点を直線の上に置く)。制御点の間隔 H0・H1 は、芯線の最小曲げ半径が最大になる値(探した値を書いておく)。
 
 呼び名(2026-12-13 ユーザー指示): B♭ 管 1 = bb_tube_1、B♭ 抜差頭 = 第 1 の B♭ 右の抜差の U 字管、B♭ 管 2 = v1_bb_out_elbow(第 1 につながる L 字)、
-B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)。
+B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)、F 管 2 = f_tube_2(第 4 の 6 番 → F 管抜差の中管 1)。
 
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
@@ -35,6 +35,7 @@ OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せ�
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
+F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -30.0, (21.0, 6.0), (27.0, 12.0)  # f_tube_2
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -238,6 +239,54 @@ def main_aux_tube():
     ee = tuple(q[i] - MAIN_AUX_STRAIGHT * din[i] for i in range(3))
     ctrl = g2_bezier(s, tuple(np.array(d) / np.linalg.norm(d)), ee, din, MAIN_AUX_H0, MAIN_AUX_H1)
     return _tube([Line(e, s), Bezier(*ctrl), Line(ee, q)])
+
+
+def f_tube_2():
+    """F 管 2(2026-12-13 ユーザー指示): 第 4 の 6 番(F 迂回への出口)の枝管の端から、F 管抜差の中管 1(slides.SLIDES["f_slide"] の 1 本目、y −68)の
+    +X 側の端へ、Z 方向に変位のある U 字。ベル平面に収まる区間を大きめに: ベルの曲げ内側の円(半径 137.5)を内側へ F2_OFFSET = 6.4 + 3.6
+    ずらした円(半径 127.5、ベル平面の上)の弧を、ワールドの平面の角度 F2_IN(10°)から F2_OUT(−30°)まで通る(時計回り、40°)。
+    両端に直線 F2_STRAIGHT = 5 以上(6 番側は +X、中管側は −X、中管の端と 1 離す)。直線と円弧の間は 5 次 Bézier で、端の位置・接線・曲率を
+    そろえる(G2。円の側は曲率 1/127.5)。入口・出口の角度は、円弧を長くすると曲げ半径が小さくなる兼ね合いで選んだ
+    (入口 0/10/20/30° → 最小曲げ半径 40.0/20.1/9.6/4.4、出口 −10/−20/−30/−40° → 30.6/24.4/18.9/14.4)。H は 1 刻みで探した値。"""
+    import numpy as np
+    from build123d import Bezier, Line, ThreePointArc
+
+    import bow_plane as BPL
+    import slides
+    import valve_layout as L
+    from make_centerline import RI, geometry
+
+    M = L.bell_matrix()
+    R3, T3 = M[:3, :3], M[:3, 3]
+    c = np.array(geometry(rot_z=L.BELL_ROT_Z)["c"])
+    r = RI - F2_OFFSET
+    k = 1.0 / r
+
+    def circ(world_deg):
+        th = math.radians(world_deg - L.BELL_ROT_Z)  # 設計の座標の角度(傾きの分は小さいので無視して角度を決める)
+        p = np.r_[c + r * np.array([math.cos(th), math.sin(th)]), 0.0]
+        t = np.array([math.sin(th), -math.cos(th), 0.0])  # 時計回り
+        n = -np.array([math.cos(th), math.sin(th), 0.0])  # 円の中心へ
+        return R3 @ p + T3, R3 @ t, R3 @ n
+
+    e6, d0 = L.v4_planar_knuckle_end(6)
+    e6, d0 = np.array(e6), np.array(d0)
+    s = e6 + F2_STRAIGHT * d0
+    (y1, _), x_head, sgn = slides.SLIDES["f_slide"]
+    x_open = x_head - sgn * slides.INNER_LEN
+    q = np.array([x_open - sgn * 1.0, y1, BPL.A * y1 + BPL.B])
+    d1 = np.array([float(sgn), 0.0, 0.0])  # 中管へ入る向き(−X)
+    e = q - F2_STRAIGHT * d1
+    p1, t1, n1 = circ(F2_IN)
+    p2, t2, n2 = circ(F2_OUT)
+    pm, _, _ = circ((F2_IN + F2_OUT) / 2)
+    a0, a1 = F2_H_IN
+    b0, b1 = F2_H_OUT
+    bz1 = [s, s + a0 * d0, s + 2 * a0 * d0, p1 - 2 * a1 * t1 + 1.25 * k * a1 * a1 * n1, p1 - a1 * t1, p1]
+    bz2 = [p2, p2 + b0 * t2, p2 + 2 * b0 * t2 + 1.25 * k * b0 * b0 * n2, e - 2 * b1 * d1, e - b1 * d1, e]
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    return _tube([Line(tp(e6), tp(s)), Bezier(*[tp(v) for v in bz1]), ThreePointArc(tp(p1), tp(pm), tp(p2)),
+                  Bezier(*[tp(v) for v in bz2]), Line(tp(e), tp(q))])
 
 
 def pipe(path, d: float):
