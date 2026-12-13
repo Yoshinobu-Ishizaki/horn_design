@@ -33,7 +33,8 @@ F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
-BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
+BB_INNER1_LEN = 20.0  # B♭ 抜差の中管 1(B♭ 管 1 の側の脚)の長さ。41 → 20(2026-12-14 ユーザー指示: 全長を縮める)
+BB1_H0, BB1_H1 = 26.75, 5.25  # bb_tube_1 の Bézier の制御点の間隔(+X へ張り出さない条件で最小曲げ半径が最大、0.25 刻み)。中管 1 を 20 にして 13.75・4.0(9.57)→ 26.75・5.25(8.28)、2026-12-14
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
 F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 0.0, -30.0, (16.0, 13.0), (13.0, 34.0)  # 出口 −20° → −30°(F4_PARTS: ベル平面を y −90 近くまで)。 入口 10° → 0°、H (21, 6) → (16, 13)(2026-12-13: (129, 13) 付近の角を緩める。入口の曲線の最小曲げ半径 20.6 → 40.4、B♭ 管 1 と 0.70・2 番管と 0.68)。 中管 2 へ: 出口 −20/−30/−40° → 平面図の最小曲げ半径 79.7/58.4/35.1、−50° 以下は中管より −Y へ出る
 F4_FLAT_TO_Y = None  # 使わない(F4_PARTS へ。2026-12-13 まで −113: z 48 のまま F 管 3 の下へ逃がしていた)
@@ -195,7 +196,7 @@ def v1_bb_slide() -> dict:
     return {
         "outer": v1_bb_outer(),
         "inner": Pos(e.X, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # y_b → y_b + inner_len
-        "inner2": Pos(e.X + SLIDE_PITCH, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # もう 1 本の脚(2026-12-13 ユーザー指示)
+        "inner2": Pos(e.X + SLIDE_PITCH, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(BB_INNER1_LEN),  # もう 1 本の脚 = 中管 1(2026-12-13 ユーザー指示)。長さ BB_INNER1_LEN(2026-12-14)
         "ferrule": Pos(e.X, y_b - SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(SLIDE_FERRULE_L)),
         "bow": Pos(e.X + SLIDE_PITCH / 2, y_b, e.Z) * Rot(180, 0, 0) * bow,  # 脚を -Y へ、+X 側へ折り返す
     }
@@ -211,7 +212,8 @@ def bb_tube_1():
 
     _, path = v1_bb_out_elbow()
     e2 = path.end_point()
-    p0 = (e2.X + SLIDE_PITCH, e2.Y, e2.Z)  # 抜差側の端(+Y 向き)
+    y_b = e2.Y - SLIDE_GAP - (OUTER_LEN - OUTER_INSERT - SLIDE_GAP + SLIDE_FERRULE_L - SLIDE_FERRULE_ON_BOW)  # 抜差頭の脚の端(v1_bb_slide と同じ)
+    p0 = (e2.X + SLIDE_PITCH, y_b + BB_INNER1_LEN + SLIDE_GAP, e2.Z)  # 抜差側の端(中管 1 の先から SLIDE_GAP、+Y 向き)。2026-12-14: 中管 1 を BB_INNER1_LEN に縮めた
     s = (p0[0], p0[1] + BB1_STRAIGHT_SLIDE, p0[2])
     q0, d = v4_port(1)
     e = tuple(q0[i] + BB1_STRAIGHT * d[i] for i in range(3))
