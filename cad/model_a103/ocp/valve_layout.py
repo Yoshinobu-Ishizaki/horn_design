@@ -30,7 +30,7 @@ import valve4 as V4  # noqa: E402
 
 PITCH = 35.0
 V1_X = PITCH
-V4_ALONG, V4_SIDE = 30.0, 35.0
+V4_ALONG, V4_SIDE = 30.0, 37.0  # 35 → 37(2026-12-13 ユーザー指示: 第 1 の 2 階の右の桂と、第 4 の 5 番のねじった枝管のすき間が 0.2 程度になるよう 0.5 刻みで +Y へ。37 で 0.124、37.5 で 0.412)
 V4_X, V4_Y = V1_X + V4_ALONG, V4_SIDE
 V4_Z = 34.0 + 17.0 / 2  # 口の平面のワールドの Z(25.5 → 42.5、2026-12-13 ユーザー指示: 第 1〜3 の B♭ 管の階 34 より上。試しに階の間隔 17 の半分だけ上)
 TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第 1 の軸へ向かう向き
@@ -74,6 +74,41 @@ def left_knuckle_plus_y(x0: float, knuckle_name: str):
     return Pos(x0, 0, VR.Z_TOP) * Rot(0, 180, 0) * place_knuckle(45.0, +1, z)
 
 
+# 桂(cad/tubes の ferrule、外径 13.6 / 内径 12.8)を付ける枝管: 植込 → [(枝管の名前、桂の長さ、管に差し込む長さ)]
+#   第 1 の 2 階(B♭ 管の階、Z 34)の右(+X)へ出る枝管に L8(2026-12-13 ユーザー指示)。差し込みは 4(第 4 の口と同じ)
+FERRULES = {"valve1": [("knuckle_L1_135", 8.0, 4.0)]}
+
+
+def knuckle_end(x0: float, knuckle_name: str):
+    """model202611 の枝管(valve_assy の KNUCKLE_LAYOUT のまま)の先の端の、ワールドの点と向き。"""
+    import valve_row as VR
+    from knuckle import D1, L2
+    from valve_assy import KNUCKLE_LAYOUT
+    from valve_case import SPACING, Z_LOW
+
+    lv = int(knuckle_name.split("_L")[1].split("_")[0])
+    ang = float(knuckle_name.rsplit("_", 1)[1])
+    turn = dict(KNUCKLE_LAYOUT)[ang]
+    z = Z_LOW + (lv - 1) * SPACING
+    a2 = math.radians(ang + 45.0 * turn)
+    cx, cy = D1 * math.cos(math.radians(ang)), D1 * math.sin(math.radians(ang))
+    ex, ey = cx + L2 * math.cos(a2), cy + L2 * math.sin(a2)
+    # ユニットの置き方(x → x0 − x、z → Z_TOP − z)
+    return (x0 - ex, ey, VR.Z_TOP - z), (-math.cos(a2), math.sin(a2), 0.0)
+
+
+def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
+    import sys as _s
+
+    from build123d import Plane
+
+    _s.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from ferrule import ferrule
+
+    (ex, ey, ez), d = knuckle_end(x0, knuckle_name)
+    return Plane(origin=(ex - insert * d[0], ey - insert * d[1], ez - insert * d[2]), z_dir=d) * ferrule(int(length))
+
+
 def build(rot_pos: float = 0.0):
     import valve_row as VR  # model202611 の植込の並び(cad/valves)
 
@@ -84,6 +119,8 @@ def build(rot_pos: float = 0.0):
         if name in LEFT_TO_PLUS_Y:
             ks = [left_knuckle_plus_y(VR.VALVES[name], n) if n.endswith("_45") else k for n, k in zip(names, ks)]
         parts += [(f"{name}_{n}", k) for n, k in zip(names, ks)]
+        for kn, fl, ins in FERRULES.get(name, []):
+            parts.append((f"{name}_ferrule_{kn.removeprefix('knuckle_')}", ferrule_on(VR.VALVES[name], kn, fl, ins)))
     T = v4_transform()
     c, _ = V4.case()
     parts += [("valve4_case", T * c), ("valve4_rotor", T * V4.rotor(rot_pos)), ("valve4_cap", T * V4.cap())]
@@ -115,9 +152,11 @@ def main():
         n = PORT_NO[i]
         k = d[f"valve4_knuckle_{i}_{n}"]
         _, phi = V4.bent_knuckle(n, toward - V4_ROT, up)
+        for m in [m for m in d if "_ferrule_" in m]:
+            print(f"  gap to {m}: {k.distance_to(d[m]):.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 
