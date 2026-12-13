@@ -306,6 +306,9 @@ def _b_slides():
     return dict(slides.inner_tubes() + slides.bows())
 
 
+SHOW_ENTRY_RIM_LINE = False  # 吹込管の入口とベルの縁を結ぶ補助線(赤)。2026-12-14 ユーザー指示で消す
+
+
 def _b_mouthpipe_centerline():
     import mouthpipe
 
@@ -348,7 +351,7 @@ def build(rot_pos: float = 0.0):
     src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
     parts.append(("mouthpipe_centerline", _cached("mouthpipe_centerline", _b_mouthpipe_centerline, [(f.name, f.stat().st_mtime_ns) for f in src])))
     mr = mouthpipe.SRC / "mouthpipe_a103.json"
-    if mr.exists():  # 補助線(2026-12-14 ユーザー指示): 吹込管の入口 M とベルの縁の近接点 R を結ぶ直線
+    if SHOW_ENTRY_RIM_LINE and mr.exists():  # 補助線(2026-12-14 ユーザー指示): 吹込管の入口 M とベルの縁の近接点 R を結ぶ直線。同日、消す
         import json
 
         from build123d import Edge, Vector

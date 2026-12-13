@@ -27,6 +27,9 @@ model_paths.add()
 import mouthpipe_try as MT  # noqa: E402
 
 OUT = ROOT / "output/model_a103"
+FOLLOW_X = MT.arg("--follow-x", -40.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)
+# ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
+GUIDE = "--guide" in sys.argv
 
 
 def construct(M, T0, Mp, nrm):
@@ -34,7 +37,7 @@ def construct(M, T0, Mp, nrm):
     real = sys.modules.get("make_centerline")
     sys.modules["make_centerline"] = types.SimpleNamespace(geometry=lambda: {"c": (0.0, 0.0), "ri": 1.0})
     try:
-        return MT.construct(M, T0, Mp, nrm, MT.FOLLOW_X_END, MT.THICK_X_END, MT.OFFSET_OUT)
+        return MT.construct(M, T0, Mp, nrm, FOLLOW_X, MT.THICK_X_END, MT.OFFSET_OUT)
     finally:
         if real is None:
             del sys.modules["make_centerline"]
@@ -101,28 +104,44 @@ def main():
     t3 = lambda t: t[0] * c["e1"] + t[1] * c["e2"]  # noqa: E731
     g = MT.guide(c, T0)
     thA, thB, A2, B2, cpt = g["thA"], g["thB"], g["A2"], g["B2"], g["cpt"]
-    cp1 = MT.join_ctrl(MT.fit_join("a103_join_lo", *g["j1"]), *g["j1"])  # model202611 のキャッシュ(join_lo・join_hi)を上書きしない名前
-    cp2 = MT.join_ctrl(MT.fit_join("a103_join_hi", *g["j2"]), *g["j2"])
+    if GUIDE:
+        cp1 = MT.join_ctrl(MT.fit_join("a103_join_lo", *g["j1"]), *g["j1"])  # model202611 のキャッシュ(join_lo・join_hi)を上書きしない名前
+        cp2 = MT.join_ctrl(MT.fit_join("a103_join_hi", *g["j2"]), *g["j2"])
+    else:
+        j = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, c["E2"], c["de"], c["ne"], c["kap"])
+        cp1 = cp2 = MT.join_ctrl(MT.fit_join("a103_join", *j), *j)
     oe = c["oe"]
     fseg = np.linspace(c["fe"], c["ft"], max(40, int(abs(c["ft"] - c["fe"]) * 140 / (2 * math.pi) * 20)))
     Q = to3(oe.pos(fseg))
     tq = oe.tan(fseg) * (-c["sgn"])
-    edges = [Edge.make_line(Vector(*T0), Vector(*to3(c["S2"]))),
-             Edge.make_bezier(*[Vector(*q) for q in to3(cp1)]),
-             Edge.make_three_point_arc(Vector(*to3(A2)), Vector(*to3(cpt(0.5 * (thA + thB)))), Vector(*to3(B2))),
-             Edge.make_bezier(*[Vector(*q) for q in to3(cp2)]),
-             Edge.make_spline([Vector(*q) for q in Q], tangents=[Vector(*t3(tq[0])), Vector(*t3(tq[-1]))], scale=False),
-             Edge.make_line(Vector(*Q[-1]), Vector(*Mp))]
+    edges = [Edge.make_line(Vector(*T0), Vector(*to3(c["S2"]))), Edge.make_bezier(*[Vector(*q) for q in to3(cp1)])]
+    if GUIDE:
+        edges += [Edge.make_three_point_arc(Vector(*to3(A2)), Vector(*to3(cpt(0.5 * (thA + thB)))), Vector(*to3(B2))),
+                  Edge.make_bezier(*[Vector(*q) for q in to3(cp2)])]
+    edges += [Edge.make_spline([Vector(*q) for q in Q], tangents=[Vector(*t3(tq[0])), Vector(*t3(tq[-1]))], scale=False),
+              Edge.make_line(Vector(*Q[-1]), Vector(*Mp))]
     w = Wire(edges)
     old = import_brep(str(OUT / "mouthpipe202611_centerline.brep")).edges()[-1]
     for nm, e in (("model202611", old), ("a103", edges[-1])):
         t = e.tangent_at(1)
         print(f"entry straight direction ({nm}): XY {math.degrees(math.atan2(t.Y, t.X)):.2f} deg from +X, Z slope {math.degrees(math.asin(t.Z)):.2f} deg")
-    for nm, cp in (("join 1", cp1), ("join 2", cp2)):
+    for nm, cp in (("join 1", cp1), ("join 2", cp2))[: 2 if GUIDE else 1]:
         _, kj = MT.MP.curv2(cp)
         print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'}")
     print(f"offset {MT.OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepLProp import BRepLProp_CLProps
+
+    ks = []
+    for e in edges:
+        cv = BRepAdaptor_Curve(e.wrapped)
+        for u in np.linspace(cv.FirstParameter(), cv.LastParameter(), 200):
+            ks.append(BRepLProp_CLProps(cv, u, 2, 1e-9).Curvature())
+    ks = np.array(ks)
+    dk = np.sign(np.diff(ks[np.abs(np.diff(ks, append=ks[-1])) > 1e-7]))
+    print("curvature: per edge max " + ", ".join(f"{ks[i * 200:(i + 1) * 200].max():.4f}" for i in range(len(edges)))
+          + f"; curvature extrema {int((dk[1:] != dk[:-1]).sum())}")
     print("centerline: " + " + ".join(f"{e.length:.3f}" for e in edges) + f" = {w.length:.3f} (model202611 {src['length']:.3f})")
     export_brep(w, str(OUT / "mouthpipe_a103_centerline.brep"))
     # 補助線(2026-12-14 ユーザー指示で表示): 入口 M とベルの縁の近接点 R を結ぶ直線
