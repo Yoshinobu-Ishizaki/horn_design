@@ -45,7 +45,6 @@ def main():
     bend2 = c_ + (ex_ - c_ * math.cos(math.radians(b_)))  # 第 4 の 2 番(平面で 60° 曲げた枝管: 角まで + l2)
     _, ib = u_bow(tubes.SLIDE_PITCH, with_solid=False)
     _, im = u_bow(slides.MAIN_PITCH, with_solid=False)
-    bb_slide_in = tubes.OUTER_LEN - tubes.OUTER_INSERT - tubes.SLIDE_GAP + (tubes.SLIDE_FERRULE_L - tubes.SLIDE_FERRULE_ON_BOW)
     leg = lambda i: i["curve_len"] + 2 * __import__("ubows").LEG  # noqa: E731
     parts = [
         ("bell", "ベル(リム → 曲げ終わり)", build_wire().length, "make_centerline.build_wire"),
@@ -54,8 +53,8 @@ def main():
         ("v4_bell", "第 4: 2 番(ベル)の枝管 + 弦 + 1 番の枝管", (bend2 - rc) + chord + (stub - rc),
          f"2 番は平面で {b_:g}° 曲げ(角まで {c_:g}、l2 {ex_ - c_ * math.cos(math.radians(b_)):.3f})、1 番はまっすぐ {stub:g}、交点 {rc:.3f}、弦 {chord:.3f}"),
         ("bb_tube_1", "B♭ 管 1", tubes.bb_tube_1()[1].length, "tubes.bb_tube_1 の芯線"),
-        ("bb_slide", "B♭ 抜差(隙間 2 + 中管 2 本 + 抜差頭)", 2 * tubes.SLIDE_GAP + bb_slide_in + tubes.BB_INNER1_LEN + leg(ib),
-         f"隙間 {tubes.SLIDE_GAP:g}×2、中管 2 {bb_slide_in:g}・中管 1 {tubes.BB_INNER1_LEN:g}、u_bow({tubes.SLIDE_PITCH:g}) {leg(ib):.3f}"),
+        ("bb_slide", "B♭ 抜差(隙間 2 + 中管 2 本 + 抜差頭)", 2 * tubes.SLIDE_GAP + 2 * tubes.BB_SLIDE_INNER_LEN + leg(ib),
+         f"隙間 {tubes.SLIDE_GAP:g}×2、中管 {tubes.BB_SLIDE_INNER_LEN:g}×2、u_bow({tubes.SLIDE_PITCH:g}) {leg(ib):.3f}"),
         ("bb_tube_2", "B♭ 管 2(L 字)", tubes.v1_bb_out_elbow()[1].length, "tubes.v1_bb_out_elbow の芯線"),
         ("valves123", "第 1 → 第 2 → 第 3 のローターの通過(B♭ の階、3 回)", 3 * through(K, K), f"枝管 {K:.3f} から各 −{PORT_IN:.3f}、通路 {PORT_LEN:g}"),
         ("bb_tube_3", "B♭ 管 3", tubes.v4_to_v3_bb()[1].length, "tubes.v4_to_v3_bb の芯線"),
