@@ -31,6 +31,9 @@ THICK_X = MT.arg("--thick-x", 15.0)  # 太い端の直線(−Y 側)の左端の 
 FOLLOW_X = MT.arg("--follow-x", 20.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)→ 20(同日、全長を縮める)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
+# 上から(Z 方向から)見て、吹込管がかぶらないように左へ離す点(2026-12-14 ユーザー指示: 第 3 のねじ穴)と、芯線の XY の距離の下限
+# = 吹込管の外半径 6.4(太い側、内径 12 + 板厚 0.4×2)+ 穴の中心から管の外面まで 2(穴の大きさは不明。M3 の穴の半径 1.5 + 0.5 のつもり)
+KEEP_CLEAR = [((-40.0840, -7.1461), 6.4 + 2.0)]
 JOIN_DEG = int(MT.arg("--join-deg", 5))  # つなぎのベジェの次数(7 なら中の自由な点が 2 つ、5 なら 0)。2026-12-14 ユーザー指示(y 43 あたりで折れて見える、制御点を減らす): 7 → 5(曲率の山が 3 → 2)
 X_MIN = MT.arg("--x-min", -55.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える → 中ほどで曲率が 0 になり折れて見えたので緩和して −75(−65 は 0、−70 は R 667、−75 は R 238)→ −55(2026-12-14 ユーザー指示: 両端のつなぎの位置を +X へ 15・20 動かしたのに合わせ、中間部を +X へ 20)
 
@@ -47,7 +50,7 @@ def join_ctrl_m(x, j, m=None):
     return np.array([S, P1, P1 + a2 * ds + h0 * ns, *mid, Pm1 - b2 * de + h1 * ne, Pm1, E])
 
 
-def fit_join_xmin(j, xmin, v_mid=None):
+def fit_join_xmin(j, xmin, v_mid=None, to_xy=None):
     """MT.fit_join と同じ費用(曲率の変化と最大、一方向の曲がり)に、芯線の x(平面の座標)が xmin を下回らない条件を足す。
     v_mid があれば、x が最小になる点の v(平面の座標、ワールドの y と同じ向き)をそこへ寄せる(2026-12-14 ユーザー指示:
     −X に最も出る位置を、芯線の y の最大と最小のちょうど中間に)。出発点は条件なしの解(MT.fit_join)。"""
@@ -70,7 +73,14 @@ def fit_join_xmin(j, xmin, v_mid=None):
         i = int(np.argmin(B[:, 0]))
         over = max(0.0, xmin - float(B[i, 0]))
         mid = 0.0 if v_mid is None else float(B[i, 1]) - v_mid
-        return c + 1e6 * max(float(k.max()), 0.0) + 1e3 * over**2 + 10.0 * mid**2
+        keep = 0.0
+        if to_xy is not None:  # KEEP_CLEAR の点から、上から見た芯線の距離を下限以上に
+            Q = to_xy(B)
+            for (px, py), dmin in KEEP_CLEAR:
+                keep += max(0.0, dmin - float(np.hypot(Q[:, 0] - px, Q[:, 1] - py).min())) ** 2
+                i0 = int(np.argmax(Q[:, 1] >= py))  # 太い端の側から最初に y = py を横切る所: 点の左(−X)を通る
+                keep += max(0.0, float(Q[i0, 0]) - (px - dmin)) ** 2
+        return c + 1e6 * max(float(k.max()), 0.0) + 1e3 * over**2 + 10.0 * mid**2 + 1e4 * keep
 
     best = x0
     for _ in range(4):  # Nelder-Mead を出発点を更新しながら数回
@@ -166,7 +176,12 @@ def main():
     else:
         j = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, c["E2"], c["de"], c["ne"], c["kap"])
         v_lo, v_hi = 0.0, float(c["oe"].pos(np.linspace(c["fe"], c["ft"], 2001))[:, 1].max())  # 芯線の v の最小(太い端の直線)と最大(沿う区間)
-        cp1 = cp2 = join_ctrl_m(fit_join_xmin(j, X_MIN - T0[0], 0.5 * (v_lo + v_hi)), j)
+        to_xy = lambda B: np.c_[T0[0] + B[:, 0] * c["e1"][0] + B[:, 1] * c["e2"][0], T0[1] + B[:, 0] * c["e1"][1] + B[:, 1] * c["e2"][1]]  # noqa: E731
+        cp1 = cp2 = join_ctrl_m(fit_join_xmin(j, X_MIN - T0[0], 0.5 * (v_lo + v_hi), to_xy), j)
+        Q = to_xy(MT.MP.bez(cp1, np.linspace(0, 1, 4001)))
+        for (px, py), dmin in KEEP_CLEAR:
+            k = int(np.argmin(np.hypot(Q[:, 0] - px, Q[:, 1] - py)))
+            print(f"seen from Z: centerline to ({px:g}, {py:g}) {np.hypot(Q[k, 0] - px, Q[k, 1] - py):.3f} (limit {dmin:g}) at {np.round(Q[k], 2).tolist()}")
     oe = c["oe"]
     fseg = np.linspace(c["fe"], c["ft"], max(40, int(abs(c["ft"] - c["fe"]) * 140 / (2 * math.pi) * 20)))
     Q = to3(oe.pos(fseg))
