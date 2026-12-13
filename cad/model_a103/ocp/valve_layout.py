@@ -139,10 +139,11 @@ def build(rot_pos: float = 0.0):
             parts.append((f"valve4_port_{i}_{n}", T * s))
     import tubes
 
-    parts += [("tube_v4_4_to_v3_bb", tubes.v4_to_v3_bb()[0]), ("tube_v4_3_to_v3_f", tubes.v4_to_v3_f()[0]),
-              ("tube_v1_bb_out_elbow", tubes.v1_bb_out_elbow()[0])]
+    # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭
+    parts += [("bb_tube_3", tubes.v4_to_v3_bb()[0]), ("tube_v4_3_to_v3_f", tubes.v4_to_v3_f()[0]),
+              ("bb_tube_2", tubes.v1_bb_out_elbow()[0]), ("bb_tube_1", tubes.bb_tube_1()[0])]
     sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
-    parts += [("valve1_bb_inner_tube", sl["inner"]), ("valve1_bb_inner_tube_2", sl["inner2"]), ("valve1_bb_bow", sl["bow"])]
+    parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     return parts
 
 

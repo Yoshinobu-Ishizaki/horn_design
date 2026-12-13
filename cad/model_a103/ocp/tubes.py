@@ -2,6 +2,9 @@
 (2026-12-13: 口の枝管と 1 本続きにしたら、枝管の出口の境界線が見えなくなった、ユーザー指摘)。曲がる所は、両端の直線と G2 連続の
 5 次 Bézier(両端の 2 つの制御点を直線の上に置く)。制御点の間隔 H0・H1 は、芯線の最小曲げ半径が最大になる値(探した値を書いておく)。
 
+呼び名(2026-12-13 ユーザー指示): B♭ 管 1 = bb_tube_1、B♭ 抜差頭 = 第 1 の B♭ 右の抜差の U 字管、B♭ 管 2 = v1_bb_out_elbow(第 1 につながる L 字)、
+B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)。
+
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
 - v4_to_v3_f(): 第 4 の 3 番(F からの回収口、120°)→ 第 3 の 1 階(F 管の階、Z 17)の左の枝管の先。第 4 側の直線 5、第 3 側の直線 5、
@@ -29,6 +32,7 @@ H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲
 F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
+BB1_STRAIGHT, BB1_H0, BB1_H1 = 5.0, 3.0, 12.0  # bb_tube_1: 両端の直線、Bézier の制御点の間隔
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 35.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ
 
 
@@ -168,6 +172,22 @@ def v1_bb_slide() -> dict:
         "ferrule": Pos(e.X, y_b - SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(SLIDE_FERRULE_L)),
         "bow": Pos(e.X + SLIDE_PITCH / 2, y_b, e.Z) * Rot(180, 0, 0) * bow,  # 脚を -Y へ、+X 側へ折り返す
     }
+
+
+def bb_tube_1():
+    """B♭ 管 1(2026-12-13 ユーザー指示の呼び名): B♭ 抜差頭のもう 1 本の脚の中管の先から、第 4 の 1 番の口(B♭ 迂回からの回収口、+X 向き)へ。
+    抜差側の端は B♭ 管 2 の先と同じ(中管の端から SLIDE_GAP、+Y 向き)。両端に直線 5、間は G2 の 5 次 Bézier(H 3・12、0.5 刻みで探した。
+    最小曲げ半径 8.18。x の差が 11 しかないので大きくできない)。"""
+    from build123d import Bezier, Line
+
+    _, path = v1_bb_out_elbow()
+    e2 = path.end_point()
+    p0 = (e2.X + SLIDE_PITCH, e2.Y, e2.Z)  # 抜差側の端(+Y 向き)
+    s = (p0[0], p0[1] + BB1_STRAIGHT, p0[2])
+    q0, d = v4_port(1)
+    e = tuple(q0[i] + BB1_STRAIGHT * d[i] for i in range(3))
+    ctrl = g2_bezier(s, (0.0, 1.0, 0.0), e, tuple(-c for c in d), BB1_H0, BB1_H1)
+    return _tube([Line(p0, s), Bezier(*ctrl), Line(e, q0)])
 
 
 def pipe(path, d: float):
