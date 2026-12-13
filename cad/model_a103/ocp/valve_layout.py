@@ -112,15 +112,26 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
     return Plane(origin=(ex - insert * d[0], ey - insert * d[1], ez - insert * d[2]), z_dir=d) * ferrule(int(length))
 
 
+BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
+
+
 def bell_parts():
     """ベル - 1番管組立(bell03)を、model202611 と同じ所に置く(2026-12-13 ユーザー指示: まずは model202611 と同じ様に)。
     第 1〜3 植込の座標が model202611 と同じなので、変換もそのまま: bell_place.placed_manual(BELL_X, BELL_B, BELL_C) のあと、
-    ベル芯線の +Y の最高点の接線まわりに TILT_DEG(cad/bellscrew/ocp/assy_with_valves.py の setup と同じ)。"""
+    ベル芯線の +Y の最高点の接線まわりに TILT_DEG(cad/bellscrew/ocp/assy_with_valves.py の setup と同じ)。
+    Z 軸まわりの回転は BELL_ROT_Z = 5°(model202611 は 15°。2026-12-13 ユーザー指示)。曲げ内側の円の中心 (5, −60, 48) は同じ。"""
     import bell_place as BP
     from shape_cache import cached
 
+    import numpy as np
+    from make_centerline import geometry
+
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
-    _, _, M, _ = BP.placed_manual(BP.BELL_B, BP.BELL_C, BP.BELL_X)
+    # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は ASSEMBLY_ROT_Z = 15°)
+    a = math.radians(BELL_ROT_Z)
+    c = geometry()["c"]
+    cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
+    M = np.array([[math.cos(a), -math.sin(a), 0, BP.BELL_X - cx], [math.sin(a), math.cos(a), 0, BP.BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(info["branch"], M))]
