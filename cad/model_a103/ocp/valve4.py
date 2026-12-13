@@ -187,6 +187,37 @@ def stubs():
     return out
 
 
+KNUCKLE_BEND = 45.0  # 曲がった枝管の曲げ角
+KNUCKLE_CORNER = R_OUT + 6.4 + 0.5  # 軸から角までの距離(角の球(半径 6.4)がケースの外面から 0.5 離れる)
+
+
+def bent_knuckle(port: str, toward_deg: float, up: bool = True):
+    """口 port から出る、曲げ角 KNUCKLE_BEND の枝管(model202611 の knuckle と同じ形、外径 12.8 / 内径 12.0)。
+    曲げの面を 1 本目の軸まわりにねじって、2 本目(管の入口・出口の軸)の水平成分が toward_deg(valve4 の座標、+X から反時計回り)を向くようにする。
+    水平の向きを 1 本目から δ 回すには、ねじる角 φ が tan δ = tan(bend)·cos φ を満たす。up: 2 本目が +Z 側へ上がる。"""
+    import sys
+    from pathlib import Path
+
+    from build123d import Rot
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/valves/ocp"))
+    from knuckle import knuckle
+
+    a = PORTS[port]
+    delta = (toward_deg - a + 180.0) % 360.0 - 180.0
+    turn = 1 if delta >= 0 else -1
+    c = math.tan(math.radians(abs(delta))) / math.tan(math.radians(KNUCKLE_BEND))
+    assert c <= 1.0, f"{port}: 水平に {delta:g}° 回すには曲げ角が足りない"
+    phi = math.degrees(math.acos(c))
+    twist = (phi if up else -phi) * turn
+    k = knuckle(KNUCKLE_BEND, d1=KNUCKLE_CORNER, s_start=R_P + 0.6)
+    if turn < 0:
+        from build123d import Plane
+
+        k = k.mirror(Plane.XZ)
+    return Rot(0, 0, a) * Rot(twist, 0, 0) * k, phi
+
+
 def check(rot: float) -> None:
     """通路どうしの肉と、つながっていない口とのすき間(ローターの外面の上)。"""
     from build123d import Align, Cone, Cylinder, Plane, Pos, Vector

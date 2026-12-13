@@ -39,6 +39,13 @@ TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第
 V4_ROT = 180.0 - V4.PORTS["bb_in"]
 
 
+# 第 4 の口の番号(2026-12-13 ユーザー指示): +X を向く口が 1、そこから反時計回りに 2, 3, …, 6。
+PORT_NO = {1: "bb_out", 2: "bell", 3: "f_out", 4: "bb_in", 5: "mouthpipe", 6: "f_in"}
+# 曲がった枝管にする口: 番号 → (2 本目の水平の向き(ワールド、+X から反時計回り)、+Z 側へ上がるか)
+#   5(吹込管から): 入口の軸が -Y を向き、+Z 側へ斜めに上がる(2026-12-13 ユーザー指示)
+BENT = {5: (270.0, True)}
+
+
 def v4_transform():
     from build123d import Pos, Rot
 
@@ -80,7 +87,15 @@ def build(rot_pos: float = 0.0):
     T = v4_transform()
     c, _ = V4.case()
     parts += [("valve4_case", T * c), ("valve4_rotor", T * V4.rotor(rot_pos)), ("valve4_cap", T * V4.cap())]
-    parts += [(f"valve4_port_{n}", T * s) for n, s in V4.stubs().items()]
+    no_of = {v: k for k, v in PORT_NO.items()}
+    for n, s in V4.stubs().items():
+        i = no_of[n]
+        if i in BENT:
+            toward, up = BENT[i]
+            s, _ = V4.bent_knuckle(n, toward - V4_ROT, up)
+            parts.append((f"valve4_knuckle_{i}_{n}", T * s))
+        else:
+            parts.append((f"valve4_port_{i}_{n}", T * s))
     return parts
 
 
@@ -94,7 +109,14 @@ def main():
     v4 = dict(parts)["valve4_case"]
     print(f"valve 4 at ({V4_X:g}, {V4_Y:g}), ports plane Z {V4_Z:g}, rot {V4_ROT:.3f}; valve 1 to valve 4 axis distance {math.hypot(V4_X - V1_X, V4_Y):.3f}, "
           f"case-to-case gap {v1.distance_to(v4):.3f}")
-    print("port directions (world, deg from +X):", {n: round(a, 1) for n, a in port_world_angles().items()})
+    print("port directions (world, deg from +X):", {f"{k} {n}": round(port_world_angles()[n], 1) for k, n in PORT_NO.items()})
+    d = dict(parts)
+    for i, (toward, up) in BENT.items():
+        n = PORT_NO[i]
+        k = d[f"valve4_knuckle_{i}_{n}"]
+        _, phi = V4.bent_knuckle(n, toward - V4_ROT, up)
+        near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
+        print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
     col = ["#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
