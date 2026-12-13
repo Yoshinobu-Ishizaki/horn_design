@@ -188,7 +188,7 @@ def stubs():
 
 
 KNUCKLE_BEND = 45.0  # 曲がった枝管の曲げ角
-KNUCKLE_CORNER = R_OUT + 6.4 + 0.5  # 軸から角までの距離(角の球(半径 6.4)がケースの外面から 0.5 離れる)
+KNUCKLE_CORNER = 18.41  # 軸から角までの距離(22.9 → 18.41、2026-12-13 ユーザー指示: 曲げの内側の稜線がケースの外面に当たるまで差し込む。重なりが出始めるのが 18.401(二分法)、+0.01)
 
 
 def bent_knuckle(port: str, toward_deg: float, up: bool = True):
