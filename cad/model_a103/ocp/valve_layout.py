@@ -232,6 +232,9 @@ def branch1_wall():
     return bwall
 
 
+F3_CENTERLINE_ONLY = True  # F 管 3 を芯線だけ表示する
+
+
 def _cached(tag: str, fn, params=()):
     """部品をキャッシュ(shape_cache、output/cache/)から読む。作るときに実際に使った関数のソース・値が変わったときだけ作り直す
     (2026-12-13 ユーザー指示: 表示を速く)。"""
@@ -295,7 +298,12 @@ def build(rot_pos: float = 0.0):
     parts += bell_parts()
     parts.append(("branch2", _cached("branch2", lambda: tubes.branch2()[0])))  # 2 番管
     parts += list(_cached("slides", lambda: dict(slides.inner_tubes() + slides.bows())).items())
-    for name, fn in (("main_aux_tube", tubes.main_aux_tube), ("f_tube_2", tubes.f_tube_2), ("f_tube_3", tubes.f_tube_3)):
+    if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
+        parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", lambda: tubes.f_tube_3()[1])))
+    rest = (("main_aux_tube", tubes.main_aux_tube), ("f_tube_2", tubes.f_tube_2))
+    if not F3_CENTERLINE_ONLY:
+        rest += (("f_tube_3", tubes.f_tube_3),)
+    for name, fn in rest:
         parts.append((name, _cached(name, lambda fn=fn: fn()[0])))
     return parts
 
