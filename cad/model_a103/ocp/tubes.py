@@ -48,6 +48,7 @@ F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げ�
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 100.0, (17.5, 25.0)  # f_tube_3(2026-12-13: F の中管 1 を +X へ 15 伸ばし、edge1 の +X への張り出しを小さく。合流 s 75/100/125 で最小曲げ半径 20 以上の張り出しの最小 x 81.2/76.8/76.3 → s 100、x 76.8、最小曲げ半径 21.1。その前は s 75・32.5・20)
+F3_SPLIT_X = 17.5  # F 管 3 を 2 つの部品に分ける x(O の先の直線の上、2026-12-13 ユーザー指示)。第 1 側が 3A、F の中管 1 側が 3B
 F3_V1_STRAIGHT = 10.0  # 第 1 の F 右の枝管の出口から出す直線(30 → 10、2026-12-13 ユーザー指示)
 F3_DIP, F3_DIP_U = 0.0, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷。0 = なし(2026-12-13 ユーザー指示: うねりをやめ、F 管 4 を逃がす。その前は 6.5)
 F3_LEAVE_X, F3_C_END, F3_C_H = -32.169, (0.0, -44.35), (32.5, 35.0)  # f_tube_3: 1番管から離れる x、C 字の終わり、H
@@ -637,13 +638,26 @@ def f_tube_3():
     xd = np.array([1.0, 0.0, 0.0])
     ha, hc = F3_C2_H  # 左右対称: 端から 1 つ目の制御点まで ha、2 つ目まで hc(どちらも端の直線の上なので端の曲率 0、G2)
     cc = Bezier(*[tp(v) for v in (ua, ua + ha * xd, ua + hc * xd, q1 + hc * xd, q1 + ha * xd, q1)])
-    tail = [Line(tp(pe), tp(ua)), cc, Line(tp(q1), tp(e1))]
+    # 2026-12-13 ユーザー指示: 製作しやすいよう O の先の直線を x = F3_SPLIT_X で切って 2 つの部品に(第 1 に近い方が F 管 3A)
+    pc = np.array([F3_SPLIT_X, pe[1], pe[2]])
+    tail = [Line(tp(pe), tp(pc)), Line(tp(pc), tp(ua)), cc, Line(tp(q1), tp(e1))]
     edges = [Line(tp(p0), tp(s0)), join, along, cbend] + tail
     # MakePipe はこの長いスプラインで遅く、形も不正になったので、曲線の辺は芯線に垂直な円のロフトで作る(2番管と同じ)
     from build123d import Compound, Wire
 
     pieces = [_tube([e])[0] if e.geom_type.name == "LINE" else _sweep_tube(e) for e in edges]
     return Compound(pieces), Wire(edges)
+
+
+def f_tube_3_parts() -> dict:
+    """F 管 3 を x = F3_SPLIT_X(O の先の直線の上)で切った 2 つの部品(2026-12-13 ユーザー指示)。
+    F 管 3A: 切れ目から U 字を通って第 1 の F 右の枝管まで。F 管 3B: F の中管 1 から切れ目まで。"""
+    from build123d import Compound
+
+    sol, w = f_tube_3()
+    pieces = list(sol)
+    k = next(i for i, e in enumerate(w.edges()) if e.geom_type.name == "LINE" and abs(e.position_at(1.0).X - F3_SPLIT_X) < 1e-6)
+    return {"f_tube_3a": Compound(pieces[k + 1 :]), "f_tube_3b": Compound(pieces[: k + 1])}
 
 
 def f_tube_3_v1():

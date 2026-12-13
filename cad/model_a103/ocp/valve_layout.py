@@ -232,7 +232,7 @@ def branch1_wall():
     return bwall
 
 
-F3_CENTERLINE_ONLY = True  # F 管 3 を芯線だけ表示する
+F3_CENTERLINE_ONLY = False  # F 管 3 を芯線だけ表示する(2026-12-13 管に戻した)
 
 
 def _cached(tag: str, fn, params=()):
@@ -306,6 +306,12 @@ def _b_slides():
     return dict(slides.inner_tubes() + slides.bows())
 
 
+def _b_f3_parts():
+    import tubes
+
+    return tubes.f_tube_3_parts()
+
+
 def _b_f3_centerline():
     import tubes
 
@@ -328,9 +334,10 @@ def build(rot_pos: float = 0.0):
     parts += list(_cached("slides", _b_slides).items())
     if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
         parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", _b_f3_centerline)))
-    rest = [("main_aux_tube", "main_aux_tube"), ("f_tube_2", "f_tube_2")] + ([] if F3_CENTERLINE_ONLY else [("f_tube_3", "f_tube_3")])
-    for name, fn in rest:
+    for name, fn in (("main_aux_tube", "main_aux_tube"), ("f_tube_2", "f_tube_2")):
         parts.append((name, _cached(name, partial(_b_tube, fn))))
+    if not F3_CENTERLINE_ONLY:  # F 管 3 は x 17.5 で 3A(第 1 側)・3B に分けた部品で(2026-12-13 ユーザー指示)
+        parts += list(_cached("f_tube_3_parts", _b_f3_parts).items())
     return parts
 
 
