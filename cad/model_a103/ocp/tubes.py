@@ -3,7 +3,7 @@
 5 次 Bézier(両端の 2 つの制御点を直線の上に置く)。制御点の間隔 H0・H1 は、芯線の最小曲げ半径が最大になる値(探した値を書いておく)。
 
 呼び名(2026-12-13 ユーザー指示): B♭ 管 1 = bb_tube_1、B♭ 抜差頭 = 第 1 の B♭ 右の抜差の U 字管、B♭ 管 2 = v1_bb_out_elbow(第 1 につながる L 字)、
-B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)、F 管 4 = f_tube_2(第 4 の 6 番 → F 管抜差の中管 1。2026-12-13 に F 管 4 と命名)。
+B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)、F 管 3 = f_tube_3(F 管抜差の中管 1 → 1番管の内側を 1 回転 → (この先は未定)第 1 の F 右)、F 管 4 = f_tube_2(第 4 の 6 番 → F 管抜差の中管 1。2026-12-13 に F 管 4 と命名)。
 
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
@@ -40,6 +40,7 @@ F4_FLAT_TO_Y = -10.0  # F 管 4 を第 4 の口の Z の平面(今は 48)に留�
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
+F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -432,6 +433,75 @@ def _f4_flat(edges, z0, z1):
     mid = Spline(tp(p0), *[tp(X[k]) for k in idx], tp(p1), tangents=[tp(edges[0].tangent_at(1.0)), tp(edges[-1].tangent_at(0.0))])
     a0, a1 = edges[0].position_at(0.0), edges[-1].position_at(1.0)
     return [Line(tp((a0.X, a0.Y, z0)), tp(p0)), mid, Line(tp(p1), tp((a1.X, a1.Y, z1)))]
+
+
+def branch1_inner_offset(gap: float, n: int = 3000):
+    """1番管の芯線を、ベル平面の中で 1番管の輪の内側へ(1番管の外半径 + gap + 管の外半径 6.4)ずらした点列(ワールド)と、1番管の芯線の長さ。"""
+    import numpy as np
+
+    import valve_layout as L  # 先に(bell03 のパスを足す)
+
+    import bell03_surface as BS  # noqa: I001
+    from make_mensur import X_END, diameter
+
+    M = L.bell_matrix()
+    R3, T3 = M[:3, :3], M[:3, 3]
+    w = L.branch1_wire()
+    sl = np.linspace(0.0, w.length, n + 1)
+    P = np.array([tuple(w.position_at(k / n)) for k in range(n + 1)]) @ R3.T + T3
+    r1 = diameter(np.minimum(BS.centerline().length + sl, X_END)) / 2 + 0.4
+    T = np.gradient(P, sl, axis=0)
+    T /= np.linalg.norm(T, axis=1)[:, None]
+    N = np.cross(R3[:, 2], T)  # ベル平面の中の法線
+    if np.mean(np.einsum("ij,ij->i", N, np.array([0.0, -90.0, P[:, 2].mean()]) - P)) < 0:
+        N = -N  # 輪の内側へ
+    return P + N * (r1 + gap + OD / 2)[:, None], sl
+
+
+def f_tube_3():
+    """F 管 3(2026-12-13 ユーザー指示、まず 1 回転まで): F 管抜差の中管 1(+Y 側、y −72)の +X の端から 1 離して +X へ直線 F3_STRAIGHT、
+    Z を下げながら右下(−Y)へ曲がり、1番管の内側に沿って(表面の距離 F3_GAP = 2、ベル平面の中、branch1_inner_offset)−X へ進み、
+    左端を回って +X へ戻る(上から見て横にした Q 字、+X を右に見て時計回り。1番管と同じ向き)。出発点の x まで来たところで止める。
+    つなぎは G2 の 5 次 Bézier(直線 → 沿う曲線の 1番管の芯線の長さ F3_JOIN_S の点。端の曲率をそろえる)。合流の位置と H は
+    1番管との表面の距離 2 以上で最小曲げ半径が最大になるよう探した(s 0/25/50/75/100/125 → 10.1/18.2/25.7/30.9/33.2/34.3。
+    沿う曲線そのものの最小曲げ半径は 29.8)。"""
+    import numpy as np
+    from build123d import Bezier, Line, Spline
+
+    import bow_plane as BPL
+    import slides
+
+    (y1, _), x_head, sgn = slides.SLIDES["f_slide"]
+    x_open = x_head - sgn * slides.INNER_LEN
+    z1 = BPL.A * y1 + BPL.B
+    p0 = np.array([x_open - sgn * 1.0, y1, z1])
+    d0 = np.array([-float(sgn), 0.0, 0.0])  # +X
+    s0 = p0 + F3_STRAIGHT * d0
+    Q, sl = branch1_inner_offset(F3_GAP)
+    h = sl[1]
+    k = int(round(F3_JOIN_S / h))
+    e = Q[k]
+    t1 = (Q[k + 1] - Q[k - 1]) / (2 * h)
+    acc = (Q[k + 1] - 2 * Q[k] + Q[k - 1]) / h**2
+    tn = np.linalg.norm(t1)
+    tt = t1 / tn
+    kv = (acc - np.dot(acc, tt) * tt) / tn**2
+    a0, a1 = F3_H
+    bz = [s0, s0 + a0 * d0, s0 + 2 * a0 * d0, e - 2 * a1 * tt + 1.25 * a1 * a1 * kv, e - a1 * tt, e]
+    # 沿う曲線: 合流点から、上側で +X へ戻って x が出発点の x を超えるまで
+    top = np.where((np.arange(len(Q)) > k) & (Q[:, 1] > -80.0) & (Q[:, 0] >= p0[0]) & (np.gradient(Q[:, 0]) > 0))[0]
+    k_end = int(top[0])
+    idx = list(range(k, k_end, 10)) + [k_end]
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    te = (Q[k_end + 1] - Q[k_end - 1])
+    along = Spline(*[tp(Q[i]) for i in idx], tangents=[tp(tt), tp(te / np.linalg.norm(te))])
+    edges = [Line(tp(p0), tp(s0)), Bezier(*[tp(v) for v in bz]), along]
+    # MakePipe はこの長いスプラインで遅く、形も不正になったので、曲線の辺は芯線に垂直な円のロフトで作る(2番管と同じ)
+    from build123d import Compound, Wire
+
+    pieces = [_tube([edges[0]])[0]] + [_loft_tube(e, np.linspace(0, 1, int(e.length / 3) + 2), np.full(int(e.length / 3) + 2, ID), (OD - ID) / 2)
+                                       for e in edges[1:]]
+    return Compound(pieces), Wire(edges)
 
 
 def pipe(path, d: float):
