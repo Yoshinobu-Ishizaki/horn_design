@@ -97,22 +97,54 @@ def curve_points(pitch, h, rc=RC):
     return pts, ss, kk, p, (a, rt)
 
 
-def _spline(pitch, h, rc):
-    """点列 → B スプライン曲線(0.45 mm 間隔、次数 3〜6、C2、許容 1e-5)。戻り値: (曲線, 点列, s, κ, 解, 幾何の解)。"""
-    from OCP.collections import Array1_gp_Pnt
-    from OCP.GeomAPI import GeomAPI_PointsToBSpline
-    from OCP.GeomAbs import GeomAbs_Shape
+N_POLES = 10  # U の曲がりの B スプラインの制御点の数(5 次、左右対称)。2026-12-13: 点列を許容 1e-5 で通していた(制御点 75〜119)ため、
+# 数値積分の細かな誤差まで拾って曲率が波打っていた(曲率の増減の入れ替わり 59〜103 回 → 10 点で 3〜7 回、元の曲線とのずれ 0.1 以下)
+
+
+def fit_symmetric(pts, ss, pitch, n=N_POLES, deg=5):
+    """点列(左の直線の端 → 頂点 → 右の直線の端、x は左右対称)に、制御点 n 個の 5 次 B スプラインを最小二乗で当てはめる。
+    パラメータは弧長、節点は等間隔。制御点は左右対称(x → −x)にそろえ、両端の 3 つは直線の上(x = ∓P/2)に置く
+    (端の曲率 0、直線と G2)。戻り値は Geom_BSplineCurve。"""
+    from OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+    from OCP.Geom import Geom_BSplineCurve
     from OCP.gp import gp_Pnt
+    from scipy.interpolate import BSpline
+
+    u = ss / ss[-1]
+    kn = np.r_[np.zeros(deg + 1), np.linspace(0.0, 1.0, n - deg + 1)[1:-1], np.ones(deg + 1)]
+    A = BSpline.design_matrix(u, kn, deg).toarray()
+    base = np.zeros((n, 2))
+    base[0], base[-1] = (-pitch / 2, LEG), (pitch / 2, LEG)
+    base[1:3, 0], base[n - 3 : n - 1, 0] = -pitch / 2, pitch / 2
+    cols = []
+    for i in range(1, (n + 1) // 2):
+        j = n - 1 - i
+        for comp in (0, 1):
+            if (comp == 0 and i in (1, 2)) or (comp == 0 and i == j):
+                continue
+            v = np.zeros((n, 2))
+            v[i, comp] = 1.0
+            v[j, comp] = -1.0 if (comp == 0 and j != i) else 1.0
+            cols.append(v)
+    M = np.stack([(A @ c).reshape(-1) for c in cols], axis=1)
+    x, *_ = np.linalg.lstsq(M, (pts - A @ base).reshape(-1), rcond=None)
+    C = base + sum(xi * c for xi, c in zip(x, cols))
+    poles = Array1_gp_Pnt(1, n)
+    for i, (px, py) in enumerate(C, start=1):
+        poles.SetValue(i, gp_Pnt(float(px), float(py), 0.0))
+    uk, mu = np.unique(kn, return_counts=True)
+    K, Mu = Array1_double(1, len(uk)), Array1_int(1, len(uk))
+    for i, (a_, b_) in enumerate(zip(uk, mu), start=1):
+        K.SetValue(i, float(a_))
+        Mu.SetValue(i, int(b_))
+    return Geom_BSplineCurve(poles, K, Mu, deg)
+
+
+def _spline(pitch, h, rc):
+    """点列 → B スプライン曲線(制御点 N_POLES 個の 5 次、左右対称、fit_symmetric)。戻り値: (曲線, 点列, s, κ, 解, 幾何の解)。"""
 
     pts, ss, kk, p, geo = curve_points(pitch, h, rc)
-    n_pts = max(300, int(ss[-1] / 0.45))
-    idx = np.linspace(0, len(pts) - 1, n_pts + 1).astype(int)
-    q = pts[idx].copy()
-    q[0], q[-1] = (-pitch / 2, LEG), (pitch / 2, LEG)
-    arr = Array1_gp_Pnt(1, len(q))
-    for i, (x, y) in enumerate(q, start=1):
-        arr.SetValue(i, gp_Pnt(float(x), float(y), 0.0))
-    crv = GeomAPI_PointsToBSpline(arr, 3, 6, GeomAbs_Shape.GeomAbs_C2, 1e-5).Curve()
+    crv = fit_symmetric(pts, ss, pitch)
     return crv, pts, ss, kk, p, geo
 
 
@@ -188,23 +220,12 @@ def _similar(P):
     曲率は SIMILAR_TO/P 倍(最小曲げ半径 21.61·P/50、高さ 25·P/50)。直線 LEG は 5 のまま。"""
     from build123d import Edge, Wire
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
-    from OCP.collections import Array1_gp_Pnt
-    from OCP.GeomAPI import GeomAPI_PointsToBSpline
-    from OCP.GeomAbs import GeomAbs_Shape
-    from OCP.gp import gp_Pnt
 
     _, base = u_bow(SIMILAR_TO, with_solid=False)
     f = P / SIMILAR_TO
     pts = np.column_stack([base["pts"][:, 0] * f, LEG + (base["pts"][:, 1] - LEG) * f])
     ss, kk = base["s"] * f, base["k"] / f
-    n_pts = max(300, int(ss[-1] / 0.45))
-    idx = np.linspace(0, len(pts) - 1, n_pts + 1).astype(int)
-    q = pts[idx].copy()
-    q[0], q[-1] = (-P / 2, LEG), (P / 2, LEG)
-    arr = Array1_gp_Pnt(1, len(q))
-    for i, (x, y) in enumerate(q, start=1):
-        arr.SetValue(i, gp_Pnt(float(x), float(y), 0.0))
-    crv = GeomAPI_PointsToBSpline(arr, 3, 6, GeomAbs_Shape.GeomAbs_C2, 1e-5).Curve()
+    crv = fit_symmetric(pts, ss, P)
     km = spline_kmax(crv)
     e2 = Edge(BRepBuilderAPI_MakeEdge(crv).Edge())
     wire = Wire([Edge.make_line((-P / 2, 0, 0), (-P / 2, LEG, 0)), e2, Edge.make_line((P / 2, LEG, 0), (P / 2, 0, 0))])

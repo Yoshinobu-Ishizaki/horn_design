@@ -284,13 +284,18 @@ def branch2():
         dd = diameter(np.minimum(l_start + s_at + ss, X_END))
         if e.geom_type.name == "LINE":
             w, _ = variable_pipe_wall(Wire([e]), ss, dd, BP.WALL, method="sweep")
-        else:  # 241 点のスプラインでは法則の掃引(MakePipeShell)が失敗したが、41 点で引き直すと通る(ずれ 0.019、2026-12-13)。
+        else:  # 芯線は 41 点・scale=False のスプライン(_branch2_flat_then_down)。241 点では法則の掃引(MakePipeShell)が失敗し、
+            # 41 点で引き直したもの(scale=True)は端にループ(最小曲げ半径 4.0)ができて歪んでいた(2026-12-13)。
             # 通らなければ、芯線に垂直な円のロフト(継ぎ目がねじれて線がうねって見える)
-            from build123d import Spline
+            # 曲がりの始まりは直線と G2 で曲率 0 なので、補正フレネは向きが決まらず失敗する。離散的なフレームで掃引する(2026-12-13)
+            # 肉厚は、外径(内径 + 2·板厚)と内径の詰まった管の差(variable_pipe_wall の外面の掃引は、このフレームで形が壊れた。
+            # テーパは 0.6 ほどなので、法線方向と径方向の厚みの差は無視できる)
+            from claude_cad.vss import variable_pipe_law
 
-            e41 = Spline(*[tuple(e.position_at(k / 40)) for k in range(41)], tangents=[tuple(e.tangent_at(0.0)), tuple(e.tangent_at(1.0))])
             try:
-                w, _ = variable_pipe_wall(Wire([e41]), np.linspace(0.0, e41.length, 101), dd, BP.WALL, method="sweep")
+                so, _ = variable_pipe_law(Wire([e]), ss, dd + 2 * BP.WALL, binormal="discrete", solid=True)
+                si, _ = variable_pipe_law(Wire([e]), ss, dd, binormal="discrete", solid=True)
+                w = so - si
             except RuntimeError:
                 w = _loft_tube(e, ss / e.length, dd, BP.WALL)
         pieces.append(w)
@@ -306,9 +311,15 @@ def branch2():
 def _branch2_flat_then_down(a, b, pitch, leg):
     """2番管の芯線(2026-12-13 ユーザー指示): 平面図は u_bow(ピッチ = 2 つの端の XY の距離)の U 字。1番管の端の Z の水平面を、
     芯線の y が BRANCH2_Y_DOWN(F 管 4 の第 4 側の直線の芯線の y のあたり)に来るまで保ち、そこから第 4 の 2 番の端の直線の始点まで
-    7 次 smootherstep で Z を下げる(両端で 3 階微分まで 0、水平と G2 以上)。末端の直線は第 4 の 2 番の高さ。点を取ってスプライン。"""
+    7 次 smootherstep で Z を下げる(両端で 3 階微分まで 0、水平と G2 以上)。末端の直線は第 4 の 2 番の高さ。
+    点を通すスプラインは使わない(曲率が波打った、2026-12-13): u_bow の曲がりの B スプライン(5 次、制御点 10)を 7 次に上げ、
+    下げ始めのパラメータ u_c に重複度 4 の節点を入れ(C3)、z(u) = z_a + (z_b − z_a)·g((u − u_c)/(1 − u_c)) をその空間で表す
+    (区間ごとに 7 次の多項式なのでぴったり表せる。z の制御点は最小二乗で求める)。"""
     import numpy as np
-    from build123d import Line, Location, Plane, Spline
+    from build123d import Edge, Line, Location, Plane
+    from OCP.BRep import BRep_Tool
+    from OCP.gp import gp_Pnt
+    from scipy.interpolate import BSpline
 
     from ubows import _UB, u_bow
 
@@ -317,21 +328,31 @@ def _branch2_flat_then_down(a, b, pitch, leg):
     pl = Plane(origin=tuple((pa + pb) / 2), x_dir=tuple(w), z_dir=(0.0, 0.0, -1.0 if w[1] > 0 else 1.0))  # 局所 +Y = ワールド +X
     p2 = float(np.linalg.norm(pb - pa))
     u_bow(p2, with_solid=False)
-    wire = Location(pl) * _UB[(p2, None, None)][0]
-    n = 4000
-    X = np.array([tuple(wire.position_at(k / n)) for k in range(n + 1)])
-    if np.linalg.norm(X[0, :2] - pa[:2]) > 1e-3:
-        X = X[::-1]
-    sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]
-    s_c = sl[int(np.argmax(X[:, 1] >= BRANCH2_Y_DOWN))]
-    s_e = sl[-1] - leg
-    u = np.clip((sl - s_c) / (s_e - s_c), 0.0, 1.0)
-    X[:, 2] = a[2] + (b[2] - a[2]) * u**4 * (35 - 84 * u + 70 * u**2 - 20 * u**3)
-    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
-    a1, b1 = np.array(a) + [leg, 0, 0], np.array(b) + [leg, 0, 0]
-    idx = np.searchsorted(sl, np.linspace(leg, s_e, 241))[1:-1]
-    mid = Spline(tp(a1), *[tp(X[k]) for k in idx], tp(b1), tangents=[(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)])
-    return [Line(tp(a), tp(a1)), mid, Line(tp(b1), tp(b))]
+    bend = (Location(pl) * _UB[(p2, None, None)][0]).edges()[1]
+    c = BRep_Tool.Curve_s(bend.wrapped, 0.0, 0.0).Copy()
+    p0 = c.Value(c.FirstParameter())
+    if np.hypot(p0.X() - a[0] - leg, p0.Y() - a[1]) > 1e-3:
+        c.Reverse()
+    u0, u1 = c.FirstParameter(), c.LastParameter()
+    us = np.linspace(u0, u1, 4001)
+    ys = np.array([c.Value(u).Y() for u in us])
+    uc = float(us[int(np.argmax(ys >= BRANCH2_Y_DOWN))])
+    c.IncreaseDegree(7)
+    c.InsertKnot(uc, 4)
+    kn = np.repeat([c.Knot(i) for i in range(1, c.NbKnots() + 1)], [c.Multiplicity(i) for i in range(1, c.NbKnots() + 1)])
+    A = BSpline.design_matrix(np.clip(us, kn[0], kn[-1]), kn, 7).toarray()
+    x = np.clip((us - uc) / (u1 - uc), 0.0, 1.0)
+    z = a[2] + (b[2] - a[2]) * x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
+    zp, *_ = np.linalg.lstsq(A, z, rcond=None)
+    for i in range(1, c.NbPoles() + 1):
+        q = c.Pole(i)
+        c.SetPole(i, gp_Pnt(q.X(), q.Y(), float(zp[i - 1])))
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+
+    mid = Edge(BRepBuilderAPI_MakeEdge(c).Edge())
+    tp = lambda v: tuple(float(x_) for x_ in v)  # noqa: E731
+    e0, e1 = mid.position_at(0.0), mid.position_at(1.0)
+    return [Line(tp(a), tp((e0.X, e0.Y, e0.Z))), mid, Line(tp((e1.X, e1.Y, e1.Z)), tp(b))]
 
 
 def _sweep_tube(e):
