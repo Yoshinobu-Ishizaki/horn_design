@@ -27,15 +27,16 @@ model_paths.add()
 import mouthpipe_try as MT  # noqa: E402
 
 OUT = ROOT / "output/model_a103"
-FOLLOW_X = MT.arg("--follow-x", -20.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20(曲率の極値が最も少ない)
+FOLLOW_X = MT.arg("--follow-x", 0.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
 X_MIN = MT.arg("--x-min", -60.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える
 
 
-def fit_join_xmin(j, xmin):
+def fit_join_xmin(j, xmin, v_mid=None):
     """MT.fit_join と同じ費用(曲率の変化と最大、一方向の曲がり)に、芯線の x(平面の座標)が xmin を下回らない条件を足す。
-    出発点は条件なしの解(MT.fit_join)。"""
+    v_mid があれば、x が最小になる点の v(平面の座標、ワールドの y と同じ向き)をそこへ寄せる(2026-12-14 ユーザー指示:
+    −X に最も出る位置を、芯線の y の最大と最小のちょうど中間に)。出発点は条件なしの解(MT.fit_join)。"""
     from scipy.optimize import minimize
 
     x0 = MT.fit_join("a103_join", *j)
@@ -45,12 +46,25 @@ def fit_join_xmin(j, xmin):
         s, k = MT.MP.curv2(cp, 300)
         dk = np.diff(k) / np.maximum(np.diff(s), 1e-9)
         c = 100 * np.abs(k).max() + 30 * float(np.sum(dk**2 * np.diff(s)))
-        over = max(0.0, xmin - float(MT.MP.bez(cp, np.linspace(0, 1, 400))[:, 0].min()))
-        return c + 1e6 * max(float(k.max()), 0.0) + 1e3 * over**2
+        B = MT.MP.bez(cp, np.linspace(0, 1, 400))
+        i = int(np.argmin(B[:, 0]))
+        over = max(0.0, xmin - float(B[i, 0]))
+        mid = 0.0 if v_mid is None else float(B[i, 1]) - v_mid
+        return c + 1e6 * max(float(k.max()), 0.0) + 1e3 * over**2 + 10.0 * mid**2
 
     best = x0
     for _ in range(4):  # Nelder-Mead を出発点を更新しながら数回
         best = minimize(cost, best, method="Nelder-Mead", options=dict(maxiter=40000, xatol=1e-8, fatol=1e-12)).x
+    if cost(best) > 1e3:  # 曲がりの向きが混じった: 差分進化で探し直す(つなぎの端の距離に比べた範囲は MT.fit_join と同じ)
+        from scipy.optimize import differential_evolution
+
+        S, E = j[0], j[4]
+        H = float(np.linalg.norm(E - S))
+        bounds = [(0.02 * H, 0.6 * H)] * 4 + [(-0.8 * H, 0.8 * H)] * 4
+        best = differential_evolution(cost, bounds, seed=0, popsize=30, maxiter=1500, tol=1e-10, polish=True, init="sobol",
+                                      x0=np.clip(best, [b[0] for b in bounds], [b[1] for b in bounds])).x
+        for _ in range(3):
+            best = minimize(cost, best, method="Nelder-Mead", options=dict(maxiter=40000, xatol=1e-8, fatol=1e-12)).x
     return best
 
 
@@ -131,7 +145,8 @@ def main():
         cp2 = MT.join_ctrl(MT.fit_join("a103_join_hi", *g["j2"]), *g["j2"])
     else:
         j = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, c["E2"], c["de"], c["ne"], c["kap"])
-        cp1 = cp2 = MT.join_ctrl(fit_join_xmin(j, X_MIN - T0[0]), *j)
+        v_lo, v_hi = 0.0, float(c["oe"].pos(np.linspace(c["fe"], c["ft"], 2001))[:, 1].max())  # 芯線の v の最小(太い端の直線)と最大(沿う区間)
+        cp1 = cp2 = MT.join_ctrl(fit_join_xmin(j, X_MIN - T0[0], 0.5 * (v_lo + v_hi)), *j)
     oe = c["oe"]
     fseg = np.linspace(c["fe"], c["ft"], max(40, int(abs(c["ft"] - c["fe"]) * 140 / (2 * math.pi) * 20)))
     Q = to3(oe.pos(fseg))
@@ -143,13 +158,19 @@ def main():
     edges += [Edge.make_spline([Vector(*q) for q in Q], tangents=[Vector(*t3(tq[0])), Vector(*t3(tq[-1]))], scale=False),
               Edge.make_line(Vector(*Q[-1]), Vector(*Mp))]
     w = Wire(edges)
+    if not GUIDE:
+        B = to3(MT.MP.bez(cp1, np.linspace(0, 1, 2001)))
+        i = int(np.argmin(B[:, 0]))
+        ys = np.array([tuple(w.position_at(t)) for t in np.linspace(0, 1, 4001)])[:, 1]
+        print(f"left-most point of the join {np.round(B[i], 2).tolist()}; centerline y {ys.min():.2f} .. {ys.max():.2f}, middle {0.5 * (ys.min() + ys.max()):.2f}")
     old = import_brep(str(OUT / "mouthpipe202611_centerline.brep")).edges()[-1]
     for nm, e in (("model202611", old), ("a103", edges[-1])):
         t = e.tangent_at(1)
         print(f"entry straight direction ({nm}): XY {math.degrees(math.atan2(t.Y, t.X)):.2f} deg from +X, Z slope {math.degrees(math.asin(t.Z)):.2f} deg")
     for nm, cp in (("join 1", cp1), ("join 2", cp2))[: 2 if GUIDE else 1]:
         _, kj = MT.MP.curv2(cp)
-        print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'}")
+        print(f"{nm}: min R {1 / np.abs(kj).max():.2f}, {'one sign (cw)' if (kj <= 1e-6).all() else 'MIXED SIGN'} "
+              f"(largest ccw curvature {kj.max():.2e} at {np.argmax(kj) / (len(kj) - 1):.3f} of the join)")
     print(f"offset {MT.OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
     from OCP.BRepAdaptor import BRepAdaptor_Curve
