@@ -24,15 +24,16 @@ sys.path.insert(0, str(HERE))
 
 INNER_LEN = 40.0  # 中管の長さ(暫定)
 # 名前 → (脚の y の組、頭の側の端の x、頭の向き +1 = +X / −1 = −X)
+MAIN_PITCH = 40.0  # 主管抜差の 2 本の中管の芯の距離(= 頭の U 字管 u_bow のピッチ)
 F_PITCH = 50.0  # F 管抜差の 2 本の中管の芯の距離(= 頭の U 字管 u_bow のピッチ)
 BPL_A = -0.06658  # 主管頭平面の傾き(bow_plane.A と同じ値。ここで import すると循環するので写す)
 SLIDES = {
-    "main_slide": ((-10.0, -50.0), 118.0, +1),  # 写真の y 10.5・−29.5 を 2 本とも −10 → 0.5・−39.5 → 上の中管を y −10 に(ピッチ 40 のまま、2026-12-13 ユーザー指示)
+    "main_slide": ((-10.0, -10.0 - MAIN_PITCH / math.sqrt(1.0 + BPL_A**2)), 118.0, +1),  # 写真の y 10.5・−29.5 を 2 本とも −10 → 0.5・−39.5 → 上の中管を y −10 に(2026-12-13 ユーザー指示)。2 本目は芯の距離がちょうど 40 になる y(−49.91。y の差 40 では 40.09、2026-12-13 ユーザー指示)
     "f_slide": ((-72.0, -72.0 - F_PITCH / math.sqrt(1.0 + BPL_A**2)), -15.0, -1),  # 写真の −68・−130 → 1 本目を −72(F 管 2 が中管より −Y へ出ないで U 字を保つ)、ピッチ 50(2026-12-13 ユーザー指示)。2 本目は主管頭平面の傾きの分を見て芯の距離がちょうど 50 になる y(−121.89。y の差 50 では 50.11)
 }
 
 
-INNER_EXTRA = {("f_slide", 1): 15.0}  # 中管を頭と反対(開いた端)の側へ伸ばす量。F の中管 1 を +X へ 15(2026-12-13 ユーザー指示)
+INNER_EXTRA = {("f_slide", 1): 15.0, ("main_slide", 2): 15.0}  # 中管を頭と反対(開いた端)の側へ伸ばす量。F の中管 1 を +X へ 15、主管の中管 2 を −X へ 15(2026-12-13 ユーザー指示)
 
 
 def inner_len(name: str, i: int) -> float:
@@ -76,7 +77,7 @@ def bows() -> list[tuple[str, object]]:
     from ubows import u_bow
 
     out = []
-    for name in ("f_slide",):
+    for name in ("f_slide", "main_slide"):  # 主管抜差の頭は +X 側(2026-12-13 ユーザー指示)
         (y1, y2), x_head, sgn = SLIDES[name]
         p1 = np.array([x_head, y1, BPL.A * y1 + BPL.B])
         p2 = np.array([x_head, y2, BPL.A * y2 + BPL.B])
