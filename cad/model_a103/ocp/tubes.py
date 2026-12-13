@@ -136,13 +136,14 @@ def pipe(path, d: float):
     return Solid.cast(mp.Shape()) if isinstance(Solid.cast(mp.Shape()), Solid) else Solid(mp.Shape())
 
 
-def min_bend_radius(path, n: int = 2000) -> float:
-    """Bézier の部分の、芯線の最小曲げ半径(数値で)。"""
+def min_bend_radius(path, n: int = 4000) -> float:
+    """曲がる部分(2 本目の辺)の、芯線の最小曲げ半径。弧長で細かく分けた点の、隣り合う弦の向きの変化から(パラメータの間隔によらない)。"""
     import numpy as np
 
     e = path.edges()[1]
-    t = np.linspace(0, 1, n + 1)
-    X = np.array([tuple(e.position_at(tt)) for tt in t])
-    d = np.gradient(X, t, axis=0)
-    dd = np.gradient(d, t, axis=0)
-    return 1.0 / (np.linalg.norm(np.cross(d, dd), axis=1) / np.linalg.norm(d, axis=1) ** 3).max()
+    X = np.array([tuple(e.position_at(k / n)) for k in range(n + 1)])
+    d = np.diff(X, axis=0)
+    ln = np.linalg.norm(d, axis=1)
+    tv = d / ln[:, None]
+    ang = np.linalg.norm(np.diff(tv, axis=0), axis=1)
+    return float((ln[:-1] / np.maximum(ang, 1e-12)).min())
