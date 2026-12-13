@@ -8,6 +8,7 @@
   間は平面で見て 1 つの円弧(半径は x = −45 の線に接する条件で決まる)、z は円弧の間で 5 次の階段で下がる(2026-12-13)。
 - v1_bb_out_elbow(): 第 1 の 2 階(B♭ 管の階)の右(+X)の枝管の先につなぐ L 字の管。+X の直線 5、半径 9 の円弧、-Y の直線 5(2026-12-13)。
   v1_bb_outer(): その先に外管(差し込み 4、全長 40、つばは -Y の先)(2026-12-13)。
+  v1_bb_slide(): 抜差(外管 L40・中管 L41・桂 L10・頭管 u_bow(35)、+X 側へ折り返す)。表示は中管と頭管だけ(2026-12-13)。
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲
 F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
+SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 35.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ
 
 
 def v3_left_knuckle_end(level: int = 1):
@@ -137,6 +139,34 @@ def v1_bb_outer():
     e = path.end_point()
     y_c = e.Y + OUTER_INSERT - OUTER_LEN  # つばの面
     return Pos(e.X, y_c, e.Z) * Rot(-90, 0, 0) * outer_tube(OUTER_LEN)  # Z → +Y(つばが y_c)
+
+
+def v1_bb_slide() -> dict:
+    """第 1 の B♭ 右の抜差(2026-12-13 ユーザー指示)。model202611 の抜差(cad/valves/ocp/bb_slide.py)と同じ組み方:
+    外管(L 字の管の先に差し込み OUTER_INSERT、全長 OUTER_LEN、つばは -Y の先)、中管(外管のつば側から入り、d = 0 で L 字の管の先と
+    SLIDE_GAP 離れる)、桂(片側飾り線の L10。頭管側 4・中管側 6、飾り線は頭管側)、頭管 u_bow(35)(+X 側へ折り返す)。
+    中管の長さ = 外管の長さ − 差し込み − 隙間 + 桂の中管側 = 40 − 4 − 1 + 6 = 41。
+    戻り値: 名前 → 形(外管・桂は作るが、表示はしない(2026-12-13 ユーザー指示: モデルが見にくい))。"""
+    from build123d import Pos, Rot
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    from ferrule import ferrule
+    from inner_tube import inner_tube
+    from ubows import u_bow
+
+    _, path = v1_bb_out_elbow()
+    e = path.end_point()
+    on_tube = SLIDE_FERRULE_L - SLIDE_FERRULE_ON_BOW
+    inner_len = OUTER_LEN - OUTER_INSERT - SLIDE_GAP + on_tube
+    y_b = e.Y - SLIDE_GAP - inner_len  # 頭管の直管の端面(継ぎ目)
+    bow, _ = u_bow(SLIDE_PITCH)  # 脚は x = ±P/2、+Y へ
+    return {
+        "outer": v1_bb_outer(),
+        "inner": Pos(e.X, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # y_b → y_b + inner_len
+        "ferrule": Pos(e.X, y_b - SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(SLIDE_FERRULE_L)),
+        "bow": Pos(e.X + SLIDE_PITCH / 2, y_b, e.Z) * Rot(180, 0, 0) * bow,  # 脚を -Y へ、+X 側へ折り返す
+    }
 
 
 def pipe(path, d: float):

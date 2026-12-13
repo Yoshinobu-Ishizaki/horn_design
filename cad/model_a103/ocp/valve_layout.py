@@ -140,7 +140,9 @@ def build(rot_pos: float = 0.0):
     import tubes
 
     parts += [("tube_v4_4_to_v3_bb", tubes.v4_to_v3_bb()[0]), ("tube_v4_3_to_v3_f", tubes.v4_to_v3_f()[0]),
-              ("tube_v1_bb_out_elbow", tubes.v1_bb_out_elbow()[0]), ("valve1_bb_outer_tube", tubes.v1_bb_outer())]
+              ("tube_v1_bb_out_elbow", tubes.v1_bb_out_elbow()[0])]
+    sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
+    parts += [("valve1_bb_inner_tube", sl["inner"]), ("valve1_bb_bow", sl["bow"])]
     return parts
 
 
