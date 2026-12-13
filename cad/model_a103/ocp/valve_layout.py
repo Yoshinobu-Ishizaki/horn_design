@@ -249,6 +249,9 @@ def build(rot_pos: float = 0.0):
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
     parts.append(("branch2", tubes.branch2()[0]))
+    import slides
+
+    parts += slides.inner_tubes()
     return parts
 
 
