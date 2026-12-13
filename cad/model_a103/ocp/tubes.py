@@ -41,6 +41,7 @@ F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げ�
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
+F3_DIP, F3_DIP_U, F3_TOP_X, F3_END_A, F3_END_H = 6.5, 0.6625, -35.0, 35.0, 10.5  # f_tube_3: F 管 4 の下をくぐる谷、O 字に閉じる曲げ
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -488,14 +489,46 @@ def f_tube_3():
     kv = (acc - np.dot(acc, tt) * tt) / tn**2
     a0, a1 = F3_H
     bz = [s0, s0 + a0 * d0, s0 + 2 * a0 * d0, e - 2 * a1 * tt + 1.25 * a1 * a1 * kv, e - a1 * tt, e]
-    # 沿う曲線: 合流点から、上側で +X へ戻って x が出発点の x を超えるまで
-    top = np.where((np.arange(len(Q)) > k) & (Q[:, 1] > -80.0) & (Q[:, 0] >= p0[0]) & (np.gradient(Q[:, 0]) > 0))[0]
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    # つなぎの Z に谷を付ける(2026-12-13 ユーザー指示: F 管 4 と交わる所で表面の距離 0.2 になるよう早めに Z を下げる)。
+    # Bézier を長さで分けた割合 u に対して F3_DIP·bump(u)、bump は u = F3_DIP_U(F 管 4 と交わる所)で 1、両端で 0 の 7 次 smootherstep の山
+    # (両端で 3 階微分まで 0 なので、直線・沿う曲線と G2 のまま)。谷 6.5 で隙間 0.26(6.25 では 0.2 に届かない)
+    bze = Bezier(*[tp(v) for v in bz])
+    uu = np.linspace(0.0, 1.0, 161)
+    bp = np.array([tuple(bze.position_at(x)) for x in uu])
+
+    def g(x):
+        x = np.clip(x, 0.0, 1.0)
+        return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
+
+    bp[:, 2] -= F3_DIP * np.where(uu < F3_DIP_U, g(uu / F3_DIP_U), g((1 - uu) / (1 - F3_DIP_U)))
+    join = Spline(*[tp(v) for v in bp], tangents=[tp(d0), tp(tt)])
+    # 沿う曲線: 合流点から、上側で +X へ戻って x が F3_TOP_X(−35)になるまで
+    top = np.where((np.arange(len(Q)) > k) & (Q[:, 1] > -80.0) & (Q[:, 0] >= F3_TOP_X) & (np.gradient(Q[:, 0]) > 0))[0]
     k_end = int(top[0])
     idx = list(range(k, k_end, 10)) + [k_end]
-    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
-    te = (Q[k_end + 1] - Q[k_end - 1])
-    along = Spline(*[tp(Q[i]) for i in idx], tangents=[tp(tt), tp(te / np.linalg.norm(te))])
-    edges = [Line(tp(p0), tp(s0)), Bezier(*[tp(v) for v in bz]), along]
+    te = Q[k_end + 1] - Q[k_end - 1]
+    te = te / np.linalg.norm(te)
+    along = Spline(*[tp(Q[i]) for i in idx], tangents=[tp(tt), tp(te)])
+    # 1番管から離れて O 字に閉じる: 上側の +X の向きから、右側と同じくらいの曲がり(最小曲げ半径 29.8)で −Y へ 90° 曲げる。
+    # 平面図で始点から (+a, −a) の点へ、両端の向きに制御点を並べた 5 次 Bézier(端の曲率 0)をベル平面へ投影(a 20/25/30/35/40 → 17.1/21.3/25.6/29.8/34.1)
+    import valve_layout as L
+
+    M = L.bell_matrix()
+    nb, ob = M[:3, 2], M[:3, 3]
+
+    def onplane(v):  # 平面図の点をベル平面へ(Z 方向に)
+        v = np.array(v, dtype=float)
+        v[2] = ob[2] - (nb[0] * (v[0] - ob[0]) + nb[1] * (v[1] - ob[1])) / nb[2]
+        return v
+
+    q0 = Q[k_end]
+    a_, h_ = F3_END_A, F3_END_H
+    pe = onplane(q0 + [a_, -a_, 0.0])
+    dn = onplane(pe + [0.0, -1.0, 0.0]) - pe
+    dn = dn / np.linalg.norm(dn)
+    close = Bezier(*[tp(v) for v in (q0, q0 + h_ * te, q0 + 2 * h_ * te, pe - 2 * h_ * dn, pe - h_ * dn, pe)])
+    edges = [Line(tp(p0), tp(s0)), join, along, close]
     # MakePipe はこの長いスプラインで遅く、形も不正になったので、曲線の辺は芯線に垂直な円のロフトで作る(2番管と同じ)
     from build123d import Compound, Wire
 
