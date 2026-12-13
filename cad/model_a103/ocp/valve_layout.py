@@ -232,55 +232,71 @@ def branch1_wall():
     return bwall
 
 
-def build(rot_pos: float = 0.0):
+def _cached(tag: str, fn, params=()):
+    """部品をキャッシュ(shape_cache、output/cache/)から読む。作るときに実際に使った関数のソース・値が変わったときだけ作り直す
+    (2026-12-13 ユーザー指示: 表示を速く)。"""
+    from shape_cache import cached
+
+    return cached(f"a103_{tag}", list(params), __file__, fn)
+
+
+def _valves123() -> dict:
     import valve_row as VR  # model202611 の植込の並び(cad/valves)
 
-    parts = []
+    out = {}
     for name in ("valve3", "valve2", "valve1"):
         case, ks, names = VR.place_unit(VR.VALVES[name], mirror_stopper=name in VR.MIRROR_STOPPER)
-        parts.append((f"{name}_case", case))
+        out[f"{name}_case"] = case
         if name in LEFT_TO_PLUS_Y:
             ks = [left_knuckle_plus_y(VR.VALVES[name], n) if n.endswith("_45") else k for n, k in zip(names, ks)]
-        parts += [(f"{name}_{n}", k) for n, k in zip(names, ks)]
+        out.update({f"{name}_{n}": k for n, k in zip(names, ks)})
         for kn, fl, ins in FERRULES.get(name, []):
-            parts.append((f"{name}_ferrule_{kn.removeprefix('knuckle_')}", ferrule_on(VR.VALVES[name], kn, fl, ins)))
+            out[f"{name}_ferrule_{kn.removeprefix('knuckle_')}"] = ferrule_on(VR.VALVES[name], kn, fl, ins)
+    return out
+
+
+def _valve4(rot_pos: float) -> dict:
     T = v4_transform()
     c, _ = V4.case()
-    parts += [("valve4_case", T * c), ("valve4_rotor", T * V4.rotor(rot_pos)), ("valve4_cap", T * V4.cap())]
+    out = {"valve4_case": T * c, "valve4_rotor": T * V4.rotor(rot_pos), "valve4_cap": T * V4.cap()}
     no_of = {v: k for k, v in PORT_NO.items()}
     for n, s in V4.stubs().items():
         i = no_of[n]
         if i in BENT:
             toward, up = BENT[i]
             s, _ = V4.bent_knuckle(n, toward - V4_ROT, up)
-            parts.append((f"valve4_knuckle_{i}_{n}", T * s))
+            out[f"valve4_knuckle_{i}_{n}"] = T * s
             if i in V4_FERRULES:
                 f, _ = V4.bent_knuckle(n, toward - V4_ROT, up, ferrule_l=V4_FERRULES[i][0], ferrule_insert=V4_FERRULES[i][1])
-                parts.append((f"valve4_ferrule_{i}_{n}", T * f))
+                out[f"valve4_ferrule_{i}_{n}"] = T * f
         elif i in BENT_PLANAR:
             bend, corner, ex = BENT_PLANAR[i]
             l2 = ex - corner * math.cos(math.radians(bend))
             s, _ = V4.bent_knuckle(n, 0.0 - V4_ROT, True, bend=bend, corner=corner, l2=l2)
-            parts.append((f"valve4_knuckle_{i}_{n}", T * s))
+            out[f"valve4_knuckle_{i}_{n}"] = T * s
         else:
-            parts.append((f"valve4_port_{i}_{n}", T * s))
+            out[f"valve4_port_{i}_{n}"] = T * s
+    return out
+
+
+def build(rot_pos: float = 0.0):
+    import slides
     import tubes
 
+    parts = list(_cached("valves123", _valves123).items())
+    parts += list(_cached("valve4", lambda: _valve4(rot_pos), [rot_pos]).items())
     # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
-    parts += [("bb_tube_3", tubes.v4_to_v3_bb()[0]), ("f_tube_1", tubes.v4_to_v3_f()[0]),
-              ("bb_tube_2", tubes.v1_bb_out_elbow()[0]), ("bb_tube_1", tubes.bb_tube_1()[0])]
-    sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
+    for name, fn in (("bb_tube_3", tubes.v4_to_v3_bb), ("f_tube_1", tubes.v4_to_v3_f), ("bb_tube_2", tubes.v1_bb_out_elbow),
+                     ("bb_tube_1", tubes.bb_tube_1)):
+        parts.append((name, _cached(name, lambda fn=fn: fn()[0])))
+    sl = _cached("bb_slide", lambda: {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")})
+    # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
-    parts.append(("branch2", tubes.branch2()[0]))  # 平面の U 字(2026-12-13。#44 でいったん非表示にしていた)
-    import slides
-
-    parts += slides.inner_tubes()
-    parts += slides.bows()
-    parts.append(("main_aux_tube", tubes.main_aux_tube()[0]))
-    parts.append(("f_tube_2", tubes.f_tube_2()[0]))
-    parts.append(("f_tube_3", tubes.f_tube_3()[0]))
-    parts.append(("f_tube_3_v1", tubes.f_tube_3_v1()[0]))
+    parts.append(("branch2", _cached("branch2", lambda: tubes.branch2()[0])))  # 2 番管
+    parts += list(_cached("slides", lambda: dict(slides.inner_tubes() + slides.bows())).items())
+    for name, fn in (("main_aux_tube", tubes.main_aux_tube), ("f_tube_2", tubes.f_tube_2), ("f_tube_3", tubes.f_tube_3)):
+        parts.append((name, _cached(name, lambda fn=fn: fn()[0])))
     return parts
 
 
