@@ -35,14 +35,14 @@ OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せ�
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
-F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -20.0, (21.0, 6.0), (13.0, 34.0)  # 中管 2 へ: 出口 −20/−30/−40° → 平面図の最小曲げ半径 79.7/58.4/35.1、−50° 以下は中管より −Y へ出る
-F4_FLAT_TO_Y = -10.0  # F 管 4 を第 4 の口の Z の平面(今は 48)に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
+F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 0.0, -20.0, (16.0, 13.0), (13.0, 34.0)  # 入口 10° → 0°、H (21, 6) → (16, 13)(2026-12-13: (129, 13) 付近の角を緩める。入口の曲線の最小曲げ半径 20.6 → 40.4、B♭ 管 1 と 0.70・2 番管と 0.68)。 中管 2 へ: 出口 −20/−30/−40° → 平面図の最小曲げ半径 79.7/58.4/35.1、−50° 以下は中管より −Y へ出る
+F4_FLAT_TO_Y = -113.0  # 2026-12-13: F 管 3 の谷をやめ、F 管 4 を z 48 のまま F 管 3 の下へ逃がす(芯どうし 13.52、最小曲げ半径 15.5。その前は −10)。F 管 4 を第 4 の口の Z の平面(今は 48)に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
-F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
+F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 100.0, (17.5, 25.0)  # f_tube_3(2026-12-13: F の中管 1 を +X へ 15 伸ばし、edge1 の +X への張り出しを小さく。合流 s 75/100/125 で最小曲げ半径 20 以上の張り出しの最小 x 81.2/76.8/76.3 → s 100、x 76.8、最小曲げ半径 21.1。その前は s 75・32.5・20)
 F3_V1_STRAIGHT = 10.0  # 第 1 の F 右の枝管の出口から出す直線(30 → 10、2026-12-13 ユーザー指示)
-F3_DIP, F3_DIP_U = 6.5, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷
+F3_DIP, F3_DIP_U = 0.0, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷。0 = なし(2026-12-13 ユーザー指示: うねりをやめ、F 管 4 を逃がす。その前は 6.5)
 F3_LEAVE_X, F3_C_END, F3_C_H = -32.169, (0.0, -44.35), (32.5, 35.0)  # f_tube_3: 1番管から離れる x、C 字の終わり、H
 F3_C2_H = (27.0, 49.0)  # f_tube_3: O の先の直線の端と第 1 から出した直線の端を結ぶ C 字の Bézier の H。B♭ の中管 1 と F 管 4 のちょうど中間を通るよう(右端 x 115 以上、両方への隙間の小さい方が最大、1 刻み)→ 隙間 4.62・4.62、最小曲げ半径 18.8(2026-12-13 ユーザー指示。その前は 34.5・34.5、直線 30)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
@@ -366,7 +366,7 @@ def main_aux_tube():
     e, d = L.v4_bent_knuckle_end(5)
     s = tuple(e[i] + MAIN_AUX_STRAIGHT * d[i] for i in range(3))
     (y1, _), x_head, sgn = slides.SLIDES["main_slide"]
-    x_open = x_head - sgn * slides.INNER_LEN  # 中管の頭と反対の端(+X 側)
+    x_open = slides.open_x("main_slide", 1)  # 中管の頭と反対の端(+X 側)
     z1 = BPL.A * y1 + BPL.B
     q = (x_open - sgn * MAIN_AUX_GAP, y1, z1)  # 管の端
     din = (float(sgn), 0.0, 0.0)  # 中管へ入る向き(−X)
@@ -411,7 +411,7 @@ def f_tube_2():
     e6, d0 = np.array(e6), np.array(d0)
     s = e6 + F2_STRAIGHT * d0
     (_, y1), x_head, sgn = slides.SLIDES["f_slide"]  # 2 本目(−Y 側)の中管へ(2026-12-13 ユーザー指示。最初は 1 本目へつないでいた)
-    x_open = x_head - sgn * slides.INNER_LEN
+    x_open = slides.open_x("f_slide", 2)
     q = np.array([x_open - sgn * 1.0, y1, BPL.A * y1 + BPL.B])
     d1 = np.array([float(sgn), 0.0, 0.0])  # 中管へ入る向き(−X)
     e = q - F2_STRAIGHT * d1
@@ -503,7 +503,7 @@ def f_tube_3():
     import slides
 
     (y1, _), x_head, sgn = slides.SLIDES["f_slide"]
-    x_open = x_head - sgn * slides.INNER_LEN
+    x_open = slides.open_x("f_slide", 1)
     z1 = BPL.A * y1 + BPL.B
     p0 = np.array([x_open - sgn * 1.0, y1, z1])
     d0 = np.array([-float(sgn), 0.0, 0.0])  # +X

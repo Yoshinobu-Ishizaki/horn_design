@@ -32,6 +32,20 @@ SLIDES = {
 }
 
 
+INNER_EXTRA = {("f_slide", 1): 15.0}  # 中管を頭と反対(開いた端)の側へ伸ばす量。F の中管 1 を +X へ 15(2026-12-13 ユーザー指示)
+
+
+def inner_len(name: str, i: int) -> float:
+    """抜差 name の i 本目(1 から)の中管の長さ。"""
+    return INNER_LEN + INNER_EXTRA.get((name, i), 0.0)
+
+
+def open_x(name: str, i: int) -> float:
+    """抜差 name の i 本目の中管の、頭と反対の端(管がつながる側)の x。"""
+    _, x_head, sgn = SLIDES[name]
+    return x_head - sgn * inner_len(name, i)
+
+
 def inner_tubes() -> list[tuple[str, object]]:
     from build123d import Plane
 
@@ -45,8 +59,8 @@ def inner_tubes() -> list[tuple[str, object]]:
         for i, y in enumerate(ys, start=1):
             z = BPL.A * y + BPL.B
             # 中管は x_head から頭と反対へ INNER_LEN。inner_tube の軸は局所 Z、片端が原点
-            pl = Plane(origin=(x_head - sgn * INNER_LEN, y, z), z_dir=(sgn, 0.0, 0.0))
-            out.append((f"{name}_inner_tube_{i}", pl * inner_tube(INNER_LEN)))
+            pl = Plane(origin=(open_x(name, i), y, z), z_dir=(sgn, 0.0, 0.0))
+            out.append((f"{name}_inner_tube_{i}", pl * inner_tube(inner_len(name, i))))
     return out
 
 
