@@ -25,6 +25,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "cad/valves/ocp"))
+sys.path.insert(0, str(ROOT / "cad/bell03/tools"))
+sys.path.insert(0, str(ROOT / "cad/bell03/ocp"))
 
 import valve4 as V4  # noqa: E402
 
@@ -110,6 +112,20 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
     return Plane(origin=(ex - insert * d[0], ey - insert * d[1], ez - insert * d[2]), z_dir=d) * ferrule(int(length))
 
 
+def bell_parts():
+    """ベル - 1番管組立(bell03)を、model202611 と同じ所に置く(2026-12-13 ユーザー指示: まずは model202611 と同じ様に)。
+    第 1〜3 植込の座標が model202611 と同じなので、変換もそのまま: bell_place.placed_manual(BELL_X, BELL_B, BELL_C) のあと、
+    ベル芯線の +Y の最高点の接線まわりに TILT_DEG(cad/bellscrew/ocp/assy_with_valves.py の setup と同じ)。"""
+    import bell_place as BP
+    from shape_cache import cached
+
+    info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
+    _, _, M, _ = BP.placed_manual(BP.BELL_B, BP.BELL_C, BP.BELL_X)
+    if BP.TILT_DEG:
+        M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
+    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(info["branch"], M))]
+
+
 def build(rot_pos: float = 0.0):
     import valve_row as VR  # model202611 の植込の並び(cad/valves)
 
@@ -144,6 +160,7 @@ def build(rot_pos: float = 0.0):
               ("bb_tube_2", tubes.v1_bb_out_elbow()[0]), ("bb_tube_1", tubes.bb_tube_1()[0])]
     sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
+    parts += bell_parts()
     return parts
 
 
@@ -172,7 +189,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 
