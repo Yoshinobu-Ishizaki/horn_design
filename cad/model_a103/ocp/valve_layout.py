@@ -117,6 +117,7 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
 
 
 BELL_X, BELL_B = 10.0, -23.0  # 曲げ内側の円(直径 275)の中心の X・Y(model202611 は 5・−60)。2026-12-13: −40(F 管 1 から 5)のあと、親指用の第 4 レバーの場所を空けるため、販売店の写真(レバー側から、Trevor Jones)で第 2 の円板に対するベルの曲げ内側の縁(左・上・右)の円の中心を読み、0.5 単位で決めた(植込の間隔と円の直径で縮尺 2.57〜2.82 px/mm → (+10, −22〜−24))
+BRANCH1_END_S = 73.0  # 1番管の末端の位置(make_centerline の BRANCH_END_S と同じ意味。31.732023 → 73.0: 端面の x 41.732 → 83 = V4_X + 18、2026-12-13)
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
 
 
@@ -139,8 +140,27 @@ def bell_parts():
     M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
-    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BP.WALL], __file__, branch1_wall)
+    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BP.WALL], __file__, branch1_wall)
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+
+
+def branch1_wire():
+    """1番管の芯線(設計の座標)。make_centerline.build_branch_wire と同じで、rot_z = BELL_ROT_Z、末端の直線の長さを BRANCH1_END_S にする
+    (2026-12-13 ユーザー指示: 細端の芯線の端面の x を、第 4 の 2・6 番の枝管の端(V4_X + 18 = 83)にそろえる。bell03 は 31.732023)。"""
+    import numpy as np
+    from build123d import Line, Spline, ThreePointArc, Wire
+    from make_centerline import BRANCH_END_DY, _v, geometry
+
+    g = geometry(rot_z=BELL_ROT_Z)
+    t0, t1 = g["branch_tan"]
+    a0, am, a1 = g["arc"]
+    edges = [Spline(*[_v(p) for p in g["branch"]], tangents=(_v(t0), _v(t1)), tangent_scalars=(1.0, 1.0)), ThreePointArc(_v(a0), _v(am), _v(a1))]
+    l0, l1 = g["line"]
+    u = (l1 - l0) / np.linalg.norm(l1 - l0)
+    base = g["c"] + BRANCH_END_DY * np.array([-u[1], u[0]])
+    rest = BRANCH1_END_S - float((l0 - base) @ u)
+    edges.append(Line(_v(l0), _v(l0 + rest * u)))
+    return Wire(edges)
 
 
 def branch1_wall():
@@ -149,13 +169,12 @@ def branch1_wall():
     import bell03_surface as BS
     import numpy as np
     from claude_cad.vss import variable_pipe_wall
-    from make_centerline import build_branch_wire
     from make_mensur import X_END, diameter
 
     import bell_place as BP
 
     cl = BS.centerline()
-    bcl = build_branch_wire(rot_z=BELL_ROT_Z)
+    bcl = branch1_wire()
     l0b = cl.length
     Lb = np.linspace(l0b, l0b + bcl.length, 401)
     Db = diameter(np.minimum(Lb, X_END))
