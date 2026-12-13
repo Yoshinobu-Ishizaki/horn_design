@@ -44,7 +44,7 @@ F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
 F3_V1_STRAIGHT = 30.0  # f_tube_3_v1: 第 1 の F 右の枝管の出口から出す直線
 F3_DIP, F3_DIP_U = 6.5, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷
 F3_LEAVE_X, F3_C_END, F3_C_H = -32.169, (0.0, -44.35), (32.5, 35.0)  # f_tube_3: 1番管から離れる x、C 字の終わり、H
-F3_U_X, F3_Z_S0, F3_Z_S1 = 92.5, 107.5, 172.5  # f_tube_3: 第 1 へ向かう U 字の脚の x、Z を下げる範囲(終わりの直線の始点からの芯線の長さ)
+F3_C2_H = (34.5, 34.5)  # f_tube_3: O の先の直線の端と第 1 から出した直線の端を結ぶ C 字の Bézier の H(最小曲げ半径 32.3 が最大。F 管 4 と 9.8 重なるが、避け方は後で指示(2026-12-13)。27.5 なら F 管 4 と 0.29・28.8)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -533,38 +533,20 @@ def f_tube_3():
     dx = dx / np.linalg.norm(dx)
     c0, c1 = F3_C_H
     cbend = Bezier(*[tp(v) for v in (q0, q0 + c0 * te, q0 + 2 * c0 * te + 1.25 * c0 * c0 * kv2, pe - 2 * c1 * dx, pe - c1 * dx, pe)])
-    # その先(2026-12-13 ユーザー指示): +X の直線で x F3_U_X まで → 上から見て「⊃」の U 字(u_bow、脚は y −44.35 と第 1 の F 右の
-    # 枝管 knuckle_L2_135 の y、+X 側へ回る)で、B♭ の中管 1 の +X 側を 2番管と並ぶように回りながら Z を 7 次 smootherstep で下げる
-    # (芯線の長さ F3_Z_S0 → F3_Z_S1、F3 の終わりの直線の始点から測る)→ −X の直線で第 1 の枝管の出口へ(高さ一定)。
-    # U の脚の x と Z の範囲は、隙間 0.2 以上(2番管・B♭ 管 1・2・3・B♭ の中管・F 管 1・4・主管補助管・抜差の中管)で、第 1 側の
-    # 直線 30 以上を高さ一定にして最小曲げ半径が最大になるよう探した(脚の x 82.5/85/87.5/90/92.5/95 → 8.1/8.8/8.6/12.2/14.8/9.3)
+    # その先(2026-12-13 ユーザー指示): O の先の直線を、第 1 の F 右の枝管(knuckle_L2_135)の出口から出した直線 F3_V1_STRAIGHT の
+    # 端面と同じ x まで伸ばし、2 つの端面(+X 向きと −X 向き)を C 字の 5 次 Bézier で単純に結ぶ(制御点は両端の直線の上、端の曲率 0 で G2)。
+    # 2 本の直線を通る平面(2 つの端面と X 軸を含む)の中の C 字。H は 0.5 刻みで最小曲げ半径が最大(F3_C2_H、ほかの管との重なりは見ない)。
+    # (その前の案: x 92.5 から上から見て「⊃」の u_bow で Z を下げる、最小曲げ半径 14.8。取りやめ)
     import valve_row as VR
-    from build123d import Location, Plane
 
-    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
-    from ubows import _UB, u_bow
-
-    e1, _ = L.knuckle_end(VR.VALVES["valve1"], "knuckle_L2_135")
-    e1 = np.array(e1)
-    y0, y1 = pe[1], e1[1]
-    pitch = float(y1 - y0)
-    u_bow(pitch, with_solid=False)
-    uw = Location(Plane(origin=(F3_U_X, (y0 + y1) / 2, 0.0), x_dir=(0.0, 1.0, 0.0), z_dir=(0.0, 0.0, -1.0))) * _UB[(pitch, None, None)][0]
-    up = np.array([tuple(uw.position_at(x / 1200)) for x in range(1201)])
-    if np.linalg.norm(up[0, :2] - [F3_U_X, y0]) > 1e-3:
-        up = up[::-1]
-    l0 = F3_U_X - pe[0]  # 終わりの直線の始点から U の始まりまで
-    su = l0 + np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(up, axis=0), axis=1))]
-
-    def gz(x):
-        x = np.clip(x, 0.0, 1.0)
-        return x**4 * (35 - 84 * x + 70 * x**2 - 20 * x**3)
-
-    up[:, 2] = pe[2] + (e1[2] - pe[2]) * gz((su - F3_Z_S0) / (F3_Z_S1 - F3_Z_S0))
-    ua, ub = np.array([F3_U_X, y0, pe[2]]), np.array([F3_U_X, y1, e1[2]])
-    ii = np.searchsorted(su, np.linspace(su[0], su[-1], 151))[1:-1]
-    ucurve = Spline(tp(ua), *[tp(up[i]) for i in ii], tp(ub), tangents=[(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)])
-    tail = [Line(tp(pe), tp(ua)), ucurve, Line(tp(ub), tp(e1))]
+    e1, d1 = L.knuckle_end(VR.VALVES["valve1"], "knuckle_L2_135")
+    e1, d1 = np.array(e1), np.array(d1)
+    q1 = e1 + F3_V1_STRAIGHT * d1  # 第 1 から出した直線の端面
+    ua = np.array([q1[0], pe[1], pe[2]])
+    xd = np.array([1.0, 0.0, 0.0])
+    h0, h1 = F3_C2_H
+    cc = Bezier(*[tp(v) for v in (ua, ua + h0 * xd, ua + 2 * h0 * xd, q1 + 2 * h1 * xd, q1 + h1 * xd, q1)])
+    tail = [Line(tp(pe), tp(ua)), cc, Line(tp(q1), tp(e1))]
     edges = [Line(tp(p0), tp(s0)), join, along, cbend] + tail
     # MakePipe はこの長いスプラインで遅く、形も不正になったので、曲線の辺は芯線に垂直な円のロフトで作る(2番管と同じ)
     from build123d import Compound, Wire
