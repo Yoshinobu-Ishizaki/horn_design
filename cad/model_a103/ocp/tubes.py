@@ -36,6 +36,7 @@ BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
 F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -10.0, (21.0, 6.0), (14.0, 39.0)
+F4_FLAT_TO_Y = -10.0  # F 管 4 を第 4 の口の Z の平面に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_LIFT, BRANCH2_T = 6.5, (0.15, 0.95, 0.25)  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
@@ -305,7 +306,7 @@ def f_tube_2():
     """F 管 2(2026-12-13 ユーザー指示): 第 4 の 6 番(F 迂回への出口)の枝管の端から、F 管抜差の中管 1(slides.SLIDES["f_slide"] の 1 本目、y −68)の
     +X 側の端へ、Z 方向に変位のある U 字。ベル平面に収まる区間を大きめに: ベルの曲げ内側の円(半径 137.5)を内側へ F2_OFFSET = 6.4 + 3.6
     ずらした円(半径 127.5、ベル平面の上)の弧を、ワールドの平面の角度 F2_IN から F2_OUT まで通る(時計回り)。
-    今は 10° → −10°(F2_DIP = 0)。経過: 10° → −30° → 10° → −10° → −5° → −10° → 10° → −10°(2026-12-13。−5° のときは X 方向から見て 2 番管を主管の中管の延長に当てないため、入口側の曲線を Z へ F2_DIP = 10 下げ、
+    今は 10° → −10°(F2_DIP = 0)の平面図に、高さを付け直している(F4_FLAT_TO_Y、_f4_flat: y −10 まで z 47、そこから中管の高さへ)。経過: 10° → −30° → 10° → −10° → −5° → −10° → 10° → −10°(2026-12-13。−5° のときは X 方向から見て 2 番管を主管の中管の延長に当てないため、入口側の曲線を Z へ F2_DIP = 10 下げ、
     弧を 5° に減らした。入口 10/5/0/−5° と下げ量 0〜12 を 2 番管の持ち上げと一緒に探した。F 管 4 の最小曲げ半径 16.9、2 番管 19.2。B♭ 管 1 と当たったので、ユーザー指示で元に戻した)。
     Z から見て U 字を保つ: 芯線は中管(y −72)より −Y へ出ない(出口 −30° では y −86 まで出ていたので、中管を −68 → −72 に下げ、出口を −10° にした。
     中管 y −68/−72/−76 で出口 −10° → 最小曲げ半径 16.8/20.4/24.2、−15° → 8.0/11.7/15.5)。
@@ -361,8 +362,35 @@ def f_tube_2():
     bz2 = [p2, p2 + b0 * t2, p2 + 2 * b0 * t2 + 1.25 * k * b0 * b0 * n2, e - 2 * b1 * d1, e - b1 * d1, e]
     tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
     entry = Spline(*[tp(v) for v in bp], tangents=[tp(d0), tp(t1)]) if F2_DIP else Bezier(*[tp(v) for v in bz1])
-    return _tube([Line(tp(e6), tp(s)), entry, ThreePointArc(tp(p1), tp(pm), tp(p2)),
-                  Bezier(*[tp(v) for v in bz2]), Line(tp(e), tp(q))])
+    edges = [Line(tp(e6), tp(s)), entry, ThreePointArc(tp(p1), tp(pm), tp(p2)), Bezier(*[tp(v) for v in bz2]), Line(tp(e), tp(q))]
+    if F4_FLAT_TO_Y is None:
+        return _tube(edges)
+    return _tube(_f4_flat(edges, e6[2], q[2]))
+
+
+def _f4_flat(edges, z0, z1):
+    """F 管 4 の高さの付け方を変える(2026-12-13 ユーザー指示: y = F4_FLAT_TO_Y までは第 4 から出た Z の平面(z0)に留める。
+    ベル平面に留める条件は撤回)。平面図(XY)は edges のまま。y が F4_FLAT_TO_Y を切る所(弧長 s_a)までは z0、そこから末端の直線の始点
+    (s_b)までを 7 次 smootherstep で z1 へ上げ(両端で 3 階微分まで 0、水平の直線と G2 以上)、末端の直線は z1。点を取ってスプラインにする。"""
+    import numpy as np
+    from build123d import Line, Spline, Wire
+
+    w = Wire(edges)
+    n = 4000
+    X = np.array([tuple(w.position_at(k / n)) for k in range(n + 1)])
+    sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]
+    l0, l1 = edges[0].length, sl[-1] - edges[-1].length
+    i_a = int(np.argmax(X[:, 1] < F4_FLAT_TO_Y))
+    s_a, s_b = sl[i_a], l1
+    u = np.clip((sl - s_a) / (s_b - s_a), 0.0, 1.0)
+    X[:, 2] = z0 + (z1 - z0) * u**4 * (35 - 84 * u + 70 * u**2 - 20 * u**3)
+    tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    p0, p1 = X[np.searchsorted(sl, l0)], X[np.searchsorted(sl, l1)]
+    p0[2], p1[2] = z0, z1
+    idx = np.searchsorted(sl, np.linspace(l0, l1, 241))[1:-1]
+    mid = Spline(tp(p0), *[tp(X[k]) for k in idx], tp(p1), tangents=[tp(edges[0].tangent_at(1.0)), tp(edges[-1].tangent_at(0.0))])
+    a0, a1 = edges[0].position_at(0.0), edges[-1].position_at(1.0)
+    return [Line(tp((a0.X, a0.Y, z0)), tp(p0)), mid, Line(tp(p1), tp((a1.X, a1.Y, z1)))]
 
 
 def pipe(path, d: float):
