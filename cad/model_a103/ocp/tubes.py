@@ -32,7 +32,7 @@ H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲
 F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
-BB1_STRAIGHT, BB1_H0, BB1_H1 = 5.0, 3.0, 12.0  # bb_tube_1: 両端の直線、Bézier の制御点の間隔
+BB1_STRAIGHT_SLIDE, BB1_STRAIGHT, BB1_H0, BB1_H1 = 15.0, 5.0, 2.5, 9.0  # bb_tube_1: 抜差側の直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線、Bézier の制御点の間隔(3・12 → 2.5・9)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 35.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ
 
 
@@ -176,14 +176,14 @@ def v1_bb_slide() -> dict:
 
 def bb_tube_1():
     """B♭ 管 1(2026-12-13 ユーザー指示の呼び名): B♭ 抜差頭のもう 1 本の脚の中管の先から、第 4 の 1 番の口(B♭ 迂回からの回収口、+X 向き)へ。
-    抜差側の端は B♭ 管 2 の先と同じ(中管の端から SLIDE_GAP、+Y 向き)。両端に直線 5、間は G2 の 5 次 Bézier(H 3・12、0.5 刻みで探した。
-    最小曲げ半径 8.18。x の差が 11 しかないので大きくできない)。"""
+    抜差側の端は B♭ 管 2 の先と同じ(中管の端から SLIDE_GAP、+Y 向き)。直線は抜差側 15(z の変位を遅らせる。最初は 5)・第 4 側 5、
+    間は G2 の 5 次 Bézier(H 2.5・9、0.5 刻みで探した。最小曲げ半径 7.20。x の差が 11 しかないので大きくできない)。"""
     from build123d import Bezier, Line
 
     _, path = v1_bb_out_elbow()
     e2 = path.end_point()
     p0 = (e2.X + SLIDE_PITCH, e2.Y, e2.Z)  # 抜差側の端(+Y 向き)
-    s = (p0[0], p0[1] + BB1_STRAIGHT, p0[2])
+    s = (p0[0], p0[1] + BB1_STRAIGHT_SLIDE, p0[2])
     q0, d = v4_port(1)
     e = tuple(q0[i] + BB1_STRAIGHT * d[i] for i in range(3))
     ctrl = g2_bezier(s, (0.0, 1.0, 0.0), e, tuple(-c for c in d), BB1_H0, BB1_H1)
