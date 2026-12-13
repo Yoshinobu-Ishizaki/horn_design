@@ -3,7 +3,7 @@
 5 次 Bézier(両端の 2 つの制御点を直線の上に置く)。制御点の間隔 H0・H1 は、芯線の最小曲げ半径が最大になる値(探した値を書いておく)。
 
 呼び名(2026-12-13 ユーザー指示): B♭ 管 1 = bb_tube_1、B♭ 抜差頭 = 第 1 の B♭ 右の抜差の U 字管、B♭ 管 2 = v1_bb_out_elbow(第 1 につながる L 字)、
-B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)。
+B♭ 管 3 = v4_to_v3_bb(第 3 と第 4 をつなぐ B♭ 迂回管)、F 管 1 = v4_to_v3_f(第 4 と第 3 をつなぐ F 迂回管)、主管補助管 = main_aux_tube(第 4 の 5 番 → 主管抜差の中管)。
 
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
@@ -34,6 +34,7 @@ ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
+MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 12.5, 6.0  # main_aux_tube(H は 0.5 刻みで探した。最小曲げ半径 10.93)  # main_aux_tube
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -214,6 +215,29 @@ def branch2():
     bow, info = u_bow(pitch)
     pl = Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))
     return Location(pl) * bow, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist())
+
+
+def main_aux_tube():
+    """主管補助管(2026-12-13 ユーザー指示): 第 4 の 5 番(吹込管から)のねじった枝管の先から、主管抜差の中管(slides.SLIDES["main_slide"] の
+    1 本目、y 0.5)の −X 側の端へ。両端に直線 MAIN_AUX_STRAIGHT = 5(5 番側は枝管の軸の向き、中管側は +X)、中管の端と MAIN_AUX_GAP = 1 離す。
+    間は G2 の 5 次 Bézier(MAIN_AUX_H0・H1 は 0.5 刻みで探した値)。"""
+    import numpy as np
+    from build123d import Bezier, Line
+
+    import bow_plane as BPL
+    import slides
+    import valve_layout as L
+
+    e, d = L.v4_bent_knuckle_end(5)
+    s = tuple(e[i] + MAIN_AUX_STRAIGHT * d[i] for i in range(3))
+    (y1, _), x_head, sgn = slides.SLIDES["main_slide"]
+    x_open = x_head - sgn * slides.INNER_LEN  # 中管の頭と反対の端(+X 側)
+    z1 = BPL.A * y1 + BPL.B
+    q = (x_open - sgn * MAIN_AUX_GAP, y1, z1)  # 管の端
+    din = (float(sgn), 0.0, 0.0)  # 中管へ入る向き(−X)
+    ee = tuple(q[i] - MAIN_AUX_STRAIGHT * din[i] for i in range(3))
+    ctrl = g2_bezier(s, tuple(np.array(d) / np.linalg.norm(d)), ee, din, MAIN_AUX_H0, MAIN_AUX_H1)
+    return _tube([Line(e, s), Bezier(*ctrl), Line(ee, q)])
 
 
 def pipe(path, d: float):

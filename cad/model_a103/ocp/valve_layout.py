@@ -163,6 +163,28 @@ def branch1_end():
     return tuple(M[:3, :3] @ e + M[:3, 3]), tuple(M[:3, :3] @ t)
 
 
+def v4_bent_knuckle_end(no: int):
+    """第 4 の口 no の、ねじった枝管(BENT)の 2 本目の端面の中心(ワールド)と、外向きの軸。"""
+    import numpy as np
+    from build123d import Location, Rot, Vector
+    from knuckle import L2
+
+    toward, up = BENT[no]
+    n = PORT_NO[no]
+    a = V4.PORTS[n]
+    delta = ((toward - V4_ROT) - a + 180.0) % 360.0 - 180.0
+    turn = 1 if delta >= 0 else -1
+    phi = math.degrees(math.acos(math.tan(math.radians(abs(delta))) / math.tan(math.radians(V4.KNUCKLE_BEND))))
+    twist = (phi if up else -phi) * turn
+    b = math.radians(V4.KNUCKLE_BEND)
+    u2 = np.array([math.cos(b), turn * math.sin(b), 0.0])
+    e = np.array([V4.KNUCKLE_CORNER, 0.0, 0.0]) + L2 * u2
+    T = v4_transform() * Rot(0, 0, a) * Rot(twist, 0, 0)
+    pe = (T * Location(Vector(*e))).position
+    pd = (T * Location(Vector(*(e + u2)))).position - pe
+    return (pe.X, pe.Y, pe.Z), (pd.X, pd.Y, pd.Z)
+
+
 def v4_planar_knuckle_end(no: int):
     """第 4 の口 no の、平面の中で曲げた枝管(BENT_PLANAR)の端面の中心(ワールド)と向き(+X)。"""
     bend, corner, ex = BENT_PLANAR[no]
@@ -253,6 +275,7 @@ def build(rot_pos: float = 0.0):
     import slides
 
     parts += slides.inner_tubes()
+    parts.append(("main_aux_tube", tubes.main_aux_tube()[0]))
     return parts
 
 
