@@ -27,9 +27,31 @@ model_paths.add()
 import mouthpipe_try as MT  # noqa: E402
 
 OUT = ROOT / "output/model_a103"
-FOLLOW_X = MT.arg("--follow-x", -40.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)
+FOLLOW_X = MT.arg("--follow-x", -20.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20(曲率の極値が最も少ない)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
 GUIDE = "--guide" in sys.argv
+X_MIN = MT.arg("--x-min", -60.0)  # つなぎの芯線の x の下限(左の張り出し)。2026-12-14 ユーザー指示: −60 ぐらいに抑える
+
+
+def fit_join_xmin(j, xmin):
+    """MT.fit_join と同じ費用(曲率の変化と最大、一方向の曲がり)に、芯線の x(平面の座標)が xmin を下回らない条件を足す。
+    出発点は条件なしの解(MT.fit_join)。"""
+    from scipy.optimize import minimize
+
+    x0 = MT.fit_join("a103_join", *j)
+
+    def cost(x):
+        cp = MT.join_ctrl(x, *j)
+        s, k = MT.MP.curv2(cp, 300)
+        dk = np.diff(k) / np.maximum(np.diff(s), 1e-9)
+        c = 100 * np.abs(k).max() + 30 * float(np.sum(dk**2 * np.diff(s)))
+        over = max(0.0, xmin - float(MT.MP.bez(cp, np.linspace(0, 1, 400))[:, 0].min()))
+        return c + 1e6 * max(float(k.max()), 0.0) + 1e3 * over**2
+
+    best = x0
+    for _ in range(4):  # Nelder-Mead を出発点を更新しながら数回
+        best = minimize(cost, best, method="Nelder-Mead", options=dict(maxiter=40000, xatol=1e-8, fatol=1e-12)).x
+    return best
 
 
 def construct(M, T0, Mp, nrm):
@@ -109,7 +131,7 @@ def main():
         cp2 = MT.join_ctrl(MT.fit_join("a103_join_hi", *g["j2"]), *g["j2"])
     else:
         j = (c["S2"], np.array([-1.0, 0.0]), np.array([0.0, 1.0]), 0.0, c["E2"], c["de"], c["ne"], c["kap"])
-        cp1 = cp2 = MT.join_ctrl(MT.fit_join("a103_join", *j), *j)
+        cp1 = cp2 = MT.join_ctrl(fit_join_xmin(j, X_MIN - T0[0]), *j)
     oe = c["oe"]
     fseg = np.linspace(c["fe"], c["ft"], max(40, int(abs(c["ft"] - c["fe"]) * 140 / (2 * math.pi) * 20)))
     Q = to3(oe.pos(fseg))
