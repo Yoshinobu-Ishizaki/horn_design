@@ -193,6 +193,29 @@ def bb_tube_1():
     return _tube([Line(p0, s), Bezier(*ctrl), Line(e, q0)])
 
 
+def branch2():
+    """2番管(2026-12-13 ユーザー指示): 1番管の細端と、第 4 の 2 番(ベルへの出口)の枝管の端をつなぐ U 字。両端とも x = V4_X + 18 で +X 向き。
+    いったんは平面の中の U 字: 2 つの端と X 軸を含む平面に、model202611 の U 字の頭管と同じ u_bow(ピッチ = 2 つの端の距離、
+    X 方向の直線 5 = ubows.LEG)を置く。管は外径 12.8 / 内径 12.0。戻り値: (形, 情報)。"""
+    import numpy as np
+    from build123d import Location, Plane
+
+    import valve_layout as L
+
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    from ubows import u_bow
+
+    a, _ = L.branch1_end()
+    b, _ = L.v4_planar_knuckle_end(2)
+    a, b = np.array(a), np.array(b)
+    w = (b - a) / np.linalg.norm(b - a)  # u_bow の局所 +X(左の脚 → 右の脚)
+    n = np.cross(w, [1.0, 0.0, 0.0])  # 局所 +Z。局所 +Y = n × w = ワールド +X
+    pitch = float(np.linalg.norm(b - a))
+    bow, info = u_bow(pitch)
+    pl = Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))
+    return Location(pl) * bow, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist())
+
+
 def pipe(path, d: float):
     """円断面(直径 d)を path に沿って掃引した中実。build123d の sweep(MakePipeShell)はこの曲線で失敗したので、
     model202611 の吹込管の支柱(mouthpipe_stay.py)と同じく BRepOffsetAPI_MakePipe(DiscreteTrihedron)を使う。"""

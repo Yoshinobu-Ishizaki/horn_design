@@ -129,19 +129,45 @@ def bell_parts():
     import bell_place as BP
     from shape_cache import cached
 
-    import numpy as np
-    from make_centerline import geometry
 
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
-    # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は ASSEMBLY_ROT_Z = 15°)
+    M = bell_matrix()  # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は 15°)
+    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BP.WALL], __file__, branch1_wall)
+    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+
+
+def bell_matrix():
+    """ベル - 1番管組立の、設計の座標 → ワールドの 4×4 行列(bell_parts と同じ)。"""
+    import numpy as np
+
+    import bell_place as BP
+    from make_centerline import geometry
+
     a = math.radians(BELL_ROT_Z)
     c = geometry()["c"]
     cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
     M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
     if BP.TILT_DEG:
         M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
-    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BP.WALL], __file__, branch1_wall)
-    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+    return M
+
+
+def branch1_end():
+    """1番管の細端の芯線の端面の中心(ワールド)と向き。"""
+    import numpy as np
+
+    M = bell_matrix()
+    w = branch1_wire()
+    e, t = np.array(list(w.position_at(1.0))), np.array(list(w.tangent_at(1.0)))
+    return tuple(M[:3, :3] @ e + M[:3, 3]), tuple(M[:3, :3] @ t)
+
+
+def v4_planar_knuckle_end(no: int):
+    """第 4 の口 no の、平面の中で曲げた枝管(BENT_PLANAR)の端面の中心(ワールド)と向き(+X)。"""
+    bend, corner, ex = BENT_PLANAR[no]
+    a = math.radians(V4_ROT + V4.PORTS[PORT_NO[no]])
+    y = V4_Y + corner * math.sin(a)
+    return (V4_X + ex, y, V4_Z), (1.0, 0.0, 0.0)
 
 
 def branch1_wire():
@@ -222,6 +248,7 @@ def build(rot_pos: float = 0.0):
     sl = tubes.v1_bb_slide()  # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
+    parts.append(("branch2", tubes.branch2()[0]))
     return parts
 
 
