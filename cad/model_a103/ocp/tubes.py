@@ -34,7 +34,7 @@ ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
 BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB1_H0, BB1_H1 = 13.75, 4.0  # bb_tube_1 の Bézier の制御点の間隔(ピッチ 38、+X へ張り出さない条件で最小曲げ半径 9.57)
-MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 12.5, 6.0  # main_aux_tube(H は 0.5 刻みで探した。最小曲げ半径 10.93)  # main_aux_tube
+MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -219,7 +219,7 @@ def branch2():
 
 def main_aux_tube():
     """主管補助管(2026-12-13 ユーザー指示): 第 4 の 5 番(吹込管から)のねじった枝管の先から、主管抜差の中管(slides.SLIDES["main_slide"] の
-    1 本目、y 0.5)の −X 側の端へ。両端に直線 MAIN_AUX_STRAIGHT = 5(5 番側は枝管の軸の向き、中管側は +X)、中管の端と MAIN_AUX_GAP = 1 離す。
+    1 本目、y −10)の −X 側の端へ。両端に直線 MAIN_AUX_STRAIGHT = 5(5 番側は枝管の軸の向き、中管側は +X)、中管の端と MAIN_AUX_GAP = 1 離す。
     間は G2 の 5 次 Bézier(MAIN_AUX_H0・H1 は 0.5 刻みで探した値)。"""
     import numpy as np
     from build123d import Bezier, Line
