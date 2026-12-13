@@ -42,7 +42,7 @@ BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y �
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 75.0, (32.5, 20.0)  # f_tube_3
 F3_DIP, F3_DIP_U = 6.5, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷
-F3_LEAVE_X, F3_C_END, F3_C_H, F3_END_STRAIGHT = -32.169, (0.0, -43.9), (32.5, 35.0), 25.0  # f_tube_3: 1番管から離れる x、C 字の終わり、H、その先の +X の直線(仮)
+F3_LEAVE_X, F3_C_END, F3_C_H, F3_END_STRAIGHT = -32.169, (0.0, -44.35), (32.5, 35.0), 25.0  # f_tube_3: 1番管から離れる x、C 字の終わり、H、その先の +X の直線(仮)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -513,7 +513,7 @@ def f_tube_3():
     te = t2 / np.linalg.norm(t2)
     kv2 = (acc2 - np.dot(acc2, te) * te) / np.linalg.norm(t2) ** 2
     along = Spline(*[tp(Q[i]) for i in idx], tangents=[tp(tt), tp(te)])
-    # 1番管から離れて、右へ開いた円弧状(C 字)に回り、x 0・y −43.9 で +X を向く(ベル平面の中)。G2 の 5 次 Bézier
+    # 1番管から離れて、右へ開いた円弧状(C 字)に回り、x 0・y −44.35 で +X を向く(−43.9 では 1番管と表面の距離 1.55 だったので 2 に)(ベル平面の中)。G2 の 5 次 Bézier
     # (始点は沿う曲線の曲率、終点は曲率 0 で直線へ)。H は 2.5 刻みで探して 32.5・35、最小曲げ半径 44.6、x の最小 −67.5
     import valve_layout as L
 
