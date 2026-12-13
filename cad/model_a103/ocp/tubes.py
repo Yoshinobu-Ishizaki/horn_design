@@ -41,7 +41,9 @@ F4_FLAT_TO_Y = None  # 使わない(F4_PARTS へ。2026-12-13 まで −113: z 4
 #   A: 第 4 〜 y −10 は z 48(完成とみなす)。B: y −10 〜 −55 でベル平面へ上げる。C: y −55 〜 −90 はベル平面の上。
 #   D: y −90 から上げ、出口の曲線の x 70 で中管 2 の高さに達し、そこから中管 2 までは水平(F 管 3 と交わる所では完全に上)。
 # B の終わり −45/−50/−55/−60 → 最小曲げ半径 14.2/17.6/21.6/26.1。弧は出口 F2_OUT = −30°(y −86)まで。
-F4_PARTS = (-10.0, -55.0, -90.0, 70.0)
+# 2026-12-13 ユーザー指示: 段々になったので、中間部をベル平面に乗せる指定は撤回。B〜D は 1 つの smootherstep で z を徐々に上げる
+# (F4_PARTS[1:3] = None)。前は (−10, −55, −90, 70)。
+F4_PARTS = (-10.0, None, None, 70.0)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
@@ -461,7 +463,7 @@ def _f4_parts(edges, z0, z1, M):
     C: y = F4_PARTS[2] まではベル平面の上。D: そこから出口の曲線の x = F4_PARTS[3] までで、ベル平面から z1(中管 2 の高さ)へ移る。
     E: 末端の直線の手前まで z1。smootherstep は両端で 3 階微分まで 0 なので、つなぎ目で G2 以上。部分ごとにスプライン(端の接線をそろえる)。"""
     import numpy as np
-    from build123d import Line, Spline, Wire
+    from build123d import Edge, Line, Wire
 
     yA, yB, yC, xD = F4_PARTS
     N, T = M[:3, 2], M[:3, 3]
@@ -478,21 +480,27 @@ def _f4_parts(edges, z0, z1, M):
     def s_y(yv):
         return sl[int(np.argmax(X[:, 1] < yv))]
 
-    sA, sB, sC = s_y(yA), s_y(yB), s_y(yC)
-    sD = sl[int(np.argmax((X[:, 1] < yC) & (X[:, 0] < xD)))]
-    z = z0 + (zp - z0) * g((sl - sA) / (sB - sA))
-    X[:, 2] = z + (z1 - zp) * g((sl - sC) / (sD - sC))
+    sA = s_y(yA)
+    sD = sl[int(np.argmax((X[:, 1] < -100.0) & (X[:, 0] < xD)))]
+    if yB is None:  # B〜D をまとめて 1 つの smootherstep(なめらかに上げるだけ)
+        X[:, 2] = z0 + (z1 - z0) * g((sl - sA) / (sD - sA))
+        sB = sC = None
+    else:
+        sB, sC = s_y(yB), s_y(yC)
+        z = z0 + (zp - z0) * g((sl - sA) / (sB - sA))
+        X[:, 2] = z + (z1 - zp) * g((sl - sC) / (sD - sC))
     l0 = np.searchsorted(sl, edges[0].length)
     l1 = np.searchsorted(sl, sl[-1] - edges[-1].length)
     X[: l0 + 1, 2], X[l1:, 2] = z0, z1
     tp = lambda v: tuple(float(x) for x in v)  # noqa: E731
-    cuts = [l0] + [int(np.searchsorted(sl, v)) for v in (sA, sB, sC, sD)] + [l1]
+    cuts = [l0] + [int(np.searchsorted(sl, v)) for v in (sA, sB, sC, sD) if v is not None] + [l1]
     tan = [(X[min(k + 1, n)] - X[max(k - 1, 0)]) for k in cuts]
     tan = [t / np.linalg.norm(t) for t in tan]
     out = [Line(tp(X[0]), tp(X[l0]))]
     for (a, b), ta, tb in zip(zip(cuts[:-1], cuts[1:]), tan[:-1], tan[1:]):
         idx = np.unique(np.linspace(a, b, max(int((sl[b] - sl[a]) / 3.0), 6) + 1).astype(int))  # 3 ごと(5 ごとでは B と C のつなぎで曲げ半径 15.7。点が多すぎると掃引が失敗する)
-        out.append(Spline(*[tp(X[k]) for k in idx], tangents=[tp(ta), tp(tb)]))
+        # scale=False: 接線を単位のまま使う(既定の scale=True では長い区間の端に小さなループができ、曲げ半径 0 になった、2026-12-13)
+        out.append(Edge.make_spline([tp(X[k]) for k in idx], tangents=[tp(ta), tp(tb)], scale=False))
     out.append(Line(tp(X[l1]), tp(X[-1])))
     return out
 
