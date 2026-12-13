@@ -7,6 +7,7 @@
 - v4_to_v3_f(): 第 4 の 3 番(F からの回収口、120°)→ 第 3 の 1 階(F 管の階、Z 17)の左の枝管の先。第 4 側の直線 5、第 3 側の直線 5、
   間は平面で見て 1 つの円弧(半径は x = −45 の線に接する条件で決まる)、z は円弧の間で 5 次の階段で下がる(2026-12-13)。
 - v1_bb_out_elbow(): 第 1 の 2 階(B♭ 管の階)の右(+X)の枝管の先につなぐ L 字の管。+X の直線 5、半径 9 の円弧、-Y の直線 5(2026-12-13)。
+  v1_bb_outer(): その先に外管(差し込み 4、全長 40、つばは -Y の先)(2026-12-13)。
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ END_STRAIGHT = 5.0
 H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲げ半径 10.935)
 F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
+OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
 
 
 def v3_left_knuckle_end(level: int = 1):
@@ -121,6 +123,20 @@ def v1_bb_out_elbow():
     b = (c[0] + ELBOW_R, c[1], z)
     e = (b[0], b[1] - ELBOW_STRAIGHT, z)
     return _tube([Line((x, y, z), a), ThreePointArc(a, m, b), Line(b, e)])
+
+
+def v1_bb_outer():
+    """第 1 の B♭ 右の L 字の管の先(-Y 向き)に被せる外管(cad/tubes の outer_tube、外径 13.6 / 内径 12.8、つば付き)。
+    差し込み OUTER_INSERT = 4、全長 OUTER_LEN = 40(2026-12-13 ユーザー指示)。model202611 の抜差(bb_slide.py)と同じく、つばは管の先の側(-Y)。"""
+    from build123d import Pos, Rot
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from outer_tube import outer_tube
+
+    _, path = v1_bb_out_elbow()
+    e = path.end_point()
+    y_c = e.Y + OUTER_INSERT - OUTER_LEN  # つばの面
+    return Pos(e.X, y_c, e.Z) * Rot(-90, 0, 0) * outer_tube(OUTER_LEN)  # Z → +Y(つばが y_c)
 
 
 def pipe(path, d: float):
