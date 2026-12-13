@@ -38,7 +38,7 @@ MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0 
 F2_OFFSET, F2_STRAIGHT, F2_IN, F2_OUT, F2_H_IN, F2_H_OUT = 6.4 + 3.6, 5.0, 10.0, -10.0, (21.0, 6.0), (14.0, 39.0)
 F4_FLAT_TO_Y = -10.0  # F 管 4 を第 4 の口の Z の平面(今は 48)に留める範囲(y がこれを切るまで)。None = ベル平面の弧の形(#40)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
-BRANCH2_LIFT, BRANCH2_T = 6.5, (0.15, 0.95, 0.25)  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
+BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
 
@@ -237,11 +237,13 @@ def branch2():
 
     t1, t2, rr = BRANCH2_T
     X[:, 2] += BRANCH2_LIFT * g((t - t1) / rr) * g((t2 - t) / rr)
+    path_edges = list(wire.edges())  # 平面の U 字: u_bow の芯線そのまま(BRANCH2_LIFT = 0 のとき)
     a1, b1 = a + [LEG, 0, 0], b + [LEG, 0, 0]
     idx = np.searchsorted(sl, np.linspace(LEG, sl[-1] - LEG, 121))
     pts = [tuple(a1)] + [tuple(X[k]) for k in idx[1:-1]] + [tuple(b1)]
     ex = (1.0, 0.0, 0.0)
-    path_edges = [Line(tuple(a), tuple(a1)), Spline(*pts, tangents=[ex, (-1.0, 0.0, 0.0)]), Line(tuple(b1), tuple(b))]
+    if BRANCH2_LIFT:
+        path_edges = [Line(tuple(a), tuple(a1)), Spline(*pts, tangents=[ex, (-1.0, 0.0, 0.0)]), Line(tuple(b1), tuple(b))]
     # 内径は 1番管のメンズールのつづき(2026-12-13 ユーザー指示: テーパを掛ける。model202611 の branch12.py と同じ)。
     # L = ベルの芯線 + 1番管 + 2番管の始点からの長さ、⌀12 になる X_END より先は ⌀12。板厚はベルと同じ。辺ごとに掃引してつなぐ
     import bell03_surface as BS
@@ -253,7 +255,7 @@ def branch2():
 
     path = Wire(path_edges)
     l_start = BS.centerline().length + L.branch1_wire().length
-    solid, s_at, ds = None, 0.0, []
+    pieces, s_at, ds = [], 0.0, []
     for e in path_edges:
         ss = np.linspace(0.0, e.length, 101)
         dd = diameter(np.minimum(l_start + s_at + ss, X_END))
@@ -261,9 +263,14 @@ def branch2():
             w, _ = variable_pipe_wall(Wire([e]), ss, dd, BP.WALL, method="sweep")
         else:  # 持ち上げたスプラインでは MakePipeShell が失敗した(補正フレネもフレネも)ので、芯線に垂直な円をロフトでつなぐ
             w = _loft_tube(e, ss / e.length, dd, BP.WALL)
-        solid = w if solid is None else solid + w
+        pieces.append(w)
         s_at += e.length
         ds += [float(dd[0]), float(dd[-1])]
+    solid = pieces[0].fuse(*pieces[1:])
+    if not solid.solids():  # 平面の U 字(直線の掃引 + スプラインのロフト)では和が空になったので、そのときは 3 つを並べたまま
+        from build123d import Compound
+
+        solid = Compound(pieces)
     return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path, d_start=ds[0], d_end=ds[-1],
                        l_start=l_start, l_d12=X_END - l_start)
 
