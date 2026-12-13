@@ -164,6 +164,7 @@ def v1_bb_slide() -> dict:
     return {
         "outer": v1_bb_outer(),
         "inner": Pos(e.X, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # y_b → y_b + inner_len
+        "inner2": Pos(e.X + SLIDE_PITCH, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # もう 1 本の脚(2026-12-13 ユーザー指示)
         "ferrule": Pos(e.X, y_b - SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(SLIDE_FERRULE_L)),
         "bow": Pos(e.X + SLIDE_PITCH / 2, y_b, e.Z) * Rot(180, 0, 0) * bow,  # 脚を -Y へ、+X 側へ折り返す
     }
