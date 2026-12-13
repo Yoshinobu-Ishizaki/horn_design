@@ -343,7 +343,10 @@ def build(rot_pos: float = 0.0):
     for name, fn in (("main_aux_tube", "main_aux_tube"), ("f_tube_2", "f_tube_2")):
         parts.append((name, _cached(name, partial(_b_tube, fn))))
     # 吹込管(2026-12-14 ユーザー指示): model202611 の形を暫定で置く。まず芯線だけ
-    parts.append(("mouthpipe_centerline", _cached("mouthpipe_centerline", _b_mouthpipe_centerline)))
+    import mouthpipe
+
+    src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
+    parts.append(("mouthpipe_centerline", _cached("mouthpipe_centerline", _b_mouthpipe_centerline, [(f.name, f.stat().st_mtime_ns) for f in src])))
     if not F3_CENTERLINE_ONLY:  # F 管 3 は x 17.5 で 3A(第 1 側)・3B に分けた部品で(2026-12-13 ユーザー指示)
         parts += list(_cached("f_tube_3_parts", _b_f3_parts).items())
     return parts

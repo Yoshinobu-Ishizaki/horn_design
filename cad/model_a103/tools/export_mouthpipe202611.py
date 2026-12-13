@@ -30,6 +30,9 @@ def hook(M, branch, others):
     d = dict(zip(n, p))
     cap["w"], cap["tube"] = d["mouthpipe_centerline"], d["mouthpipe_wall"]
     cap["slide2"] = d["main_slide_inner_tube2"].bounding_box(optimal=False)
+    b2 = cap["slide2"]
+    T = [b2.min.X - MT.MP.GAP, 0.5 * (b2.min.Y + b2.max.Y), 0.5 * (b2.min.Z + b2.max.Z)]
+    _, cap["Mp"], cap["nrm"], _ = MT.fixed_ends(M, T)
     return r
 
 
@@ -46,6 +49,7 @@ export_brep(w, str(OUT / "mouthpipe202611_centerline.brep"))
 export_brep(tube, str(OUT / "mouthpipe202611_tube.brep"))
 e0 = w.edges()[0]
 info = dict(T0=list(e0.position_at(0.0)), thick_dir=list(e0.tangent_at(0.0)), length=w.length,
+            Mp=[float(v) for v in cap["Mp"]], nrm=[float(v) for v in cap["nrm"]],
             slide2_minus_x_end=[b2.min.X, 0.5 * (b2.min.Y + b2.max.Y), 0.5 * (b2.min.Z + b2.max.Z)])
 (OUT / "mouthpipe202611.json").write_text(json.dumps(info, indent=1))
 print("saved", info)
