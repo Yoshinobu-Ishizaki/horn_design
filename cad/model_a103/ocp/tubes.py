@@ -5,7 +5,7 @@
 - v4_to_v3_bb(): 第 4 の 4 番(B♭ 迂回への出口、-X 向き)→ 第 3 の 2 階(B♭ 管の階、Z 34)の左の枝管(+Y へ曲げたもの)の先。
   -X の直線を X = -17.5 まで、間は Bézier(Z の高さの差もここで付ける。H0 13.5・H1 4.5)、第 3 の枝管へ -Y の直線 5(2026-12-13)。
 - v4_to_v3_f(): 第 4 の 3 番(F からの回収口、120°)→ 第 3 の 1 階(F 管の階、Z 17)の左の枝管の先。第 4 側の直線 5、第 3 側の直線 5、
-  間は Bézier で、平面で見て円弧状に回り込み、第 4 から見て Z が下がっていく。第 3 側で強く曲がる(H0 29・H1 10。+Y の張り出しは最初の半分)(2026-12-13)。
+  間は平面で見て 1 つの円弧(半径は x = −45 の線に接する条件で決まる)、z は円弧の間で 5 次の階段で下がる(2026-12-13)。
 - v1_bb_out_elbow(): 第 1 の 2 階(B♭ 管の階)の右(+X)の枝管の先につなぐ L 字の管。+X の直線 5、半径 9 の円弧、-Y の直線 5(2026-12-13)。
 """
 
@@ -24,7 +24,7 @@ OD, ID = 12.8, 12.0
 X_STRAIGHT_END = -17.5
 END_STRAIGHT = 5.0
 H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲げ半径 10.935)
-F_START_STRAIGHT, F_H0, F_H1 = 5.0, 29.0, 10.0  # v4_to_v3_f(2026-12-13: 第 4 側の直線 10 → 5、第 3 側で強く曲がるよう H1 を 10 に抑え、y ≤ 81.7(張り出しは前と同じ)で最小曲げ半径が最大の H0 = 29(0.5 刻み)。最小曲げ半径 15.56、いちばん曲がるのは t = 0.93。前は 10・18.5・27.5)
+F_START_STRAIGHT = 5.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 
 
@@ -74,15 +74,38 @@ def v4_to_v3_bb():
     return _tube([Line(p0, s), Bezier(*ctrl), Line(e, e0)])
 
 
-def v4_to_v3_f():
-    from build123d import Bezier, Line
-
+def v4_to_v3_f_plan():
+    """F の迂回管の平面の形: 第 4 側の直線の先 s から、1 つの円弧で x = 第 3 の枝管の先の x の線に接して -Y 向きになる。
+    円弧の中心 c、半径 r、円弧の終わり p(そこから -Y の直線で第 3 の枝管の先へ)。"""
     p0, d = v4_port(3)
     s = tuple(p0[i] + F_START_STRAIGHT * d[i] for i in range(3))
     e0 = v3_left_knuckle_end(2)
-    e = (e0[0], e0[1] + END_STRAIGHT, e0[2])
-    ctrl = g2_bezier(s, d, e, (0.0, -1.0, 0.0), F_H0, F_H1)
-    return _tube([Line(p0, s), Bezier(*ctrl), Line(e, e0)])
+    h0 = math.atan2(d[1], d[0])  # 始めの向き(反時計回りに回って 270° へ)
+    # 反時計回りの円弧: 位置 = c + r·u(向き − 90°)。始め s = c + r·u(h0 − 90°)、終わり(向き 270°)p = c + r·u(180°) = c − (r, 0)
+    ux, uy = math.cos(h0 - math.pi / 2), math.sin(h0 - math.pi / 2)
+    r = (s[0] - e0[0]) / (1.0 + ux)
+    c = (s[0] - r * ux, s[1] - r * uy)
+    p = (c[0] - r, c[1])
+    return p0, s, c, r, h0, p, e0
+
+
+def v4_to_v3_f(n: int = 80):
+    """第 4 の 3 番 → 第 3 の 1 階の左。平面で見て 1 つの円弧(2026-12-13 ユーザー指示: z から見て単一の円弧状に)。
+    z は円弧の間で、両端の傾きと 2 次微分が 0 の 5 次の階段(smoothstep)で V4_Z から第 3 の階へ下がる。"""
+    from build123d import Line, Spline
+
+    p0, s, c, r, h0, p, e0 = v4_to_v3_f_plan()
+    z0, z1 = s[2], e0[2]
+    turn = (3 * math.pi / 2 - h0) % (2 * math.pi)  # 回る角(150°)
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        a = h0 - math.pi / 2 + turn * t
+        w = t**3 * (10 - 15 * t + 6 * t**2)
+        pts.append((c[0] + r * math.cos(a), c[1] + r * math.sin(a), z0 + (z1 - z0) * w))
+    d0 = (math.cos(h0), math.sin(h0), 0.0)
+    arc = Spline(*pts, tangents=(d0, (0.0, -1.0, 0.0)), tangent_scalars=(r * turn / n, r * turn / n))  # 端の接線の大きさを点の間隔にそろえる
+    return _tube([Line(p0, s), arc, Line(pts[-1], e0)])
 
 
 def v1_bb_out_elbow():
