@@ -203,7 +203,8 @@ def branch2():
     (2026-12-13 ユーザー指示: 隙間 0.2 以上)。持ち上げ量は、両端の直線の間の芯線の長さの割合 t に対して
     LIFT·g(2t)·g(2(1 − t))、g は 7 次の smootherstep(両端で 3 階微分まで 0、直線と G2 以上でつながる)。
     0.5 刻みで探した: 14.5 では足りず、15 で隙間 0.5、最小曲げ半径 27(平らなときは 32)。sin⁴ の山は 16 で 0.36・23、
-    傾斜を短くすると(割合 0.4・0.3)15 で 21・14。管は外径 12.8 / 内径 12.0。戻り値: (形, 情報)。"""
+    傾斜を短くすると(割合 0.4・0.3)15 で 21・14。
+    内径は 1番管のメンズールのつづきのテーパ(1番管の端 ⌀12.569 → 2番管に入って 98.7 で ⌀12、その先 ⌀12)、板厚 0.4。戻り値: (形, 情報)。"""
     import numpy as np
     from build123d import Line, Location, Plane, Spline
 
@@ -237,8 +238,41 @@ def branch2():
     pts = [tuple(a1)] + [tuple(X[k]) for k in idx[1:-1]] + [tuple(b1)]
     ex = (1.0, 0.0, 0.0)
     path_edges = [Line(tuple(a), tuple(a1)), Spline(*pts, tangents=[ex, (-1.0, 0.0, 0.0)]), Line(tuple(b1), tuple(b))]
-    solid, path = _tube(path_edges)
-    return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path)
+    # 内径は 1番管のメンズールのつづき(2026-12-13 ユーザー指示: テーパを掛ける。model202611 の branch12.py と同じ)。
+    # L = ベルの芯線 + 1番管 + 2番管の始点からの長さ、⌀12 になる X_END より先は ⌀12。板厚はベルと同じ。辺ごとに掃引してつなぐ
+    import bell03_surface as BS
+    from build123d import Wire
+    from claude_cad.vss import variable_pipe_wall
+    from make_mensur import X_END, diameter
+
+    import bell_place as BP
+
+    path = Wire(path_edges)
+    l_start = BS.centerline().length + L.branch1_wire().length
+    solid, s_at, ds = None, 0.0, []
+    for e in path_edges:
+        ss = np.linspace(0.0, e.length, 101)
+        dd = diameter(np.minimum(l_start + s_at + ss, X_END))
+        if e.geom_type.name == "LINE":
+            w, _ = variable_pipe_wall(Wire([e]), ss, dd, BP.WALL, method="sweep")
+        else:  # 持ち上げたスプラインでは MakePipeShell が失敗した(補正フレネもフレネも)ので、芯線に垂直な円をロフトでつなぐ
+            w = _loft_tube(e, ss / e.length, dd, BP.WALL)
+        solid = w if solid is None else solid + w
+        s_at += e.length
+        ds += [float(dd[0]), float(dd[-1])]
+    return solid, dict(info, pitch=pitch, a=a.tolist(), b=b.tolist(), lift=BRANCH2_LIFT, path=path, d_start=ds[0], d_end=ds[-1],
+                       l_start=l_start, l_d12=X_END - l_start)
+
+
+def _loft_tube(e, fr, dd, wall):
+    """辺 e に沿って、長さの割合 fr の点で芯線に垂直な円(内径 dd、外径 dd + 2·wall)をロフトでつないだ管。"""
+    from build123d import Circle, Plane, Solid, Wire
+
+    def loft(extra):
+        ws = [Wire((Plane(origin=e.position_at(f), z_dir=e.tangent_at(f)) * Circle(d / 2 + extra)).edges()) for f, d in zip(fr, dd)]
+        return Solid.make_loft(ws)
+
+    return loft(wall) - loft(0.0)
 
 
 def main_aux_tube():
