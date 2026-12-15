@@ -1,5 +1,7 @@
 """model_a103 の B♭ 管(ローターを押さない状態)の全長を、部品ごとの芯線の長さで足して cad/model_a103/bb_lengths.csv に書く
-(2026-12-14 ユーザー指示)。順はベルのリムから入口(マウスピース)へ。model202611 の bb_length/tools/make_lengths.py と同じ数え方:
+(2026-12-14 ユーザー指示)。F 管(第 4 を押した状態)は cad/model_a103/f_lengths.csv(2026-12-16 ユーザー指示)。
+F 管の流路: 吹込管 → 主管抜差 → 主管補助管 → 第 4 の 5 番 → 6 番 → F 管 4 → F 抜差(中管 2 → 頭 → 中管 1)→ F 管 3B → 3A
+→ 第 1 → 第 2 → 第 3 の F の階 → F 管 1 → 第 4 の 3 番 → 2 番 → 2 番管 → 1 番管 → ベル。順はベルのリムから入口(マウスピース)へ。model202611 の bb_length/tools/make_lengths.py と同じ数え方:
   - 枝管は芯線を折れ線(口の軸に沿って角まで、そこから 2 本目)で数える。
   - ローターの通過(第 1〜3): 枝管 a の端面 → 口の軸と通路の交点(中心から 6.4√2)+ 通路 12.8 + 交点 → 枝管 b の端面。
   - 第 4 の通過: 枝管の端面 → 口の軸と弦の交点(中心から PASS_H / cos 30°)+ 弦 + 交点 → もう 1 本の枝管の端面。
@@ -68,8 +70,42 @@ def main():
         ("mouthpipe", "吹込管(太い端 → 入口の端面)", MPA.centerline()[0].length, "ocp/mouthpipe.centerline(tools/mouthpipe_a103_curve.py)"),
         ("mouthpiece_out", "マウスピースの飛び出し", MOUTHPIECE_OUT, "model202611 と同じ"),
     ]
+    write(parts, HERE.parent / "bb_lengths.csv")
+
+    # F 管: 第 4 の B♭ の迂回(1・4 番の口)を F の迂回(3・6 番)に置き換える
+    import numpy as np
+
+    import bow_plane as BPL
+
+    bend6 = c_ + (ex_ - c_ * math.cos(math.radians(b_)))  # 6 番は 2 番と同じ平面の 60° の枝管(BENT_PLANAR)
+    w3 = tubes.f_tube_3()[1]
+    es = w3.edges()
+    k = next(i for i, e in enumerate(es) if e.geom_type.name == "LINE" and abs(e.position_at(1.0).X - tubes.F3_SPLIT_X) < 1e-6)
+    l3b, l3a = sum(e.length for e in es[: k + 1]), sum(e.length for e in es[k + 1:])
+    (y1, y2), x_head, _ = slides.SLIDES["f_slide"]
+    fp = float(np.linalg.norm(np.array([0.0, y2 - y1, BPL.A * (y2 - y1)])))
+    _, ifb = u_bow(fp, with_solid=False)
+    li1, li2 = slides.inner_len("f_slide", 1), slides.inner_len("f_slide", 2)
+    by = {p[0]: p for p in parts}
+    fparts = [by["bell"], by["branch1"], by["branch2"],
+              ("v4_bell_f", "第 4: 2 番(ベル)の枝管 + 弦 + 3 番(F から)の枝管", (bend2 - rc) + chord + (stub - rc),
+               f"2 番は平面で {b_:g}° 曲げ、3 番はまっすぐ {stub:g}、交点 {rc:.3f}、弦 {chord:.3f}"),
+              ("f_tube_1", "F 管 1", tubes.v4_to_v3_f()[1].length, "tubes.v4_to_v3_f の芯線"),
+              ("valves123_f", "第 3 → 第 2 → 第 1 のローターの通過(F の階、3 回)", 3 * through(K, K), f"枝管 {K:.3f} から各 −{PORT_IN:.3f}、通路 {PORT_LEN:g}"),
+              ("f_tube_3a", "F 管 3A(第 1 の F 右の枝管 → x = F3_SPLIT_X)", l3a, "tubes.f_tube_3 の芯線の切れ目から先"),
+              ("f_tube_3b", "F 管 3B(x = F3_SPLIT_X → F 抜差の中管 1 の手前 1)", l3b, "tubes.f_tube_3 の芯線の切れ目まで"),
+              ("f_slide", "F 抜差(隙間 1 + 中管 1 + 頭 + 中管 2 + 隙間 1)", 2.0 + li1 + leg(ifb) + li2,
+               f"隙間 1×2、中管 {li1:g}・{li2:g}、u_bow({fp:.3f}) {leg(ifb):.3f}"),
+              ("f_tube_4", "F 管 4(F 抜差の中管 2 の手前 1 → 第 4 の 6 番)", tubes.f_tube_2()[1].length, "tubes.f_tube_2 の芯線"),
+              ("v4_mouthpipe_f", "第 4: 6 番(F へ)の枝管 + 弦 + 5 番(吹込管から)の枝管", (bend6 - rc) + chord + (bend5 - rc),
+               f"6 番は平面で {b_:g}° 曲げ、5 番はねじった 45°"),
+              by["main_aux_tube"], by["main_slide"], by["mouthpipe_gap"], by["mouthpipe"], by["mouthpiece_out"]]
+    print()
+    write(fparts, HERE.parent / "f_lengths.csv")
+
+
+def write(parts, out):
     t = 0.0
-    out = HERE.parent / "bb_lengths.csv"
     with open(out, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["id", "name", "length_mm", "cumulative_mm", "note"])
