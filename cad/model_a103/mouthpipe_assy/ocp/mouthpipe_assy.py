@@ -387,6 +387,28 @@ def water_key_seat(w, F, sH):
     return make_seat(surf, outline, prm)
 
 
+def lever_open_angle(arm, tube, q, tol=1e-3):
+    """レバーを押して水抜きを開く角度(2026-12-16 ユーザー指示): 腕・皿・コルクをレバー管の軸(q を通る Z)まわりに回し、
+    腕の指当て側の端が吹込管(壁)に触れる角度を二分法で求める(距離の計算。ユーザーの指示「接触するまで」による)。
+    指当ては軸より −X 側にあり、押すと吹込管へ近づく向き = 時計回り(負の角度)。返り値: 角度(度、負)。"""
+    from build123d import Axis
+
+    ax = Axis((q[0], q[1], 0.0), (0, 0, 1))
+
+    def gap(a):
+        return arm.rotate(ax, a).distance_to(tube)
+
+    lo, hi = 0.0, -1.0
+    while gap(hi) > tol:  # 触れる角度を越えるまで 1° ずつ
+        lo, hi = hi, hi - 1.0
+        if hi < -60:
+            raise ValueError("no contact within 60 deg")
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if gap(mid) > tol else (lo, mid)
+    return lo
+
+
 def Vector_(*a):
     from build123d import Vector
 
@@ -475,6 +497,15 @@ def main():
     parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
     print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     # 作図用の線は表示しない(2026-12-15 ユーザー指示)。吹込管の芯線は残す
+    if "--open" in sys.argv:  # レバーを押して開いた状態(腕・皿・コルクをレバー管の軸まわりに回す)
+        from build123d import Axis
+
+        dd = dict(parts)
+        ang = lever_open_angle(dd["water_key_lever_arm"], dd["mouthpipe_wall"], (tx, ty))
+        axz = Axis((tx, ty, 0.0), (0, 0, 1))
+        mv = {"water_key_lever_arm", "water_key_cup", "water_key_cork"}
+        parts = [(k, v.rotate(axz, ang) if k in mv else v) for k, v in parts]
+        print(f"lever open: rotated {ang:.3f} deg about the lever tube axis until the pad end touches the mouthpipe")
     construction = {"water_key_h", "water_key_base_u", "water_key_seat_blank", "water_key_lever_axis", "water_key_lever_upper_arc", "water_key_lever_pad_ellipse"}
     parts = [(k, v) for k, v in parts if k not in construction]
     col = {"water_key_seat": "#c0c0c8", "water_key_seat_blank": "#ff4040", "water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
