@@ -356,6 +356,37 @@ def water_key_base(w, q, F, sH):
     return body - (inner & slot)
 
 
+SEAT_LEN, SEAT_W = 18.0, 6.0  # 水抜き台座のブランク: 支柱座の標準ブランク(cad/braces/ocp/brace_plate_blank.py の楕円 18 × 6)と同じ
+
+
+def seat_blank_outline(q, F):
+    """水抜き台座のブランクの楕円(線、2026-12-15 ユーザー指示): 台の底面(F を通り、法線 u = q → F の平面)の上、中心 F。
+    縦長: 長さ SEAT_LEN をレバー管の軸の向き(Z、吹込管に巻き付ける向き)、幅 SEAT_W を横(底面の中の水平、吹込管の軸の向き)。"""
+    from build123d import Edge, Plane, Vector
+
+    q = Vector(q[0], q[1], 0.0)
+    u = (F - q).normalized()
+    return Edge.make_ellipse(SEAT_LEN / 2, SEAT_W / 2, Plane(origin=F, x_dir=(0, 0, 1), z_dir=u))
+
+
+SEAT_T = 0.4  # 台座の板厚(支柱座の標準 0.4、cad/braces の THICKNESSES の薄い方)
+
+
+def water_key_seat(w, F, sH):
+    """水抜き台座(water key seat、2026-12-15 ユーザー指示): 楕円ブランク SEAT_LEN × SEAT_W を、足 F を基準点に
+    吹込管の外面へ wrap(claude_cad.surface_map、section: 長手と幅の長さを保つ)で巻き付け、外向きに SEAT_T。
+    長手(18)は Z(吹込管の周の向き)、幅(6)は吹込管の軸の向き。外面は F の前後 20 の局所の面(tube_outer_local)。
+    返り値: (形, 検査結果)。"""
+    from build123d import Ellipse
+
+    from claude_cad.surface_map import SeatParams, make_seat
+
+    surf = max(tube_outer_local(w, sH, 20.0).faces(), key=lambda f: f.area)  # 側面(端の円板を除く)
+    outline = Ellipse(SEAT_LEN / 2, SEAT_W / 2).face()
+    prm = SeatParams(point=(F.X, F.Y, F.Z), x_dir=(0.0, 0.0, 1.0), thickness=SEAT_T, mode="wrap", outward=True)
+    return make_seat(surf, outline, prm)
+
+
 def Vector_(*a):
     from build123d import Vector
 
@@ -409,6 +440,21 @@ def main():
     bb_ = base.bounding_box()
     print(f"water key base: {BASE_W:g} wide, {BASE_H:g} in Z, slot {LEVER_TUBE_L:g}, wall {BASE_T:g}; volume {base.volume:.3f}, {len(base.solids())} solid(s), valid {base.is_valid}, z {bb_.min.Z:.3f}..{bb_.max.Z:.3f}")
     parts.append(("water_key_base", base))
+    sb = seat_blank_outline((tx, ty), F)
+    sbb = sb.bounding_box()
+    print(f"seat blank ellipse {SEAT_LEN:g} (Z) x {SEAT_W:g}: centre F, z {sbb.min.Z:.3f}..{sbb.max.Z:.3f}")
+    parts.append(("water_key_seat_blank", sb))
+    seat, rep = water_key_seat(d["mouthpipe_centerline"], F, sH)
+    print(f"water key seat: wrap {SEAT_LEN:g} x {SEAT_W:g}, t {SEAT_T:g}; volume {seat.volume:.3f} (flat {np.pi * SEAT_LEN * SEAT_W / 4 * SEAT_T:.3f}), valid {seat.is_valid}")
+    print("  report:", {k: (round(v, 4) if isinstance(v, float) else v) for k, v in rep.items() if k not in ("edge_ratios",)})
+    parts.append(("water_key_seat", seat))
+    vb = base.volume
+    base = base - seat  # 台は座で切り取られる(2026-12-15 ユーザー指示)
+    bs = sorted(base.solids(), key=lambda x: -x.volume)
+    print(f"  base pieces after the cut: {[round(x.volume, 4) for x in bs]} (keep the largest; the small ones are left between the seat's inner face and the tube)")
+    base = bs[0]
+    print(f"water key base cut by the seat: volume {vb:.3f} -> {base.volume:.3f}, {len(base.solids())} solid(s), valid {base.is_valid}")
+    parts = [(k, base if k == "water_key_base" else v) for k, v in parts]
     arm = lever_arm(ax, up, ub.max.Y - CUP_T)
     from build123d import Cylinder, Location
 
@@ -428,7 +474,10 @@ def main():
     print(f"lever root V cut: arm {va2:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
     print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
-    col = {"water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
+    # 作図用の線は表示しない(2026-12-15 ユーザー指示)。吹込管の芯線は残す
+    construction = {"water_key_h", "water_key_base_u", "water_key_seat_blank", "water_key_lever_axis", "water_key_lever_upper_arc", "water_key_lever_pad_ellipse"}
+    parts = [(k, v) for k, v in parts if k not in construction]
+    col = {"water_key_seat": "#c0c0c8", "water_key_seat_blank": "#ff4040", "water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
 
 
