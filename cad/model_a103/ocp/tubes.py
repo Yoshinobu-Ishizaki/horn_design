@@ -47,6 +47,7 @@ F4_FLAT_TO_Y = None  # 使わない(F4_PARTS へ。2026-12-13 まで −113: z 4
 F4_PARTS = (-10.0, None, None, 70.0)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
+BRANCH2_H_CUT, BRANCH2_RMIN = 6.0, 30.0  # 2番管の U の高さ(+X 側の張り出し)を標準から下げる量と、そのときの最小曲げ半径の下限(2026-12-16 ユーザー指示)
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 100.0, (17.5, 25.0)  # f_tube_3(2026-12-13: F の中管 1 を +X へ 15 伸ばし、edge1 の +X への張り出しを小さく。合流 s 75/100/125 で最小曲げ半径 20 以上の張り出しの最小 x 81.2/76.8/76.3 → s 100、x 76.8、最小曲げ半径 21.1。その前は s 75・32.5・20)
 F3_SPLIT_X = 17.5  # F 管 3 を 2 つの部品に分ける x(O の先の直線の上、2026-12-13 ユーザー指示)。第 1 側が 3A、F の中管 1 側が 3B
@@ -243,10 +244,10 @@ def branch2():
     w = (b - a) / np.linalg.norm(b - a)  # u_bow の局所 +X(左の脚 → 右の脚)
     n = np.cross(w, [1.0, 0.0, 0.0])  # 局所 +Z。局所 +Y = n × w = ワールド +X
     pitch = float(np.linalg.norm(b - a))
-    _, info = u_bow(pitch, with_solid=False)
+    _, info = u_bow(pitch, *_b2_bow(pitch), with_solid=False)
     from ubows import _UB
 
-    wire = Location(Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))) * _UB[(pitch, None, None)][0]
+    wire = Location(Plane(origin=tuple((a + b) / 2), x_dir=tuple(w), z_dir=tuple(n))) * _UB[(pitch, *_b2_bow(pitch))][0]
     m = 3000
     X = np.array([tuple(wire.position_at(k / m)) for k in range(m + 1)])
     sl = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]
@@ -308,6 +309,17 @@ def branch2():
                        l_start=l_start, l_d12=X_END - l_start)
 
 
+def _b2_bow(p):
+    """2番管の U の (高さ h, 最小曲げ半径 rmin)。BRANCH2_H_CUT = 0 なら u_bow の標準 (None, None)。
+    2026-12-16 ユーザー指示: +X 側の張り出しを 6 減らして全長を短くする → 標準の高さ h_for(p) から BRANCH2_H_CUT 下げ、
+    最小曲げ半径の下限を BRANCH2_RMIN に(標準の rmin_for(80) = 34.5 のままでは高さが戻る)。"""
+    if not BRANCH2_H_CUT:
+        return None, None
+    from ubows import h_for
+
+    return float(h_for(p) - BRANCH2_H_CUT), BRANCH2_RMIN
+
+
 def _branch2_flat_then_down(a, b, pitch, leg):
     """2番管の芯線(2026-12-13 ユーザー指示): 平面図は u_bow(ピッチ = 2 つの端の XY の距離)の U 字。1番管の端の Z の水平面を、
     芯線の y が BRANCH2_Y_DOWN(F 管 4 の第 4 側の直線の芯線の y のあたり)に来るまで保ち、そこから第 4 の 2 番の端の直線の始点まで
@@ -327,8 +339,8 @@ def _branch2_flat_then_down(a, b, pitch, leg):
     w = (pb - pa) / np.linalg.norm(pb - pa)
     pl = Plane(origin=tuple((pa + pb) / 2), x_dir=tuple(w), z_dir=(0.0, 0.0, -1.0 if w[1] > 0 else 1.0))  # 局所 +Y = ワールド +X
     p2 = float(np.linalg.norm(pb - pa))
-    u_bow(p2, with_solid=False)
-    bend = (Location(pl) * _UB[(p2, None, None)][0]).edges()[1]
+    u_bow(p2, *_b2_bow(p2), with_solid=False)
+    bend = (Location(pl) * _UB[(p2, *_b2_bow(p2))][0]).edges()[1]
     c = BRep_Tool.Curve_s(bend.wrapped, 0.0, 0.0).Copy()
     p0 = c.Value(c.FirstParameter())
     if np.hypot(p0.X() - a[0] - leg, p0.Y() - a[1]) > 1e-3:

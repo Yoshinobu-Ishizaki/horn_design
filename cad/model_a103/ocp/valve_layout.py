@@ -120,6 +120,7 @@ BELL_X, BELL_B = 10.0, -23.0  # 曲げ内側の円(直径 275)の中心の X・Y
 BRANCH1_END_DY = 3.476466 - 10.0  # 1番管の末端の直線の高さ(円板の中心から、組立の姿勢で上へ。bell03 は 3.476466)。2026-12-13 ユーザー指示: 1番管の Y を 10 下げる
 BRANCH1_END_S = 73.0  # 1番管の末端の位置(make_centerline の BRANCH_END_S と同じ意味。31.732023 → 73.0: 端面の x 41.732 → 83 = V4_X + 18、2026-12-13)
 BELL_DZ = 1.5  # ベル - 1番管組立を植込に対して Z へ上げる量(曲げ内側の円の中心の Z = bell_place.BELL_C + BELL_DZ)。2026-12-13 ユーザー指示: X 方向から見て 1番管の延長が F 管 4 に当たらないように。0.5 刻みで 0 → −1.03、1 → −0.03、1.5 → 0.46
+BRANCH1_ARC_R = 45.661747  # 1番管の渦巻きから末端の直線(+Y 側の水平線)へつなぐ円弧の半径(bell03 の BRANCH_ARC_R と同じ値から。2026-12-16 ユーザー指示: 大きくして 1番管を短くする)
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
 
 
@@ -134,7 +135,7 @@ def bell_parts():
 
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
     M = bell_matrix()  # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は 15°)
-    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BRANCH1_END_DY, BP.WALL], __file__, branch1_wall)
+    branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BRANCH1_END_DY, BRANCH1_ARC_R, BP.WALL], __file__, branch1_wall)
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
 
 
@@ -201,7 +202,7 @@ def branch1_wire():
     from build123d import Line, Spline, ThreePointArc, Wire
     from make_centerline import _v, geometry
 
-    g = geometry(rot_z=BELL_ROT_Z, end_dy=BRANCH1_END_DY)
+    g = geometry(rot_z=BELL_ROT_Z, end_dy=BRANCH1_END_DY, arc_r=BRANCH1_ARC_R)
     t0, t1 = g["branch_tan"]
     a0, am, a1 = g["arc"]
     edges = [Spline(*[_v(p) for p in g["branch"]], tangents=(_v(t0), _v(t1)), tangent_scalars=(1.0, 1.0)), ThreePointArc(_v(a0), _v(am), _v(a1))]
