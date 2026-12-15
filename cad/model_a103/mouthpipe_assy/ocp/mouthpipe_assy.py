@@ -270,6 +270,92 @@ def lever_root_v_cut(w):
     return box - vee
 
 
+def perp_h(w, q):
+    """垂線 H(2026-12-15 ユーザー指示): レバー管の軸(点 q を通る Z 向き)から吹込管の外面へ下ろした垂線。
+    芯線と軸はどちらも z = 0 の平面に直交・含まれるので、z = 0 の平面の中で、q に最も近い芯線の点 C を求め、
+    外面の点 F = C + (外径/2)·(q − C)/|q − C|。返り値: (H の線, F, C, 太い端からの芯線の長さ)。"""
+    import mouthpipe_try as MT
+    from build123d import Line, PositionMode, Vector
+    from scipy.optimize import minimize_scalar
+
+    q = Vector(q[0], q[1], 0.0)
+    ss = np.linspace(0.0, w.length, 4001)
+    d2 = [(w.position_at(s, position_mode=PositionMode.LENGTH) - q).length for s in ss]
+    k = int(np.argmin(d2))
+    r = minimize_scalar(lambda s: (w.position_at(s, position_mode=PositionMode.LENGTH) - q).length,
+                        bounds=(ss[max(k - 1, 0)], ss[min(k + 1, len(ss) - 1)]), method="bounded", options={"xatol": 1e-10})
+    C = w.position_at(r.x, position_mode=PositionMode.LENGTH)
+    ro = (float(MT.bore(w.length - r.x)) + 2 * MT.WALL_MP) / 2
+    F = C + (q - C).normalized() * ro
+    return Line(q, F).edge(), F, C, float(r.x)
+
+
+BASE_W, BASE_R = 6.0, 3.0  # 水抜き台の U 字(2026-12-15 ユーザー指示): H に平行な 2 本の線の間隔、レバー管の軸まわりの円弧の半径
+
+
+def base_u(q, F):
+    """水抜き台の U 字(線): H に平行な間隔 BASE_W の 2 本の線と、F(吹込管の足)を通り H に直交する線のコの字を、
+    レバー管の軸 q を中心とする半径 BASE_R の円弧(q の F と反対側を回る半円)で閉じる。z = 0 の平面。"""
+    from build123d import Line, ThreePointArc, Vector, Wire
+
+    q = Vector(q[0], q[1], 0.0)
+    u = (F - q).normalized()  # q → F
+    e = Vector(-u.Y, u.X, 0.0)
+    hw = BASE_W / 2
+    A1, A2, B1, B2 = F + e * hw, F - e * hw, q + e * hw, q - e * hw
+    return Wire([Line(A2, A1).edge(), Line(A1, B1).edge(), ThreePointArc(B1, q - u * BASE_R, B2).edge(), Line(B2, A2).edge()])
+
+
+BASE_H, BASE_T = 12.0, 2.0  # 水抜き台: Z の幅、肉厚
+
+
+def tube_outer_local(w, s_mid, half, extra_d=0.0):
+    """芯線の太い端から s_mid の前後 half の区間の、吹込管の外面(+ extra_d)の中身の詰まった形(可変断面の掃引)。"""
+    import mouthpipe_try as MT
+    from build123d import PositionMode, Wire
+
+    from claude_cad.vss import variable_pipe_law
+
+    s0 = 0.0
+    for e in w.edges():
+        if s0 <= s_mid - half and s_mid + half <= s0 + e.length:
+            break
+        s0 += e.length
+    else:
+        raise ValueError("the range crosses an edge joint")
+    pa = w.position_at(s_mid - half, position_mode=PositionMode.LENGTH)
+    pb = w.position_at(s_mid + half, position_mode=PositionMode.LENGTH)
+    seg = e.trim(pa, pb)
+    ss = np.linspace(0.0, seg.length, 21)
+    dd = MT.bore(w.length - (s_mid - half + ss)) + 2 * MT.WALL_MP + extra_d
+    sol, _ = variable_pipe_law(Wire([seg]), ss, dd, solid=True, binormal=(0.0, 0.0, 1.0))
+    return sol
+
+
+def water_key_base(w, q, F, sH):
+    """水抜き台(water key base、2026-12-15 ユーザー指示): U 字(base_u)を Z に幅 BASE_H(xy 平面の両側に半分ずつ)押し出す。
+    吹込管に接する面は U の F 側の線(F での外形の接線)を押し出した平らな面(横から見て平ら。吹込管とは F を通る Z 向きの線で接する)。
+    レバー管の長さ(LEVER_TUBE_L)の分の内側(|z| < L/2)は、その平らな面から BASE_T を残して取り除く
+    (耳 2 枚(|z| = L/2 〜 BASE_H/2)と厚さ BASE_T の平らな板。横から見てどこも厚さ BASE_T)。
+    最初は外面に沿う座にした(解釈違い、同日直した)。w・sH は使わない(呼び出しをそろえるため残す)。"""
+    from build123d import Box, Face, Line, Location, ThreePointArc, Vector, Wire, extrude
+
+    q = Vector(q[0], q[1], 0.0)
+    u = (F - q).normalized()
+    e = Vector(-u.Y, u.X, 0.0)
+    hw = BASE_W / 2
+
+    def prof(top):  # q → F の向きに、F から top だけ手前で切った U 字の面
+        G = F - u * top
+        A1, A2, B1, B2 = G + e * hw, G - e * hw, q + e * hw, q - e * hw
+        return Face(Wire([Line(A2, A1).edge(), Line(A1, B1).edge(), ThreePointArc(B1, q - u * BASE_R, B2).edge(), Line(B2, A2).edge()]))
+
+    body = extrude(prof(0.0), amount=BASE_H / 2, both=True)
+    inner = extrude(prof(BASE_T), amount=LEVER_TUBE_L / 2, both=True)
+    slot = Location((q.X, q.Y, 0)) * Box(100.0, 100.0, LEVER_TUBE_L)
+    return body - (inner & slot)
+
+
 def Vector_(*a):
     from build123d import Vector
 
@@ -311,6 +397,18 @@ def main():
     lt, (tx, ty) = lever_tube(d["mouthpipe_centerline"], cu, ru)
     print(f"lever tube: centre ({tx:.3f}, {ty:.3f}, 0), d {LEVER_TUBE_OD:g} x {LEVER_TUBE_ID:g}, z ±{LEVER_TUBE_L / 2:g}, volume {lt.volume:.3f}, valid {lt.is_valid}")
     parts.append(("water_key_lever_tube", lt))
+    H, F, C, sH = perp_h(d["mouthpipe_centerline"], (tx, ty))
+    tH = d["mouthpipe_centerline"].tangent_at(sH, position_mode=__import__("build123d").PositionMode.LENGTH)
+    print(f"perpendicular H: from the lever tube axis ({tx:.3f}, {ty:.3f}) to the mouthpipe surface F ({F.X:.3f}, {F.Y:.3f}), length {H.length:.3f}; "
+          f"centerline point C ({C.X:.3f}, {C.Y:.3f}) at {sH:.3f} from the thick end; H . tangent {(F - C).normalized().dot(tH):.1e}")
+    parts.append(("water_key_h", H))
+    U = base_u((tx, ty), F)
+    print(f"base U: width {BASE_W:g}, arc R {BASE_R:g} about the lever tube axis; {len(U.edges())} edges, closed {U.is_closed}, length {U.length:.3f}")
+    parts.append(("water_key_base_u", U))
+    base = water_key_base(d["mouthpipe_centerline"], (tx, ty), F, sH)
+    bb_ = base.bounding_box()
+    print(f"water key base: {BASE_W:g} wide, {BASE_H:g} in Z, slot {LEVER_TUBE_L:g}, wall {BASE_T:g}; volume {base.volume:.3f}, {len(base.solids())} solid(s), valid {base.is_valid}, z {bb_.min.Z:.3f}..{bb_.max.Z:.3f}")
+    parts.append(("water_key_base", base))
     arm = lever_arm(ax, up, ub.max.Y - CUP_T)
     from build123d import Cylinder, Location
 
@@ -330,7 +428,7 @@ def main():
     print(f"lever root V cut: arm {va2:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
     print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
-    col = {"water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
+    col = {"water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
 
 
