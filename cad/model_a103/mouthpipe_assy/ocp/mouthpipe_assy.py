@@ -186,7 +186,7 @@ def lever_tube(w, cu, ru):
 LEVER_ARM_T = 3.0  # 腕の厚み(Z、xy 平面の両側に半分ずつ、2026-12-15 ユーザー指示)
 
 
-def lever_arm(axis, upper, y_cup_bottom):
+def lever_arm(axis, upper, y_cup_bottom, half=None):
     """水抜きレバーの腕(water key lever arm): 軸の円弧(下)と上の円弧で囲み、細端は左の端面(2 本の円弧の終点を結ぶ線)で、
     右は皿の外形(上の円弧の始点 = ⌀10 の −X 側の上の縁 → 下の縁 → 円錐の母線 → 頂点 = 軸の円弧の始点)で閉じた面に、厚み LEVER_ARM_T。"""
     from build123d import Face, Line, Wire, extrude
@@ -195,9 +195,10 @@ def lever_arm(axis, upper, y_cup_bottom):
     u0, u1 = upper.position_at(0), upper.position_at(1)
     c = (u0.X, y_cup_bottom, 0.0)  # ⌀10 の −X 側の下の縁
     wire = Wire([axis, Line(a1, u1).edge(), upper.reversed(), Line(u0, c).edge(), Line(c, a0).edge()])
-    return extrude(Face(wire), amount=LEVER_ARM_T / 2, both=True)
+    return extrude(Face(wire), amount=LEVER_ARM_T / 2 if half is None else half, both=True)
 
 
+PAD_FILLET = 10.0  # 指当て(楕円)の側面と腕(幅 3)の面をつなぐ R(2026-12-15 ユーザー指示)。R5 → R10(同日)。辺のフィレットから断面で作る形に
 PAD_LEN, PAD_W = 16.0, 8.0  # 腕の手前面の接平面に書く楕円(長さ = 腕に沿う向き、幅 = Z、2026-12-15 ユーザー指示)
 
 
@@ -213,28 +214,60 @@ def lever_pad_ellipse(axis):
     return Edge.make_ellipse(PAD_LEN / 2, PAD_W / 2, Plane(origin=c, x_dir=-t, z_dir=n))
 
 
-def lever_pad(axis, arm, cu, ru):
-    """腕の指当て(2026-12-15 ユーザー指示): 楕円(lever_pad_ellipse)を接平面から奥行き方向(法線の逆、腕の側)へ押し出し、
-    手前は腕の円弧(軸の円弧の面、中心 c1・半径 LEVER_R の円の内側が腕)で、向こう側は上の円弧の面(中心 cu・半径 ru の円の外側が腕)で切る。
-    腕の左(細端側)の角で楕円からはみ出す所は、楕円で切る(楕円の中心より細端側で、楕円の筒の外を腕から除く)。
-    返り値: (指当てと一体にした腕, 指当て)。"""
-    from build123d import Cylinder, Face, Location, Plane, Pos, Rectangle, Wire, extrude
+def lever_pad(axis, arm, plan):
+    """腕の指当て(2026-12-15 ユーザー指示)。
+    断面(楕円の中心の接平面、局所 x = −t(根元向き)、y = Z)で、楕円 ∪ 腕の帯(|y| ≤ 幅 3 の半分、楕円の中心から根元側)∪
+    楕円の側面と帯の面の両方に接する R PAD_FILLET の埋め、を 1 枚の面にし、奥行き n に押し出して、
+    手前は軸の円弧の面(中心 c1・R LEVER_R の円の内側)、向こう側は上の円弧の面(中心 cu・半径 ru の円の外側)で切る。
+    腕はこの区間(細端 〜 帯の根元側の端 x_end)を除いて、これと一体にする(細端側で楕円からはみ出す角はこれで消える)。
+    楕円の筒・帯の面・埋めの円筒はどれも n に平行なので、断面で作れば向こう側でもすぼまない
+    (辺のフィレットは向こう側で点にすぼみ、三角形の面になった)。返り値: (指当てと一体にした腕, 指当ての区間の形)。"""
+    from scipy.optimize import brentq
+
+    from build123d import Circle, Face, Plane, Pos, Rectangle, Wire, extrude
 
     E, t = axis.position_at(1), axis.tangent_at(1)
     n = Vector_(t.Y, -t.X, 0)
     el = lever_pad_ellipse(axis)
-    face = Face(Wire([el]))
-    far = Location((float(cu[0]), float(cu[1]), 0.0)) * Cylinder(ru, 4 * PAD_W)
-    c1 = E + n * LEVER_R  # 軸の円弧の中心
-    near = Location((c1.X, c1.Y, 0.0)) * Cylinder(LEVER_R, 4 * PAD_W)
-    pad = (extrude(face, amount=30.0, dir=n) & near) - far  # 手前面も腕の円弧(軸の円弧の面)で切る(2026-12-15 ユーザー指示)
-    pl = Plane(origin=E - t * (PAD_LEN / 2), x_dir=-t, z_dir=n)  # 楕円の中心、x は根元向き、y は Z
-    slab = extrude(pl * Pos(-PAD_LEN / 4 - 5.0, 0) * Rectangle(PAD_LEN / 2 + 10.0, 4 * PAD_W), amount=30.0, both=True)  # 楕円の中心より細端側
-    cutter = slab - extrude(face, amount=30.0, both=True)
-    a1 = arm - cutter
-    arm2 = a1.fuse(pad)
-    arm2 = arm2.clean() if arm2.clean().is_valid else arm2
+    pl = Plane(origin=E - t * (PAD_LEN / 2), x_dir=-t, z_dir=n)
+
+    a, b, h, R = PAD_LEN / 2, PAD_W / 2, LEVER_ARM_T / 2, PAD_FILLET
+    th = np.linspace(0, np.pi / 2, 20001)
+
+    def gap(xc):  # 中心 (xc, h + R) と楕円の距離 − R
+        return float(np.min(np.hypot(a * np.cos(th) - xc, b * np.sin(th) - (h + R)))) - R
+
+    xc = brentq(gap, a * np.sqrt(1 - (h / b) ** 2), a + 2 * R)  # 帯の面との接点の x
+    k = np.argmin(np.hypot(a * np.cos(th) - xc, b * np.sin(th) - (h + R)))
+    xt, zt = a * np.cos(th[k]), b * np.sin(th[k])  # 楕円との接点
+    x_end = xc + 2.0  # 帯の根元側の端(ここで腕とつなぐ)
+    sec = Face(Wire([el]))
+    sec = sec.fuse(pl * Pos(0.5 * x_end, 0) * Rectangle(x_end, 2 * h))
+    for sz in (1, -1):
+        fill = pl * Pos(0.5 * (xt + xc), sz * 0.5 * (h + zt)) * Rectangle(xc - xt, zt - h)
+        sec = sec.fuse(fill - pl * Pos(xc, sz * (h + R)) * Circle(R))
+    sec = sec.clean()
+    secf = sec.faces()
+    print(f"  pad fillet R {R:g}: touches the band at local x {xc:.3f}, the ellipse at ({xt:.3f}, {zt:.3f}); section {len(secf)} face(s), area {sum(f.area for f in secf):.3f}")
+    pad = extrude(secf[0], amount=30.0, both=True) & plan
+    keep = extrude(pl * Pos(x_end + 50.0, 0) * Rectangle(100.0, 4 * PAD_W), amount=30.0, both=True)  # x > x_end の腕だけ残す
+    arm2 = (arm & keep).fuse(pad).clean()
     return arm2, pad
+
+
+def lever_root_v_cut(w):
+    """腕の根元で皿の円錐面に乗っている所(x が P.X − CUP_D/2 〜 P.X、円錐の母線の下)を、V の向き(Y)に見て V 字に切り、
+    円錐の頂点で尖らせる(2026-12-15 ユーザー指示)。V 字: 円錐の底の縁(x = P.X − CUP_D/2)で幅 LEVER_ARM_T、頂点(V 上)で 0。
+    返り値: 腕から引く形(Y に長い柱)。"""
+    from build123d import Box, Location, Plane, Polyline, extrude, make_face
+
+    P, _ = point_p(w)
+    r, h, d = CUP_D / 2, LEVER_ARM_T / 2, 0.5  # d: 円錐の縁より外へ少し延ばす(縁に薄皮を残さない)
+    box = Location((P.X - r / 2 + 1.0, P.Y - 20.0, 0.0)) * Box(r + 2.0, 40.0, 4 * PAD_W)  # x: P.X − r 〜 P.X + 2
+    # Plane.XZ: 局所 x = X、局所 y = Z、法線 −Y
+    tri = Plane.XZ * make_face(Polyline((P.X - r - d, -h * (1 + d / r)), (P.X, 0.0), (P.X - r - d, h * (1 + d / r)), close=True))
+    vee = extrude(tri, amount=300.0, both=True)  # 三角形は y = 0 にあるので、腕の y(−110 前後)まで届く長さ
+    return box - vee
 
 
 def Vector_(*a):
@@ -291,7 +324,10 @@ def main():
     print(f"pad ellipse {PAD_LEN:g} x {PAD_W:g}: ends {tuple(round(v, 3) for v in el.position_at(0.5))} (tip, on the end face) .. {tuple(round(v, 3) for v in el.position_at(0))}, z {eb.min.Z:.3f}..{eb.max.Z:.3f}")
     parts.append(("water_key_lever_pad_ellipse", el))
     va = arm.volume
-    arm, pad = lever_pad(ax, arm, cu, ru)
+    arm, pad = lever_pad(ax, arm, lever_arm(ax, up, ub.max.Y - CUP_T, half=2 * PAD_W))
+    va2 = arm.volume
+    arm = arm - lever_root_v_cut(d["mouthpipe_centerline"])
+    print(f"lever root V cut: arm {va2:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
     print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     col = {"water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
