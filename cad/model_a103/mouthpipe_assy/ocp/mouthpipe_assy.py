@@ -2,6 +2,8 @@
 吹込管(a103 の芯線に沿った管、../../ocp/mouthpipe.py)を、芯線の平面が z = 0 になる姿勢で単独に置く。
 姿勢: 芯線の平面の法線(+Z 側を向く向き)を +Z へ最小の回転で合わせ(回転の中心は太い端 T0)、太い端の z を 0 に下げる。
 太い端の x・y は組立のまま。
+続けて、細端の直線(入口の直線、芯線の最後の辺)が、細端へ向かって +X から ENTRY_TILT 度(+Z から見て右上)を向くように、
+太い端のまわりに Z 軸で回す(2026-12-15 ユーザー指示)。
 実行: PYTHONDONTWRITEBYTECODE=1 uv run python cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py
 """
 
@@ -15,6 +17,9 @@ sys.path.insert(0, str(A103_OCP))
 
 import mouthpipe  # noqa: E402
 import valve_layout as VL  # noqa: E402  (キャッシュ a103_mouthpipe_* を組立の表示と共有する)
+
+
+ENTRY_TILT = 10.0  # 細端の直線の向き(+Z から見て +X から反時計回りの角度、度)
 
 
 def to_plane_xy(w):
@@ -38,8 +43,15 @@ def build():
     key = [(f.name, f.stat().st_mtime_ns) for f in src]
     w = VL._cached("mouthpipe_centerline", VL._b_mouthpipe_centerline, key)
     t = VL._cached("mouthpipe_wall", VL._b_mouthpipe_tube, key)
+    from build123d import Location
+
     L, n, ang, T0 = to_plane_xy(w)
+    e = (L * w).edges()[-1]
+    d = e.position_at(1) - e.position_at(0)
+    rz = ENTRY_TILT - float(np.degrees(np.arctan2(d.Y, d.X)))
+    L = Location((T0[0], T0[1], 0.0)) * Location((0, 0, 0), (0, 0, 1), rz) * Location((-T0[0], -T0[1], 0.0)) * L
     print(f"centerline plane normal {n.round(5).tolist()}, tilt {ang:.3f} deg; thick end {T0.round(3).tolist()} -> z 0; centerline {w.length:.3f}")
+    print(f"thin-end straight {e.length:.3f}: {ENTRY_TILT - rz:.3f} -> {ENTRY_TILT:g} deg from +X (rotated {rz:+.3f} deg about Z at the thick end)")
     return [("mouthpipe_wall", L * t), ("mouthpipe_centerline", L * w)]
 
 
