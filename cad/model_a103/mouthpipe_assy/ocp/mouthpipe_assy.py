@@ -1,0 +1,57 @@
+"""model_a103 の吹込管組立(2026-12-15 ユーザー指示)。
+吹込管(a103 の芯線に沿った管、../../ocp/mouthpipe.py)を、芯線の平面が z = 0 になる姿勢で単独に置く。
+姿勢: 芯線の平面の法線(+Z 側を向く向き)を +Z へ最小の回転で合わせ(回転の中心は太い端 T0)、太い端の z を 0 に下げる。
+太い端の x・y は組立のまま。
+実行: PYTHONDONTWRITEBYTECODE=1 uv run python cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+A103_OCP = Path(__file__).resolve().parents[2] / "ocp"
+sys.path.insert(0, str(A103_OCP))
+
+import mouthpipe  # noqa: E402
+import valve_layout as VL  # noqa: E402  (キャッシュ a103_mouthpipe_* を組立の表示と共有する)
+
+
+def to_plane_xy(w):
+    """芯線 w の平面を z = 0 に移す Location と、元の平面の法線・傾き(度)・太い端。"""
+    from build123d import Location
+
+    P = np.array([tuple(w.position_at(u)) for u in np.linspace(0, 1, 201)])
+    n = np.linalg.svd(P - P.mean(0))[2][2]
+    n = -n if n[2] < 0 else n
+    T0 = np.array(tuple(w.position_at(0)))
+    ax = np.cross(n, [0.0, 0.0, 1.0])
+    s = float(np.linalg.norm(ax))
+    ang = float(np.degrees(np.arctan2(s, n[2])))
+    rot = Location((0, 0, 0), tuple(ax / s), ang) if s > 1e-12 else Location()
+    return Location((T0[0], T0[1], 0.0)) * rot * Location(tuple(-T0)), n, ang, T0
+
+
+def build():
+    """[(部品名, 形)]。z = 0 の姿勢。"""
+    src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
+    key = [(f.name, f.stat().st_mtime_ns) for f in src]
+    w = VL._cached("mouthpipe_centerline", VL._b_mouthpipe_centerline, key)
+    t = VL._cached("mouthpipe_wall", VL._b_mouthpipe_tube, key)
+    L, n, ang, T0 = to_plane_xy(w)
+    print(f"centerline plane normal {n.round(5).tolist()}, tilt {ang:.3f} deg; thick end {T0.round(3).tolist()} -> z 0; centerline {w.length:.3f}")
+    return [("mouthpipe_wall", L * t), ("mouthpipe_centerline", L * w)]
+
+
+def main():
+    from ocp_vscode import Camera
+
+    from claude_cad.viewer import show
+
+    parts = build()
+    col = {"mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff"}
+    show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
+
+
+if __name__ == "__main__":
+    main()

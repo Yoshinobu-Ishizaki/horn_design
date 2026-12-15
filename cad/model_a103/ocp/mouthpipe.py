@@ -40,6 +40,20 @@ def centerline():
     return Location(d) * w, d
 
 
+def tube(w=None):
+    """吹込管の管(2026-12-15 ユーザー指示「吹込管を表示して」): a103 の芯線に沿って、model202611 の mouthpipe_try と同じ内径
+    (シャンク + log 型 → 12)と板厚で掃引する(mouthpipe_try.mouthpipe_tube をそのまま使う。芯線の向きは太い端 → 入口)。"""
+    import sys
+
+    sys.path.insert(0, str(ROOT / "cad/model202611"))
+    import model_paths
+
+    model_paths.add()
+    import mouthpipe_try as MT
+
+    return MT.mouthpipe_tube(centerline()[0] if w is None else w)
+
+
 def write_bell_circle():
     """a103 のベルの内側の円(ワールドの中心 c3、半径 ri の 2 本の軸 a3・b3)と、太い端の置き場所を output/model_a103/bell_circle_a103.json に書く。
     tools/export_mouthpipe202611.py --a103-follow が読み、model202611 と同じ作図で、沿う区間をこの円から作る(2026-12-14)。"""
