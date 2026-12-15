@@ -74,13 +74,227 @@ def point_p(w):
     raise ValueError("no horizontal tangent")
 
 
+V_CYL_D = 8.0  # V を軸とする円筒の直径(2026-12-15 ユーザー指示)
+V_CYL_DROP = 1.0  # 円筒の底面を、P の所の吹込管の下の表面から下げる量
+V_HOLE_D = 4.0  # V を軸とする孔(段の下端から吹込管の芯線 = P.Y まで。円筒と吹込管の壁を貫く、2026-12-15 ユーザー指示)
+V_BOSS_D, V_BOSS_H = 6.0, 1.0  # 円筒の底面から V に沿ってさらに下へ出す段(2026-12-15 ユーザー指示)。高さ 0.5 → 1(同日)
+
+
+def water_key_nipple(w, tube):
+    """水抜き臼(water key nipple、2026-12-15 ユーザー命名): V を軸とする直径 V_CYL_D の円筒(2026-12-15 ユーザー指示)。底面は P の所の吹込管の下の表面(P.Y − 外径/2)から V_CYL_DROP 下、
+    上は吹込管の外面で切る(P.Y までの円筒から管を引き、底面を含む塊を残す)。返り値: (形, 底面の y, P の所の外径)。"""
+    import mouthpipe_try as MT  # mouthpipe.tube() が model202611 のパスを足してある
+    from build123d import Cylinder, Location
+
+    P, sp = point_p(w)
+    d_out = float(MT.bore(w.length - sp)) + 2 * MT.WALL_MP
+    yb = P.Y - d_out / 2 - V_CYL_DROP
+    h = P.Y - yb
+    c = Location((P.X, yb + h / 2, 0.0)) * Cylinder(V_CYL_D / 2, h, rotation=(-90, 0, 0))
+    pieces = (c - tube).solids()
+    piece = min(pieces, key=lambda x: x.bounding_box().min.Y)
+    assert abs(piece.bounding_box().min.Y - yb) < 1e-6  # 底面を含む塊
+    boss = Location((P.X, yb - V_BOSS_H / 2, 0.0)) * Cylinder(V_BOSS_D / 2, V_BOSS_H, rotation=(-90, 0, 0))
+    piece = piece.fuse(boss).clean()
+    y0 = yb - V_BOSS_H
+    hole = Location((P.X, 0.5 * (y0 + P.Y), 0.0)) * Cylinder(V_HOLE_D / 2, P.Y - y0 + 1e-3, rotation=(-90, 0, 0))
+    return piece - hole, hole, yb, d_out
+
+
+CORK_D, CORK_T = 8.0, 3.0  # 水抜きコルク(2026-12-15 ユーザー指示): V を軸に、上面を臼の ⌀6 の下端に当てて下に置く
+
+
+def water_key_cork(w, y_top):
+    """水抜きコルク(water key cork): V を軸とする ⌀CORK_D × CORK_T の円板。上面 y = y_top(臼の ⌀6 の下端)、−Y 側へ厚み。"""
+    from build123d import Cylinder, Location
+
+    P, _ = point_p(w)
+    return Location((P.X, y_top - CORK_T / 2, 0.0)) * Cylinder(CORK_D / 2, CORK_T, rotation=(-90, 0, 0))
+
+
+CUP_D, CUP_T, CUP_GAP = 10.0, 2.0, 1.0  # 水抜きレバーのコルクの皿(2026-12-15 ユーザー指示): 臼の下面(⌀6 の下端)から CUP_GAP 離して厚み CUP_T。厚み 3 → 2(同日)
+CUP_CONE_ANGLE = 120.0  # 皿の底面に付ける円錐の頂角(度、底面の直径は CUP_D、2026-12-15 ユーザー指示)
+
+
+def water_key_cup(w, y_nipple, cork):
+    """水抜きレバーの皿(water key cup): V を軸とする ⌀CUP_D の円筒、上面 y = y_nipple − CUP_GAP、−Y へ厚み CUP_T。
+    底面に頂角 CUP_CONE_ANGLE の円錐(底面の直径 CUP_D)を付ける。
+    コルクの入っている所(コルクの形)を引いて、コルクを嵌め込む凹みにする。"""
+    from build123d import Cylinder, Location
+
+    P, _ = point_p(w)
+    from build123d import Cone
+
+    y0 = y_nipple - CUP_GAP
+    cup = Location((P.X, y0 - CUP_T / 2, 0.0)) * Cylinder(CUP_D / 2, CUP_T, rotation=(-90, 0, 0))
+    hc = CUP_D / 2 / np.tan(np.radians(CUP_CONE_ANGLE / 2))  # 円錐の高さ
+    cone = Location((P.X, y0 - CUP_T - hc / 2, 0.0)) * Cone(0.0, CUP_D / 2, hc, rotation=(-90, 0, 0))  # 底面を皿の底面に、頂点は −Y
+    return cup.fuse(cone).clean() - cork
+
+
+LEVER_R, LEVER_LEN = 100.0, 50.0  # レバーの腕の軸(2026-12-15 ユーザー指示): 円弧の半径と長さ。
+# 最初は R 57・長さ 40(P から −X へ 40 の吹込管の下の外形線に当てはめた最良 56.659 を丸めた)。同日、長さ 50、半径を約 1.5 倍で切りよく R 80 に、さらに R 100 に
+
+
+def lever_axis(w, y_apex):
+    """水抜きレバーの腕の軸(water key lever axis): 皿の円錐の頂点 (P.X, y_apex) から始まる、z = 0 の平面の円弧。
+    中心は V の上(P.X, y_apex + LEVER_R)、始点の接線は水平で −X へ、長さ LEVER_LEN。"""
+    from build123d import CenterArc
+
+    P, _ = point_p(w)
+    return CenterArc((P.X, y_apex + LEVER_R, 0.0), LEVER_R, -90.0, -np.degrees(LEVER_LEN / LEVER_R)).edge()
+
+
+LEVER_TIP_T = 1.0  # 腕の左の端面での 2 本の円弧の距離(2026-12-15 ユーザー指示)
+
+
+def lever_upper_arc(w, axis, y_cup_top):
+    """腕の上の円弧(2026-12-15 ユーザー指示): 皿の ⌀10 の −X 側の角(上の縁、(P.X − CUP_D/2, y_cup_top))から −X へ出す円弧。
+    中心は軸の円弧と同じく V の上。終点は、腕の左の端面(軸の円弧の終点を通る半径の線)の上で、軸の円弧の終点から中心側へ LEVER_TIP_T。
+    返り値: (円弧, 半径, 中心)。"""
+    from build123d import ThreePointArc, Vector
+
+    P, _ = point_p(w)
+    E = np.array(tuple(axis.position_at(1)))[:2]
+    c1 = np.array([P.X, axis.position_at(0).Y + LEVER_R])
+    E1 = E + LEVER_TIP_T * (c1 - E) / np.linalg.norm(c1 - E)
+    S = np.array([P.X - CUP_D / 2, y_cup_top])
+    yc = ((E1 @ E1 - S @ S) - 2 * P.X * (E1[0] - S[0])) / (2 * (E1[1] - S[1]))  # |S − c| = |E1 − c|、c = (P.X, yc)
+    c = np.array([P.X, yc])
+    r = float(np.linalg.norm(S - c))
+    a0, a1 = np.arctan2(*(S - c)[::-1]), np.arctan2(*(E1 - c)[::-1])
+    m = c + r * np.array([np.cos(0.5 * (a0 + a1)), np.sin(0.5 * (a0 + a1))])
+    arc = ThreePointArc(Vector(*S, 0), Vector(*m, 0), Vector(*E1, 0)).edge()
+    return arc, r, c
+
+
+LEVER_TUBE_DX, LEVER_TUBE_OD, LEVER_TUBE_ID, LEVER_TUBE_L = 20.0, 4.0, 2.0, 8.0  # 水抜きレバー管(2026-12-15 ユーザー指示)
+
+
+def lever_tube(w, cu, ru):
+    """水抜きレバー管(water key lever tube): V から −X へ水平に LEVER_TUBE_DX 離れた線(x = P.X − DX)と腕の上の円弧
+    (中心 cu、半径 ru)の交点を中心に、⌀OD × ⌀ID の管を Z 方向に長さ L(xy 平面の両側に L/2 ずつ)。返り値: (形, 中心)。"""
+    from build123d import Cylinder, Location
+
+    P, _ = point_p(w)
+    x = P.X - LEVER_TUBE_DX
+    y = cu[1] - np.sqrt(ru**2 - (x - cu[0]) ** 2)  # 円弧は中心の下側
+    loc = Location((x, y, 0.0))
+    return loc * (Cylinder(LEVER_TUBE_OD / 2, LEVER_TUBE_L) - Cylinder(LEVER_TUBE_ID / 2, LEVER_TUBE_L)), (x, y)
+
+
+LEVER_ARM_T = 3.0  # 腕の厚み(Z、xy 平面の両側に半分ずつ、2026-12-15 ユーザー指示)
+
+
+def lever_arm(axis, upper, y_cup_bottom):
+    """水抜きレバーの腕(water key lever arm): 軸の円弧(下)と上の円弧で囲み、細端は左の端面(2 本の円弧の終点を結ぶ線)で、
+    右は皿の外形(上の円弧の始点 = ⌀10 の −X 側の上の縁 → 下の縁 → 円錐の母線 → 頂点 = 軸の円弧の始点)で閉じた面に、厚み LEVER_ARM_T。"""
+    from build123d import Face, Line, Wire, extrude
+
+    a0, a1 = axis.position_at(0), axis.position_at(1)
+    u0, u1 = upper.position_at(0), upper.position_at(1)
+    c = (u0.X, y_cup_bottom, 0.0)  # ⌀10 の −X 側の下の縁
+    wire = Wire([axis, Line(a1, u1).edge(), upper.reversed(), Line(u0, c).edge(), Line(c, a0).edge()])
+    return extrude(Face(wire), amount=LEVER_ARM_T / 2, both=True)
+
+
+PAD_LEN, PAD_W = 16.0, 8.0  # 腕の手前面の接平面に書く楕円(長さ = 腕に沿う向き、幅 = Z、2026-12-15 ユーザー指示)
+
+
+def lever_pad_ellipse(axis):
+    """腕の手前面(軸の円弧の面 = 下の面、−Y 側)の、細端での接平面に書く楕円(線)。
+    接平面: 軸の円弧の終点 E を通り、円弧の法線に直交。楕円の長軸 PAD_LEN は円弧の接線の向き、短軸 PAD_W は Z。
+    端面をそろえる: 楕円の左端(細端側)を E(端面の線の上)に置き、根元側へ伸ばす。"""
+    from build123d import Edge, Plane, Vector
+
+    E, t = axis.position_at(1), axis.tangent_at(1)  # t: 細端へ向かう向き
+    n = Vector(t.Y, -t.X, 0)  # 円弧の内向き(中心の側、腕の奥行きの向き。axis は時計回り)
+    c = E - t * (PAD_LEN / 2)
+    return Edge.make_ellipse(PAD_LEN / 2, PAD_W / 2, Plane(origin=c, x_dir=-t, z_dir=n))
+
+
+def lever_pad(axis, arm, cu, ru):
+    """腕の指当て(2026-12-15 ユーザー指示): 楕円(lever_pad_ellipse)を接平面から奥行き方向(法線の逆、腕の側)へ押し出し、
+    手前は腕の円弧(軸の円弧の面、中心 c1・半径 LEVER_R の円の内側が腕)で、向こう側は上の円弧の面(中心 cu・半径 ru の円の外側が腕)で切る。
+    腕の左(細端側)の角で楕円からはみ出す所は、楕円で切る(楕円の中心より細端側で、楕円の筒の外を腕から除く)。
+    返り値: (指当てと一体にした腕, 指当て)。"""
+    from build123d import Cylinder, Face, Location, Plane, Pos, Rectangle, Wire, extrude
+
+    E, t = axis.position_at(1), axis.tangent_at(1)
+    n = Vector_(t.Y, -t.X, 0)
+    el = lever_pad_ellipse(axis)
+    face = Face(Wire([el]))
+    far = Location((float(cu[0]), float(cu[1]), 0.0)) * Cylinder(ru, 4 * PAD_W)
+    c1 = E + n * LEVER_R  # 軸の円弧の中心
+    near = Location((c1.X, c1.Y, 0.0)) * Cylinder(LEVER_R, 4 * PAD_W)
+    pad = (extrude(face, amount=30.0, dir=n) & near) - far  # 手前面も腕の円弧(軸の円弧の面)で切る(2026-12-15 ユーザー指示)
+    pl = Plane(origin=E - t * (PAD_LEN / 2), x_dir=-t, z_dir=n)  # 楕円の中心、x は根元向き、y は Z
+    slab = extrude(pl * Pos(-PAD_LEN / 4 - 5.0, 0) * Rectangle(PAD_LEN / 2 + 10.0, 4 * PAD_W), amount=30.0, both=True)  # 楕円の中心より細端側
+    cutter = slab - extrude(face, amount=30.0, both=True)
+    a1 = arm - cutter
+    arm2 = a1.fuse(pad)
+    arm2 = arm2.clean() if arm2.clean().is_valid else arm2
+    return arm2, pad
+
+
+def Vector_(*a):
+    from build123d import Vector
+
+    return Vector(*a)
+
+
 def main():
     from ocp_vscode import Camera
 
     from claude_cad.viewer import show
 
     parts = build()
-    col = {"mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff"}
+    d = dict(parts)
+    cyl, hole, yb, d_out = water_key_nipple(d["mouthpipe_centerline"], d["mouthpipe_wall"])
+    v0 = d["mouthpipe_wall"].volume
+    parts[0] = ("mouthpipe_wall", d["mouthpipe_wall"] - hole)
+    print(f"V hole d {V_HOLE_D:g}: tube wall volume {v0:.3f} -> {parts[0][1].volume:.3f}, valid {parts[0][1].is_valid}")
+    bb = cyl.bounding_box()
+    print(f"water key nipple: d {V_CYL_D:g}, tube outer d at P {d_out:.3f}, bottom y {yb:.3f}, boss d {V_BOSS_D:g} to y {bb.min.Y:.3f}, saddle top up to y {bb.max.Y:.3f}, volume {cyl.volume:.3f}, valid {cyl.is_valid}")
+    parts.append(("water_key_nipple", cyl))
+    cork = water_key_cork(d["mouthpipe_centerline"], bb.min.Y)
+    cb = cork.bounding_box()
+    print(f"water key cork: d {CORK_D:g} x {CORK_T:g}, y {cb.min.Y:.3f}..{cb.max.Y:.3f}")
+    parts.append(("water_key_cork", cork))
+    cup = water_key_cup(d["mouthpipe_centerline"], bb.min.Y, cork)
+    ub = cup.bounding_box()
+    print(f"water key cup: d {CUP_D:g} x {CUP_T:g}, y {ub.min.Y:.3f}..{ub.max.Y:.3f}, cork pocket depth {ub.max.Y - cb.min.Y:.3f}, volume {cup.volume:.3f}, valid {cup.is_valid}")
+    parts.append(("water_key_cup", cup))
+    ax = lever_axis(d["mouthpipe_centerline"], ub.min.Y)
+    a0, a1 = ax.position_at(0), ax.position_at(1)
+    print(f"lever axis: arc R {LEVER_R:g}, length {ax.length:.3f}, {np.degrees(LEVER_LEN / LEVER_R):.3f} deg; "
+          f"start ({a0.X:.3f}, {a0.Y:.3f}) tangent {tuple(round(v, 4) for v in ax.tangent_at(0))[:2]}, end ({a1.X:.3f}, {a1.Y:.3f})")
+    parts.append(("water_key_lever_axis", ax))
+    up, ru, cu = lever_upper_arc(d["mouthpipe_centerline"], ax, ub.max.Y)
+    u0, u1 = up.position_at(0), up.position_at(1)
+    print(f"lever upper arc: R {ru:.3f}, centre ({cu[0]:.3f}, {cu[1]:.3f}), length {up.length:.3f}, start ({u0.X:.3f}, {u0.Y:.3f}), end ({u1.X:.3f}, {u1.Y:.3f}), "
+          f"tip gap {(u1 - ax.position_at(1)).length:.3f}, start tangent {tuple(round(v, 4) for v in up.tangent_at(0))[:2]}")
+    parts.append(("water_key_lever_upper_arc", up))
+    lt, (tx, ty) = lever_tube(d["mouthpipe_centerline"], cu, ru)
+    print(f"lever tube: centre ({tx:.3f}, {ty:.3f}, 0), d {LEVER_TUBE_OD:g} x {LEVER_TUBE_ID:g}, z ±{LEVER_TUBE_L / 2:g}, volume {lt.volume:.3f}, valid {lt.is_valid}")
+    parts.append(("water_key_lever_tube", lt))
+    arm = lever_arm(ax, up, ub.max.Y - CUP_T)
+    from build123d import Cylinder, Location
+
+    v_arm = arm.volume
+    arm = arm - Location((tx, ty, 0.0)) * Cylinder(LEVER_TUBE_OD / 2, LEVER_TUBE_L)  # レバー管の外面で切る(管の中に腕を残さない、2026-12-15 ユーザー指示)
+    print(f"lever arm cut by the lever tube's outer surface: volume {v_arm:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s)")
+    print(f"lever arm: t {LEVER_ARM_T:g}, volume {arm.volume:.3f}, valid {arm.is_valid}, bbox x {arm.bounding_box().min.X:.3f}..{arm.bounding_box().max.X:.3f}")
+    parts.append(("water_key_lever_arm", arm))
+    el = lever_pad_ellipse(ax)
+    eb = el.bounding_box()
+    print(f"pad ellipse {PAD_LEN:g} x {PAD_W:g}: ends {tuple(round(v, 3) for v in el.position_at(0.5))} (tip, on the end face) .. {tuple(round(v, 3) for v in el.position_at(0))}, z {eb.min.Z:.3f}..{eb.max.Z:.3f}")
+    parts.append(("water_key_lever_pad_ellipse", el))
+    va = arm.volume
+    arm, pad = lever_pad(ax, arm, cu, ru)
+    parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
+    print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
+    col = {"water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
 
 
