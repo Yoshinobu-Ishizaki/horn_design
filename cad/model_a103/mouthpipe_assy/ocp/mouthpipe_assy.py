@@ -55,6 +55,25 @@ def build():
     return [("mouthpipe_wall", L * t), ("mouthpipe_centerline", L * w)]
 
 
+def point_p(w):
+    """点 P(2026-12-15 ユーザー指示): 太い端側で芯線の接線が水平(X 軸に平行)になる点。z = 0 の姿勢の芯線 w で、
+    太い端から順に辺を見て、接線の Y が最初に符号を変える所。V は P を通る垂直線(x = P.X、Y に平行)。
+    返り値: (P, 太い端からの芯線の長さ)。作図用なので表示しない。"""
+    from scipy.optimize import brentq
+
+    s0 = 0.0
+    for e in w.edges():
+        L = e.length
+        ss = np.linspace(0.0, L, 4001)
+        ty = np.array([e.tangent_at(s / L).Y for s in ss])
+        k = np.where(np.sign(ty[:-1]) != np.sign(ty[1:]))[0]
+        if len(k):
+            s = brentq(lambda x: e.tangent_at(x / L).Y, ss[k[0]], ss[k[0] + 1], xtol=1e-12)
+            return e.position_at(s / L), s0 + s
+        s0 += L
+    raise ValueError("no horizontal tangent")
+
+
 def main():
     from ocp_vscode import Camera
 
