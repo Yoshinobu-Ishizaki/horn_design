@@ -53,8 +53,8 @@ F2_H_IN, F2_H_OUT = (18.0, 8.0), (28.0, 13.0)  # 2026-12-16 ユーザー指示�
 F2_ARC_Y, F2_OFFSET_NEW = (-5.0, -90.0), 6.4 + 3.4  # 2026-12-16 y が単調に下がるように 0 → −5。 2026-12-16 ユーザー指示「ベル平面内の範囲の+Y側を5mm下げる」: y 5 → 0。 2026-12-16 ユーザー指示「F管4の設計を大きく見直す。y in [-90,5]の範囲はベル平面内で、ベル内円を内側に6.4+3.4オフセットした円弧を芯線とする。-Y側はそこからF管抜差し側の直線につながる。+Y側はV4側の直線へ」: 円弧の両端をワールドの y で決める(F2_IN・F2_OUT・F2_OFFSET は使わない)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
-BRANCH2_DIP = None  # 2番管の z の谷 (y_a, y_m, y_b, z_m)(2026-12-16 ユーザー指示「2番管を作り直します。F管3AとF管4の間を通してV4につなぎます」)。None なら BRANCH2_Y_DOWN の形
-BRANCH2_H_CUT, BRANCH2_RMIN = 10.0, 23.0  # 2番管の U の高さ(+X 側の張り出し)を標準から下げる量と、そのときの最小曲げ半径の下限(2026-12-16 ユーザー指示: 6 → さらに 4 減らして 10。下限 30 では高さが 3.5 しか下がらないので 23 に。最小曲げ半径 23.4)
+BRANCH2_DIP = (-19.3, 13.68, 49.9, 37.355)  # 2026-12-17 V4_Z 46 → 46.5 で解き直し(交点 (122.49, 13.68)、F 管 4 の芯線 z 51.28)。その前 (−19.3, 13.7, 49.9, 37.007)。 2026-12-17 ユーザー指示「F管4の芯線の上を通る(Z値としては下)位置で芯線同士の距離が13」「その位置で接線ベクトルはほぼXY平面と平行」: 谷の底 y_m を平面での交点(122.49, 13.70)に、z_m は芯線同士の最小距離がちょうど 13 になる値。その前 (−19.3, 20.3, 49.9, 32.6): 2026-12-16: 2番管を F 管 3A の上・F 管 4 の下に通す谷。隙間(芯線の距離 − 外半径 2 つ)の小さい方が最大で、3D の最小曲げ半径 12 以上(F 管 3A 2.28・F 管 4 2.28、12.0)。 2番管の z の谷 (y_a, y_m, y_b, z_m)(2026-12-16 ユーザー指示「2番管を作り直します。F管3AとF管4の間を通してV4につなぎます」)。None なら BRANCH2_Y_DOWN の形
+BRANCH2_H_CUT, BRANCH2_RMIN = 3.456, 15.0  # 2026-12-17 ユーザー指示「芯線のXの張り出し位置をF管3Aとまず揃えます」: x の最大を F 管 3A の U(122.500)に。その前 12(x 114)。 2026-12-16 2番管の作り直し: U を F 管 3A の U(x 122.5)の内側へ(x の最大 114)。その前 2番管の U の高さ(+X 側の張り出し)を標準から下げる量と、そのときの最小曲げ半径の下限(2026-12-16 ユーザー指示: 6 → さらに 4 減らして 10。下限 30 では高さが 3.5 しか下がらないので 23 に。最小曲げ半径 23.4)
 BRANCH2_LIFT, BRANCH2_T = 0.0, (0.15, 0.95, 0.25)  # 0 = 平面の中の U 字(2026-12-13 ユーザー指示で平面に戻した)。6.5 は #43 の値  # branch2 の中間部を +Z へ持ち上げる量と、台形の範囲 (t1, t2, 傾斜の幅)
 F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 100.0, (20.0, 27.5)  # 2026-12-16 ベルの Y −23 → −35 に合わせて (25, 35) → (20, 27.5)(x の最大 80.6、最小曲げ半径 23.4)。 f_tube_3(2026-12-16 ユーザー指示: F 管の全長を F 管 3B の face4・8・12 で調整、face4 を +X へ張り出す。H (17.5, 25) → (32.5, 42.5)(x の最大 101.0、F 管 4 と干渉)→ F 管 1 側でも稼ぐことにして (25, 35): つなぎの x の最大 76.8 → 89.9、最小曲げ半径 21.2 → 28.4。2026-12-13: F の中管 1 を +X へ 15 伸ばし、edge1 の +X への張り出しを小さく。合流 s 75/100/125 で最小曲げ半径 20 以上の張り出しの最小 x 81.2/76.8/76.3 → s 100、x 76.8、最小曲げ半径 21.1。その前は s 75・32.5・20)
 F3_SPLIT_X = 17.5  # F 管 3 を 2 つの部品に分ける x(O の先の直線の上、2026-12-13 ユーザー指示)。第 1 側が 3A、F の中管 1 側が 3B
@@ -348,6 +348,36 @@ def branch2():
                        l_start=l_start, l_d12=X_END - l_start)
 
 
+def branch2_end_lines():
+    """2番管の芯線の両端の直線(長さ ubows.LEG、+X 向き)だけ(2026-12-17 ユーザー指示「2番管は両端の直線を除いて一旦消す」)。"""
+    from build123d import Line
+
+    import valve_layout as L
+
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    from ubows import LEG
+
+    a, _ = L.branch1_end()
+    b, _ = L.v4_planar_knuckle_end(2)
+    return [Line(a, (a[0] + LEG, a[1], a[2])), Line(b, (b[0] + LEG, b[1], b[2]))]
+
+
+def branch2_centerline():
+    """2番管の芯線だけ(管を作らないので速い。2026-12-17 ユーザー指示「2番管の芯線だけをまず表示。それで設計をしていきます」)。"""
+    import numpy as np
+    from build123d import Wire
+
+    import valve_layout as L
+
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    from ubows import LEG
+
+    a, _ = L.branch1_end()
+    b, _ = L.v4_planar_knuckle_end(2)
+    a, b = np.array(a), np.array(b)
+    return Wire(_branch2_flat_then_down(a, b, float(np.linalg.norm(b - a)), LEG))
+
+
 def _b2_bow(p):
     """2番管の U の (高さ h, 最小曲げ半径 rmin)。BRANCH2_H_CUT = 0 なら u_bow の標準 (None, None)。
     2026-12-16 ユーザー指示: +X 側の張り出しを 6 減らして全長を短くする → 標準の高さ h_for(p) から BRANCH2_H_CUT 下げ、
@@ -398,9 +428,10 @@ def _branch2_flat_then_down(a, b, pitch, leg):
         z = a[2] + (b[2] - a[2]) * g7((us - uc) / (u1 - uc))
     else:  # 2026-12-16: y_a から下げ始め、y_m で z_m(いちばん低い)、そこから y_b までに第 4 の 2 番の高さへ(F 管 3A の上・F 管 4 の下を通す)
         y_a, y_m, y_b, z_m = BRANCH2_DIP
-        ua, um, ub = (float(us[int(np.argmax(ys >= yv))]) for yv in (y_a, y_m, y_b))
+        ua, um, ub = (float(us[int(np.argmax(ys >= yv))]) if (ys >= yv).any() else float(us[-1]) for yv in (y_a, y_m, y_b))
         for uk in (ua, um, ub):
-            c.InsertKnot(uk, 4)
+            if u0 < uk < u1:
+                c.InsertKnot(uk, 4)
         z = np.where(us < um, a[2] + (z_m - a[2]) * g7((us - ua) / (um - ua)), z_m + (b[2] - z_m) * g7((us - um) / (ub - um)))
     kn = np.repeat([c.Knot(i) for i in range(1, c.NbKnots() + 1)], [c.Multiplicity(i) for i in range(1, c.NbKnots() + 1)])
     A = BSpline.design_matrix(np.clip(us, kn[0], kn[-1]), kn, 7).toarray()

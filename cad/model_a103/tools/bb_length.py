@@ -77,7 +77,8 @@ def main():
 
     import bow_plane as BPL
 
-    bend6 = c_ + (ex_ - c_ * math.cos(math.radians(b_)))  # 6 番は 2 番と同じ平面の 60° の枝管(BENT_PLANAR)
+    _, c6, l2_6, _, _ = L._planar_bend(6)
+    bend6 = c6 + l2_6  # 6 番(60° 曲げ、2026-12-17 から出口を 10° 上げた: 角まで + l2)
     w3 = tubes.f_tube_3()[1]
     es = w3.edges()
     k = next(i for i, e in enumerate(es) if e.geom_type.name == "LINE" and abs(e.position_at(1.0).X - tubes.F3_SPLIT_X) < 1e-6)
