@@ -48,7 +48,9 @@ F4_FLAT_TO_Y = None  # 使わない(F4_PARTS へ。2026-12-13 まで −113: z 4
 # B の終わり −45/−50/−55/−60 → 最小曲げ半径 14.2/17.6/21.6/26.1。弧は出口 F2_OUT = −30°(y −86)まで。
 # 2026-12-13 ユーザー指示: 段々になったので、中間部をベル平面に乗せる指定は撤回。B〜D は 1 つの smootherstep で z を徐々に上げる
 # (F4_PARTS[1:3] = None)。前は (−10, −55, −90, 70)。
-F4_PARTS = (-10.0, None, None, 70.0)
+F4_PARTS = None  # 2026-12-16 ユーザー指示(F 管 4 の見直し)で使わない。前は (-10.0, None, None, 70.0)
+F2_H_IN, F2_H_OUT = (7.0, 13.0), (28.0, 13.0)  # 2026-12-16 F 管 4 の見直しで、3 刻みで最小曲げ半径が最大の値(入口 15.5、出口 47.0)。前は (16, 13)・(13, 34)
+F2_ARC_Y, F2_OFFSET_NEW = (5.0, -90.0), 6.4 + 3.4  # 2026-12-16 ユーザー指示「F管4の設計を大きく見直す。y in [-90,5]の範囲はベル平面内で、ベル内円を内側に6.4+3.4オフセットした円弧を芯線とする。-Y側はそこからF管抜差し側の直線につながる。+Y側はV4側の直線へ」: 円弧の両端をワールドの y で決める(F2_IN・F2_OUT・F2_OFFSET は使わない)
 F2_DIP = 0.0  # F 管 4 の入口側の曲線を Z へ下げる量。0 = 下げない(10 にしたら B♭ 管 1 と当たったので戻した、2026-12-13)  # f_tube_2
 BRANCH2_Y_DOWN = 22.09  # 2番管: 1番管の端の水平面を、芯線の y がここに来るまで保ち、そこから第 4 の 2 番へ下げる。None = 両端と X 軸を含む平面の U 字
 BRANCH2_H_CUT, BRANCH2_RMIN = 10.0, 23.0  # 2番管の U の高さ(+X 側の張り出し)を標準から下げる量と、そのときの最小曲げ半径の下限(2026-12-16 ユーザー指示: 6 → さらに 4 減らして 10。下限 30 では高さが 3.5 しか下がらないので 23 に。最小曲げ半径 23.4)
@@ -481,7 +483,7 @@ def f_tube_2():
     M = L.bell_matrix()
     R3, T3 = M[:3, :3], M[:3, 3]
     c = np.array(geometry(rot_z=L.BELL_ROT_Z)["c"])
-    r = RI - F2_OFFSET
+    r = RI - F2_OFFSET_NEW
     k = 1.0 / r
 
     def circ(world_deg):
@@ -499,9 +501,17 @@ def f_tube_2():
     q = np.array([x_open - sgn * 1.0, y1, BPL.A * y1 + BPL.B])
     d1 = np.array([float(sgn), 0.0, 0.0])  # 中管へ入る向き(−X)
     e = q - F2_STRAIGHT * d1
-    p1, t1, n1 = circ(F2_IN)
-    p2, t2, n2 = circ(F2_OUT)
-    pm, _, _ = circ((F2_IN + F2_OUT) / 2)
+    def deg_at_y(yv):  # +X 側の弧で、ワールドの y が yv になる角度(ワールドの平面の角度、二分法)
+        lo, hi = -89.0, 89.0
+        for _ in range(80):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if circ(mid)[0][1] < yv else (lo, mid)
+        return (lo + hi) / 2
+
+    a_in, a_out = deg_at_y(F2_ARC_Y[0]), deg_at_y(F2_ARC_Y[1])
+    p1, t1, n1 = circ(a_in)
+    p2, t2, n2 = circ(a_out)
+    pm, _, _ = circ((a_in + a_out) / 2)
     a0, a1 = F2_H_IN
     b0, b1 = F2_H_OUT
     bz1 = [s, s + a0 * d0, s + 2 * a0 * d0, p1 - 2 * a1 * t1 + 1.25 * k * a1 * a1 * n1, p1 - a1 * t1, p1]

@@ -119,6 +119,7 @@ def ferrule_on(x0: float, knuckle_name: str, length: float, insert: float):
 BELL_X, BELL_B = 10.0, -35.0  # 曲げ内側の円(直径 275)の中心の X・Y(model202611 は 5・−60)。2026-12-16 ユーザー指示: Y −23 → −35。2026-12-13: −40(F 管 1 から 5)のあと、親指用の第 4 レバーの場所を空けるため、販売店の写真(レバー側から、Trevor Jones)で第 2 の円板に対するベルの曲げ内側の縁(左・上・右)の円の中心を読み、0.5 単位で決めた(植込の間隔と円の直径で縮尺 2.57〜2.82 px/mm → (+10, −22〜−24))
 BRANCH1_END_DY = 3.476466 - 10.0  # 1番管の末端の直線の高さ(円板の中心から、組立の姿勢で上へ。bell03 は 3.476466)。2026-12-13 ユーザー指示: 1番管の Y を 10 下げる
 BRANCH1_END_S = 73.0  # 1番管の末端の位置(make_centerline の BRANCH_END_S と同じ意味。31.732023 → 73.0: 端面の x 41.732 → 83 = V4_X + 18、2026-12-13)
+SHOW_BRANCH2 = False  # 2 番管を表示するか(2026-12-16 ユーザー指示「2番管とF管4のZ方向の上下関係を逆にします。そのため、まず一旦2番管を非表示に」)
 BELL_DZ = 0.5  # 2026-12-16 ユーザー指示「ベルの植込に対する基準高さをやはり1mm下げる」1.5 → 0.5(Z 49.5 → 48.5)。 ベル - 1番管組立を植込に対して Z へ上げる量(曲げ内側の円の中心の Z = bell_place.BELL_C + BELL_DZ)。2026-12-13 ユーザー指示: X 方向から見て 1番管の延長が F 管 4 に当たらないように。0.5 刻みで 0 → −1.03、1 → −0.03、1.5 → 0.46
 BRANCH1_ARC_R = 60.0  # 2026-12-16 ベルの Y −23 → −35 に合わせて 58 → 60。 1番管の渦巻きから末端の直線(+Y 側の水平線)へつなぐ円弧の半径(bell03 の BRANCH_ARC_R と同じ値から。2026-12-16 ユーザー指示: 大きくして 1番管を短くする)
 BELL_ROT_Z = 5.0  # ベルの Z 軸まわりの回転(リム中心まわり、設計の座標から)。model202611 は 15°、2026-12-13 ユーザー指示で 5°
@@ -346,7 +347,8 @@ def build(rot_pos: float = 0.0):
     # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
     parts += bell_parts()
-    parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
+    if SHOW_BRANCH2:
+        parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
     parts += list(_cached("slides", _b_slides).items())
     if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
         parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", _b_f3_centerline)))
