@@ -29,10 +29,14 @@ OD, ID = 12.8, 12.0
 X_STRAIGHT_END = -17.5
 END_STRAIGHT = 5.0
 H0, H1 = 13.5, 4.5  # v4_to_v3_bb の Bézier(0.5 刻みで探した。最小曲げ半径 10.935)
-F_START_STRAIGHT = 20.0  # v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13。5 → 20、2026-12-16 ユーザー指示「V3 からの直線部を +15」: 円弧が +Y へ 15 上がり、第 3 側の直線 13.5 → 28.5、半径 52.1 → 48.1)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
+F1_Z_HOLD_X = -17.5  # 2026-12-16 ユーザー指示「V4側と同じ高さの範囲をx=-17.5まで広げる」(0 → −17.5)。 v4_to_v3_f: 第 4 側から x がこの値になるまで Z を V4_Z のまま保ち、その先で第 3 の階へ下げる(2026-12-16 ユーザー指示「F管1のV4に入っている方、少なくともX=0ぐらいまで同じZ高さを保つ」。前は円弧の始めから下げていた)
+F1_PLAN_LEN = 160.58  # v4_to_v3_f: 曲がりの平面の長さ。曲がりは平面で見て、曲率 0 から直線的に増える部分 → 曲率一定 → 減って 0(両端の直線と G2)。
+# 曲率が一定の所の半径と増減の長さは、両端の位置・向きから解く(2026-12-16 ユーザー指示「F管1の曲がっている部分の+Y張り出しを大きくして全長を稼ぐ」→ 円弧の半径を膨らませた形(膨らみ 15、平面の最小曲率半径 38.4)→「Zから見た時の曲率をもう少し下げたい」: 同じ長さのまま、曲率の最大を最小にする形に。最小曲率半径 46.6。もとの 1 つの円弧は長さ 139.0、半径 53.06)
+F1_V3_STRAIGHT = 10.0  # v4_to_v3_f の第 3 側の直線の長さ。第 4 側の直線の長さは、これから逆算する(1 つの円弧が両方の直線に接する)。2026-12-16 ユーザー指示「F管1のV3からの直線、とりあえず10にしてみて」(28.5 → 10、第 4 側の直線 20 → 1.47)。それまでの第 4 側の直線 F_START_STRAIGHT の経過: 2026-12-16 ユーザー指示「F管1のV3からの直線長さを減らす。もっと早く+Z側に上げる」: 20 → 10。 v4_to_v3_f の第 4 側の直線(10 → 5、2026-12-13。5 → 20、2026-12-16 ユーザー指示「V3 からの直線部を +15」: 円弧が +Y へ 15 上がり、第 3 側の直線 13.5 → 28.5、半径 52.1 → 48.1)。そのあと平面で見て 1 つの円弧(前は 5 次 Bézier、H 30・43 → 18.5・27.5 → 29・10)
 ELBOW_STRAIGHT, ELBOW_R = 5.0, 9.0  # v1_bb_out_elbow
 OUTER_INSERT, OUTER_LEN = 4.0, 40.0  # v1_bb_outer: L 字の管の先に被せる外管の差し込み、全長
-BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 15.0, 5.0  # bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
+BB_SLIDE_INNER2_EXTRA = 10.0  # B♭ 抜差の中管のうち B♭ 管 1 につながる方(inner2)を、管の先(+Y)へ伸ばす量(2026-12-16 ユーザー指示「Bb管1の-Y側の直線長さを5mmにする。その分その先の中管1の長さを10mm増やす(+Y側に2つの間の隙間が10mm上がる)」)
+BB1_STRAIGHT_SLIDE, BB1_STRAIGHT = 5.0, 5.0  # 2026-12-16 ユーザー指示: 抜差側の直線 15 → 5(中管を 10 伸ばした分、直線の終わりの位置は同じ)。 bb_tube_1: 抜差側の z の変わらない直線(5 → 15、2026-12-13: z の変位の始まりが早すぎた)、第 4 側の直線
 BB_SLIDE_INNER_LEN = 20.0  # B♭ 抜差の中管(2 本とも)の長さ。41 → 20(2026-12-14 ユーザー指示: 管の先(+Y)の端はそのまま、頭を +Y へ上げて全長を縮める)
 BB1_H0, BB1_H1 = 12.0, 6.0  # bb_tube_1 の Bézier の制御点の間隔(0.25 刻み): +X へ張り出さず、y が抜差側から第 4 へ単調に増える(第 4 から +X へ出た後に一度 +Y へ振れない。2026-12-14 ユーザー指示)条件で最小曲げ半径が最大(8.78)。前は 13.75・4.0(7.23、y が口より 0.14 上へ振れた)
 MAIN_AUX_STRAIGHT, MAIN_AUX_GAP, MAIN_AUX_H0, MAIN_AUX_H1 = 5.0, 1.0, 16.0, 4.0  # main_aux_tube(H は 0.5 刻みで探した。中管 y −10 で最小曲げ半径 11.13。y 0.5 のときは 12.5・6、10.93)  # main_aux_tube
@@ -53,7 +57,7 @@ F3_STRAIGHT, F3_GAP, F3_JOIN_S, F3_H = 5.0, 2.0, 100.0, (20.0, 27.5)  # 2026-12-
 F3_SPLIT_X = 17.5  # F 管 3 を 2 つの部品に分ける x(O の先の直線の上、2026-12-13 ユーザー指示)。第 1 側が 3A、F の中管 1 側が 3B
 F3_V1_STRAIGHT = 10.0  # 第 1 の F 右の枝管の出口から出す直線(30 → 10、2026-12-13 ユーザー指示)
 F3_DIP, F3_DIP_U = 0.0, 0.6625  # f_tube_3: F 管 4 の下をくぐる谷。0 = なし(2026-12-13 ユーザー指示: うねりをやめ、F 管 4 を逃がす。その前は 6.5)
-F3_LEAVE_X, F3_C_END, F3_C_H = -45.0, (0.0, -44.35), (32.5, 35.0)  # f_tube_3: 1番管から離れる x、C 字の終わり、H。2026-12-16 ユーザー指示(F 管の全長): 離れる x −32.169 → −45(C 字の x の最小 −67.5 → −74.4、最小曲げ半径 44.4 → 36.3)。F 管 3B 365.253 → 395.5
+F3_LEAVE_X, F3_C_END, F3_C_H = -45.0, (0.0, -60.0), (32.5, 35.0)  # 2026-12-16 ユーザー指示「F管3の水平のYを-60にする」(−56.45 → −60)。 2026-12-16 ユーザー指示「F管3の水平の芯線をy=-50ぐらいにして並走する1番管との表面距離を2mm程度」: C 字の終わりの y −44.35 → −56.45(ベルを Y −35 にして 1番管と −10.1 重なっていた。1番管との表面距離 x 0 で 2.02、x 62.5 で 2.22。−50 では −4.5)。 f_tube_3: 1番管から離れる x、C 字の終わり、H。2026-12-16 ユーザー指示(F 管の全長): 離れる x −32.169 → −45(C 字の x の最小 −67.5 → −74.4、最小曲げ半径 44.4 → 36.3)。F 管 3B 365.253 → 395.5
 F3_C2_H = (66.0, 66.0)  # f_tube_3: 第 1 へ向かう U 字の Bézier の、端から 1 つ目・2 つ目の制御点までの長さ(左右対称)。2026-12-13 ユーザー指示「B♭ 管 1 との隙間を確保するために曲率を大きく」「対称形は保つ」: 右端 x 120〜125.5 で B♭ 管 1 との隙間が大きい (66, 66)(2 つの制御点が重なる): 右端 x 124.4、最小曲げ半径 23.6、隙間 B♭ 管 1 1.63・2 番管 1.45・1 番管 2.08・F 管 4 1.24。前は (39, 78)(h 39 の対称、B♭ 管 1 −0.92・2 番管 −0.50)、その前 (27, 54)/(49, 98) の非対称
 SLIDE_GAP, SLIDE_FERRULE_L, SLIDE_FERRULE_ON_BOW, SLIDE_PITCH = 1.0, 10.0, 4.0, 38.0  # v1_bb_slide: d = 0 での中管と L 字の管の先の隙間、桂の長さ(片側飾り線)、桂の頭管側、頭管のピッチ(35 → 38、2026-12-13: B♭ 管 1 の曲げ半径のため)
 
@@ -115,11 +119,15 @@ def v4_to_v3_f_plan():
     """F の迂回管の平面の形: 第 4 側の直線の先 s から、1 つの円弧で x = 第 3 の枝管の先の x の線に接して -Y 向きになる。
     円弧の中心 c、半径 r、円弧の終わり p(そこから -Y の直線で第 3 の枝管の先へ)。"""
     p0, d = v4_port(3)
-    s = tuple(p0[i] + F_START_STRAIGHT * d[i] for i in range(3))
     e0 = v3_left_knuckle_end(2)
     h0 = math.atan2(d[1], d[0])  # 始めの向き(反時計回りに回って 270° へ)
     # 反時計回りの円弧: 位置 = c + r·u(向き − 90°)。始め s = c + r·u(h0 − 90°)、終わり(向き 270°)p = c + r·u(180°) = c − (r, 0)
     ux, uy = math.cos(h0 - math.pi / 2), math.sin(h0 - math.pi / 2)
+    # 第 4 側の直線の長さ t: s = p0 + t·d のとき 第 3 側の直線 c_y − e0_y = A + B·t が F1_V3_STRAIGHT になる t
+    A = p0[1] - (p0[0] - e0[0]) * uy / (1.0 + ux) - e0[1]
+    B = d[1] - d[0] * uy / (1.0 + ux)
+    t = (F1_V3_STRAIGHT - A) / B
+    s = tuple(p0[i] + t * d[i] for i in range(3))
     r = (s[0] - e0[0]) / (1.0 + ux)
     c = (s[0] - r * ux, s[1] - r * uy)
     p = (c[0] - r, c[1])
@@ -127,21 +135,49 @@ def v4_to_v3_f_plan():
 
 
 def v4_to_v3_f(n: int = 80):
-    """第 4 の 3 番 → 第 3 の 1 階の左。平面で見て 1 つの円弧(2026-12-13 ユーザー指示: z から見て単一の円弧状に)。
-    z は円弧の間で、両端の傾きと 2 次微分が 0 の 5 次の階段(smoothstep)で V4_Z から第 3 の階へ下がる。"""
+    """第 4 の 3 番 → 第 3 の 1 階の左。平面で見て、曲率が 0 → 一定 → 0 の曲がり(F1_PLAN_LEN。2026-12-13 は 1 つの円弧)。
+    z は x = F1_Z_HOLD_X まで V4_Z のまま、その先の円弧の間で、両端の傾きと 2 次微分が 0 の 5 次の階段(smoothstep)で第 3 の階へ下がる。"""
     from build123d import Line, Spline
+
+    import numpy as np
+    from scipy.optimize import fsolve
 
     p0, s, c, r, h0, p, e0 = v4_to_v3_f_plan()
     z0, z1 = s[2], e0[2]
     turn = (3 * math.pi / 2 - h0) % (2 * math.pi)  # 回る角(150°)
+    pe = (e0[0], e0[1] + F1_V3_STRAIGHT)  # 曲がりの終わり(そこから -Y の直線で第 3 へ)
+    L, m = F1_PLAN_LEN, 4001
+    sv = np.linspace(0.0, L, m)
+
+    def plan(q):  # 曲率 kc、増える長さ a1、減る長さ a2 → 平面の点と向き
+        kc, a1, a2 = q
+        k = kc * np.minimum(1.0, np.minimum(sv / a1, (L - sv) / a2))
+        th = h0 + np.concatenate([[0.0], np.cumsum((k[1:] + k[:-1]) / 2 * (L / (m - 1)))])
+        x = s[0] + np.concatenate([[0.0], np.cumsum((np.cos(th[1:]) + np.cos(th[:-1])) / 2 * (L / (m - 1)))])
+        y = s[1] + np.concatenate([[0.0], np.cumsum((np.sin(th[1:]) + np.sin(th[:-1])) / 2 * (L / (m - 1)))])
+        return x, y, th
+
+    def eqs(q):
+        x, y, th = plan(q)
+        return [th[-1] - h0 - turn, x[-1] - pe[0], y[-1] - pe[1]]
+
+    q, _, ok, msg = fsolve(eqs, [turn / L * 1.3, 0.2 * L, 0.2 * L], full_output=True)
+    if ok != 1 or max(abs(v) for v in eqs(q)) > 1e-6:
+        raise RuntimeError(f"F 管 1 の曲がりが解けない(F1_PLAN_LEN = {L}): {msg}")
+    X, Y, _ = plan(q)
+    # x = F1_Z_HOLD_X になる長さの割合 t0(x は曲がりに沿って減る)。そこまで Z は z0
+    i0 = int(np.argmax(X <= F1_Z_HOLD_X)) if (X <= F1_Z_HOLD_X).any() else int(0.95 * (m - 1))
+    t0 = min(i0 / (m - 1), 0.95)
     pts = []
     for k in range(n + 1):
         t = k / n
-        a = h0 - math.pi / 2 + turn * t
-        w = t**3 * (10 - 15 * t + 6 * t**2)
-        pts.append((c[0] + r * math.cos(a), c[1] + r * math.sin(a), z0 + (z1 - z0) * w))
+        i = round(t * (m - 1))
+        u = max(0.0, (t - t0) / (1.0 - t0))
+        w = u**3 * (10 - 15 * u + 6 * u**2)
+        pts.append((float(X[i]), float(Y[i]), z0 + (z1 - z0) * w))
+    pts[-1] = (pe[0], pe[1], z1)
     d0 = (math.cos(h0), math.sin(h0), 0.0)
-    arc = Spline(*pts, tangents=(d0, (0.0, -1.0, 0.0)), tangent_scalars=(r * turn / n, r * turn / n))  # 端の接線の大きさを点の間隔にそろえる
+    arc = Spline(*pts, tangents=(d0, (0.0, -1.0, 0.0)), tangent_scalars=(L / n, L / n))  # 端の接線の大きさを点の間隔にそろえる
     return _tube([Line(p0, s), arc, Line(pts[-1], e0)])
 
 
@@ -196,7 +232,7 @@ def v1_bb_slide() -> dict:
     return {
         "outer": v1_bb_outer(),
         "inner": Pos(e.X, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # y_b → y_b + inner_len
-        "inner2": Pos(e.X + SLIDE_PITCH, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len),  # もう 1 本の脚(2026-12-13 ユーザー指示)
+        "inner2": Pos(e.X + SLIDE_PITCH, y_b, e.Z) * Rot(-90, 0, 0) * inner_tube(inner_len + BB_SLIDE_INNER2_EXTRA),  # もう 1 本の脚(2026-12-13 ユーザー指示)
         "ferrule": Pos(e.X, y_b - SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(SLIDE_FERRULE_L)),
         "bow": Pos(e.X + SLIDE_PITCH / 2, y_b, e.Z) * Rot(180, 0, 0) * bow,  # 脚を -Y へ、+X 側へ折り返す
     }
@@ -212,7 +248,7 @@ def bb_tube_1():
 
     _, path = v1_bb_out_elbow()
     e2 = path.end_point()
-    p0 = (e2.X + SLIDE_PITCH, e2.Y, e2.Z)  # 抜差側の端(+Y 向き)
+    p0 = (e2.X + SLIDE_PITCH, e2.Y + BB_SLIDE_INNER2_EXTRA, e2.Z)  # 抜差側の端(+Y 向き。中管 inner2 を伸ばした分 +Y)
     s = (p0[0], p0[1] + BB1_STRAIGHT_SLIDE, p0[2])
     q0, d = v4_port(1)
     e = tuple(q0[i] + BB1_STRAIGHT * d[i] for i in range(3))
