@@ -29,7 +29,7 @@ F_PITCH = 50.0  # F 管抜差の 2 本の中管の芯の距離(= 頭の U 字管
 BPL_A = -0.06658  # 主管頭平面の傾き(bow_plane.A と同じ値。ここで import すると循環するので写す)
 SLIDES = {
     "main_slide": ((0.0, 0.0 - MAIN_PITCH / math.sqrt(1.0 + BPL_A**2)), 108.0, +1),  # 2026-12-16 ユーザー指示「主管の中管2つのY値を+10する」: 1 本目 −10 → 0。 頭の x 118 → 108(2026-12-14 ユーザー指示: 全長を縮める)。 写真の y 10.5・−29.5 を 2 本とも −10 → 0.5・−39.5 → 上の中管を y −10 に(2026-12-13 ユーザー指示)。2 本目は芯の距離がちょうど 40 になる y(−49.91。y の差 40 では 40.09、2026-12-13 ユーザー指示)
-    "f_slide": ((-92.0, -92.0 - F_PITCH / math.sqrt(1.0 + BPL_A**2)), -15.0, -1),  # 2026-12-16 ユーザー指示「F抜差しの中管のY値を両方-20する」: 1 本目 −72 → −92。 写真の −68・−130 → 1 本目を −72(F 管 2 が中管より −Y へ出ないで U 字を保つ)、ピッチ 50(2026-12-13 ユーザー指示)。2 本目は主管頭平面の傾きの分を見て芯の距離がちょうど 50 になる y(−121.89。y の差 50 では 50.11)
+    "f_slide": ((-92.0, -92.0 - F_PITCH / math.sqrt(1.0 + BPL_A**2)), -15.0, -1),  # 2026-12-17 ユーザー指示で頭の x −15 → −10 にしたが「Bb抜差しとF抜差しの先の5mmの変更はもとに戻す」で −15 に戻した。 2026-12-16 ユーザー指示「F抜差しの中管のY値を両方-20する」: 1 本目 −72 → −92。 写真の −68・−130 → 1 本目を −72(F 管 2 が中管より −Y へ出ないで U 字を保つ)、ピッチ 50(2026-12-13 ユーザー指示)。2 本目は主管頭平面の傾きの分を見て芯の距離がちょうど 50 になる y(−121.89。y の差 50 では 50.11)
 }
 
 
@@ -45,6 +45,37 @@ def open_x(name: str, i: int) -> float:
     """抜差 name の i 本目の中管の、頭と反対の端(管がつながる側)の x。"""
     _, x_head, sgn = SLIDES[name]
     return x_head - sgn * inner_len(name, i)
+
+
+OUTER_SHOW = ("f_slide",)  # 桂と外管を出す抜差(2026-12-17 ユーザー指示「F管抜差が抜けるか気になる。まず桂と外管を配置」)
+OUTER_INSERT, OUTER_GAP, FERRULE_L, FERRULE_ON_BOW = 4.0, 1.0, 10, 4.0  # B♭ 抜差(tubes.v1_bb_slide)と同じ組み方: 外管を管体の端に差し込む長さ、
+# d = 0 での中管の開いた端と管体の端の隙間、桂の長さ(片側飾り線、飾り線は頭管側)、桂の頭管側の長さ(中管側は 6)
+
+
+def outer_ferrules() -> list[tuple[str, object]]:
+    """抜差の桂と外管(OUTER_SHOW の抜差)。桂は中管と頭管の継ぎ目(x_head)に、頭管側 FERRULE_ON_BOW・中管側 FERRULE_L − FERRULE_ON_BOW。
+    外管は管体の端(中管の開いた端から OUTER_GAP 先)に OUTER_INSERT 差し込み、つばを頭の側に向けて、d = 0 でつばが桂の中管側の端に当たる:
+    外管の長さ = 中管の長さ + OUTER_GAP + OUTER_INSERT − (FERRULE_L − FERRULE_ON_BOW)。"""
+    from build123d import Plane
+
+    import bow_plane as BPL
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from ferrule import ferrule
+    from outer_tube import outer_tube
+
+    out = []
+    for name in OUTER_SHOW:
+        ys, x_head, sgn = SLIDES[name]
+        a = -float(sgn)  # 頭 → 開いた端の向き(X 成分)
+        on_inner = FERRULE_L - FERRULE_ON_BOW
+        for i, y in enumerate(ys, start=1):
+            z = BPL.A * y + BPL.B
+            ln = inner_len(name, i) + OUTER_GAP + OUTER_INSERT - on_inner
+            out.append((f"{name}_ferrule_{i}", Plane(origin=(x_head - a * FERRULE_ON_BOW, y, z), z_dir=(a, 0.0, 0.0)) * ferrule(FERRULE_L)))
+            out.append((f"{name}_outer_tube_{i}", Plane(origin=(x_head + a * on_inner, y, z), z_dir=(a, 0.0, 0.0)) * outer_tube(ln)))
+            print(f"{name} {i}: inner {inner_len(name, i):.1f}, outer {ln:.1f} (x {x_head + a * on_inner:.1f} -> {x_head + a * (on_inner + ln):.1f})")
+    return out
 
 
 def inner_tubes() -> list[tuple[str, object]]:
