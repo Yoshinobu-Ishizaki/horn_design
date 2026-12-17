@@ -323,15 +323,117 @@ def _b_tube(name):
     return getattr(tubes, name)()[0]
 
 
+SHOW_BB_SLIDE_OUTER = True  # B♭ 抜差の外管・桂も出す(2026-12-17 ユーザー指示「Bb管抜差しの外管も配置します」。2026-12-13 は見にくいので出さなかった)
+
+
 def _b_bb_slide():
     import tubes
 
-    return {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")}
+    out = {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")}
+    if SHOW_BB_SLIDE_OUTER:
+        out.update(bb_slide_outers())
+    return out
+
+
+def bb_slide_outers() -> dict:
+    """B♭ 抜差の外管 2 本・桂 2 つ(tubes.v1_bb_slide と同じ組み方: 外管は管体の端に差し込み OUTER_INSERT、つばは頭の側(−Y)、
+    d = 0 でつばが桂の中管側の端に当たる。外管の長さ = 中管 + SLIDE_GAP + OUTER_INSERT − 桂の中管側)。
+    1 本目は B♭ 管 2(L 字)の先、2 本目は B♭ 管 1 の抜差側の端(BB_SLIDE_INNER2_EXTRA だけ +Y)。"""
+    import tubes as T
+    from build123d import Pos, Rot
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from ferrule import ferrule
+    from outer_tube import outer_tube
+
+    _, path = T.v1_bb_out_elbow()
+    e = path.end_point()
+    on_inner = T.SLIDE_FERRULE_L - T.SLIDE_FERRULE_ON_BOW
+    y_b = e.Y - T.SLIDE_GAP - T.BB_SLIDE_INNER_LEN  # 頭管と中管の継ぎ目
+    out = {}
+    for k, (dx, extra) in enumerate(((0.0, 0.0), (T.SLIDE_PITCH, T.BB_SLIDE_INNER2_EXTRA)), start=1):
+        ln = T.BB_SLIDE_INNER_LEN + extra + T.SLIDE_GAP + T.OUTER_INSERT - on_inner
+        out[f"outer{k}"] = Pos(e.X + dx, y_b + on_inner, e.Z) * Rot(-90, 0, 0) * outer_tube(ln)  # Z → +Y(つばが頭の側)
+        out[f"ferrule{k}"] = Pos(e.X + dx, y_b - T.SLIDE_FERRULE_ON_BOW, e.Z) * Rot(-90, 0, 0) * ferrule(int(T.SLIDE_FERRULE_L))
+        print(f"B♭ slide {k}: inner {T.BB_SLIDE_INNER_LEN + extra:g}, outer {ln:g} (y {y_b + on_inner:.3f} -> {y_b + on_inner + ln:.3f})")
+    return out
 
 
 SHOW_V3_BB_SLIDE = True  # 第 3 ローターの B♭ 抜差(model202611 の cad/valves/ocp/valve3_bb3_slide.py と同じ: 頭管 b3bow・中管 68・外管・桂 6+6)。2026-12-17 ユーザー指示「Bb第3抜差しの外管を配置」
 V3_BB_INNER_SHORT = 10.0  # 第 3 の B♭ 抜差の中管を短くする量(外管はそのまま)。その長さのムダ管(中管と同じ径)を外管の奥(枝管側)に入れる(2026-12-17 ユーザー指示: 抜くとき頭管がベルスクリューに当たるので)
 V3_BB_SLIDE_PULL_CLEAR = 5.0  # 抜いた姿: 中管の先端が外管のつばの面から この値 外へ出る位置(2026-12-17 ユーザー指示「抜差しは外管端面と中管先端が5mm離れる位置に配置」)。None = valve3_bb3_slide の抜き量 d
+
+
+SHOW_VALVE_FERRULES = True  # 植込組立の桂(L8、飾り線は両側、幅の中央を継ぎ目に)とレバー支持台(2026-12-17 ユーザー指示「植込組立のレベルになりますが、桂を配置します」「レバー支持台も配置します」)
+VALVE_FERRULE_L = 8
+# 植込どうしの継ぎ目(model202611 の valve12_ferrules.FIXED と同じ): 名前 → (点, 管軸)
+VALVE_FIXED_JOINTS = {
+    "v12_F": ((17.5, 10.0, 17.0), (1.0, 0.0, 0.0)),
+    "v12_B": ((17.5, 10.0, 34.0), (1.0, 0.0, 0.0)),
+    "v23_F": ((-17.5, 10.0, 17.0), (1.0, 0.0, 0.0)),
+    "v23_B": ((-17.5, 10.0, 34.0), (1.0, 0.0, 0.0)),
+}
+# 管の芯線の端の継ぎ目(植込の枝管の端): 名前 → (tubes の関数, 端 0/1)。第 1 の B♭ 右(B♭ 管 2)と第 4 の 5 番(主管補助管)は前からある(FERRULES・V4_FERRULES)
+VALVE_TUBE_JOINTS = {
+    "v3_f_tube_1": ("v4_to_v3_f", 1.0), "v3_bb_tube_3": ("v4_to_v3_bb", 1.0), "v1_f_tube_3a": ("f_tube_3", 1.0),
+    "v4_1_bb_tube_1": ("bb_tube_1", 1.0), "v4_2_branch2": ("branch2_centerline", 1.0), "v4_3_f_tube_1": ("v4_to_v3_f", 0.0),
+    "v4_4_bb_tube_3": ("v4_to_v3_bb", 0.0), "v4_6_f_tube_4": ("f_tube_2", 0.0),
+}
+LEVER_ON = ("v12_F", "v23_F")  # レバー支持台(cad/lever_base)を付ける桂(model202611 と同じ)
+LEVER_BASE_BAR_L = 33.5  # レバー支持台の板の長さ(cad/lever_base は 9)。2026-12-17 ユーザー指示「レバー支持台のZ面板の長さを伸ばします。その孔のY位置とベル内円との関係がmodel202611とほぼ同じになるように」: 孔の y − ベルの曲げ内側の円(+Y 側、孔と同じ x)の y が model202611(−52.17・−50.89)と同じになる長さは x +17.5 で 34.36、−17.5 で 33.08(ベルが +Y へ 25、+X へ 5 動いた分)→ 間の 33.5(ずれ −0.86・+0.42)
+
+
+def valve_joints() -> dict:
+    """植込組立の継ぎ目: 名前 → (点, 単位の管軸)。管は芯線だけ作る(_tube を仮の箱にして速く)。"""
+    import numpy as np
+    import tubes as T
+    from build123d import Box, Wire
+
+    js = {k: (np.array(p), np.array(t)) for k, (p, t) in VALVE_FIXED_JOINTS.items()}
+    keep = T._tube, T._sweep_tube
+    T._tube = lambda edges: (Box(1, 1, 1), Wire(edges))
+    T._sweep_tube = lambda *a, **k: Box(1, 1, 1)
+    try:
+        for k, (fn, u) in VALVE_TUBE_JOINTS.items():
+            r = getattr(T, fn)()
+            w = r if isinstance(r, Wire) else r[1]
+            js[k] = (np.array(tuple(w.position_at(u))), np.array(tuple(w.tangent_at(u))))
+    finally:
+        T._tube, T._sweep_tube = keep
+    return js
+
+
+def _b_valve_ferrules():
+    from build123d import Location, Plane, Vector
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
+    import lever_base as LB
+    from ferrule import ferrule
+
+    f = ferrule(VALVE_FERRULE_L)
+    out = {}
+    js = valve_joints()
+    for k, (p, t) in js.items():
+        out[f"ferrule_{k}"] = Location(Plane(origin=Vector(*(p - VALVE_FERRULE_L / 2 * t)), z_dir=Vector(*t))) * f
+    LB.BAR_L = LEVER_BASE_BAR_L
+    for k in LEVER_ON:
+        out[f"lever_base_{k}"] = LB.placed(tuple(js[k][0]))
+    return out
+
+
+SHOW_VALVE_SLIDE_OUTERS = ("Bb1", "Bb2", "F1", "F2", "F3")  # 第 1〜3 の抜差の外管だけ(model202611 の cad/valves の各抜差と同じ。Bb3 は _b_v3_bb_slide で全部出す)。2026-12-17 ユーザー指示「第1から第3の外管をつけます」
+
+
+def _b_valve_slide_outers():
+    import importlib
+
+    mods = {"Bb1": "valve1_bb1_slide", "Bb2": "valve2_bb2_slide", "F1": "valve1_f1_slide", "F2": "valve2_f2_slide", "F3": "valve3_f3_slide"}
+    out = {}
+    for tag in SHOW_VALVE_SLIDE_OUTERS:
+        parts = importlib.import_module(mods[tag]).build()[0]
+        out.update({f"{tag}_{k}": v for k, v in parts.items() if k.startswith("outer_tube")})
+    return out
 
 
 def _b_v3_bb_slide():
@@ -403,6 +505,9 @@ def build(rot_pos: float = 0.0):
     sl = _cached("bb_slide", _b_bb_slide)
     # 外管・桂は表示しない(2026-12-13 ユーザー指示: モデルが見にくい)
     parts += [("bb_slide_inner_tube_2", sl["inner"]), ("bb_slide_inner_tube_1", sl["inner2"]), ("bb_slide_head", sl["bow"])]
+    parts += [(f"bb_slide_{k}", v) for k, v in sl.items() if k.startswith(("outer", "ferrule"))]
+    if SHOW_VALVE_FERRULES:
+        parts += list(_cached("valve_ferrules", _b_valve_ferrules).items())
     parts += bell_parts()
     if SHOW_BRANCH2 == "ends":  # 芯線の両端の直線だけ(2026-12-17 ユーザー指示)
         import tubes
@@ -417,6 +522,8 @@ def build(rot_pos: float = 0.0):
     elif SHOW_BRANCH2:
         parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
     parts += list(_cached("slides", _b_slides).items())
+    if SHOW_VALVE_SLIDE_OUTERS:
+        parts += list(_cached("valve_slide_outers", _b_valve_slide_outers).items())
     if SHOW_V3_BB_SLIDE:
         parts += [(f"v3_bb_slide_{k}", v) for k, v in _cached("v3_bb_slide", _b_v3_bb_slide).items()]
     if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
