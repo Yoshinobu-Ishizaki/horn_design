@@ -52,7 +52,12 @@ def build():
     L = Location((T0[0], T0[1], 0.0)) * Location((0, 0, 0), (0, 0, 1), rz) * Location((-T0[0], -T0[1], 0.0)) * L
     print(f"centerline plane normal {n.round(5).tolist()}, tilt {ang:.3f} deg; thick end {T0.round(3).tolist()} -> z 0; centerline {w.length:.3f}")
     print(f"thin-end straight {e.length:.3f}: {ENTRY_TILT - rz:.3f} -> {ENTRY_TILT:g} deg from +X (rotated {rz:+.3f} deg about Z at the thick end)")
+    global POSE
+    POSE = L  # 組立 → この姿勢(z = 0)の Location。組立へ戻すのは POSE.inverse()(2026-12-17)
     return [("mouthpipe_wall", L * t), ("mouthpipe_centerline", L * w)]
+
+
+POSE = None
 
 
 def point_p(w):
@@ -420,6 +425,12 @@ def main():
 
     from claude_cad.viewer import show
 
+    parts, col = assembly("--open" in sys.argv)
+    show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
+
+
+def assembly(open_=False):
+    """吹込管組立の [(部品名, 形)](z = 0 の姿勢。組立へは POSE.inverse() を掛ける)と色。open_: 水抜きのレバーを開いた状態。"""
     parts = build()
     d = dict(parts)
     cyl, hole, yb, d_out = water_key_nipple(d["mouthpipe_centerline"], d["mouthpipe_wall"])
@@ -497,7 +508,7 @@ def main():
     parts = [(k, arm if k == "water_key_lever_arm" else v) for k, v in parts]
     print(f"lever pad: volume {pad.volume:.3f}, valid {pad.is_valid}; arm + pad {va:.3f} -> {arm.volume:.3f}, {len(arm.solids())} solid(s), valid {arm.is_valid}")
     # 作図用の線は表示しない(2026-12-15 ユーザー指示)。吹込管の芯線は残す
-    if "--open" in sys.argv:  # レバーを押して開いた状態(腕・皿・コルクをレバー管の軸まわりに回す)
+    if open_:  # レバーを押して開いた状態(腕・皿・コルクをレバー管の軸まわりに回す)
         from build123d import Axis
 
         dd = dict(parts)
@@ -509,7 +520,7 @@ def main():
     construction = {"water_key_h", "water_key_base_u", "water_key_seat_blank", "water_key_lever_axis", "water_key_lever_upper_arc", "water_key_lever_pad_ellipse"}
     parts = [(k, v) for k, v in parts if k not in construction]
     col = {"water_key_seat": "#c0c0c8", "water_key_seat_blank": "#ff4040", "water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
-    show(*[s for _, s in parts], names=[n for n, _ in parts], colors=[col[n] for n, _ in parts], reset_camera=Camera.KEEP)
+    return parts, col
 
 
 if __name__ == "__main__":

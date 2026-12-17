@@ -144,6 +144,7 @@ def bell_parts():
     ベル芯線の +Y の最高点の接線まわりに TILT_DEG(cad/bellscrew/ocp/assy_with_valves.py の setup と同じ)。
     Z 軸まわりの回転は BELL_ROT_Z = 5°(model202611 は 15°。2026-12-13 ユーザー指示)。曲げ内側の円の中心 (5, −60, 48) は同じ。"""
     import bell_place as BP
+    import numpy as np
     from shape_cache import cached
 
 
@@ -151,9 +152,80 @@ def bell_parts():
     M = bell_matrix()  # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は 15°)
     branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BRANCH1_END_DY, BRANCH1_ARC_R, BP.WALL], __file__, branch1_wall)
     out = [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+    if SHOW_BELL_PLATE:
+        out.append(("bell_body_plate", _cached("bell_body_plate", lambda: _b_bell_plate(M, out[0][1]), [np.round(M, 9).tolist()])))
     if SHOW_BELLSCREW:
         out.append(("bellscrew", BP.apply(bellscrew_design(), M)))
+    if SHOW_BELL_STAY_SEAT:
+        out += list(_cached("bell_stay_seat", lambda: _b_bell_stay_seat(M, out[0][1], out[1][1]), [np.round(M, 9).tolist()]).items())
+    if SHOW_FINGER_HOOK:
+        out += list(_cached("finger_hook", lambda: _b_finger_hook(M, out[0][1]), [np.round(M, 9).tolist()]).items())
     return out
+
+
+SHOW_FINGER_HOOK = True  # 指掛け(2026-12-17 ユーザー指示「指掛けも配置。これも植込に対する相対位置が202611と同じ」)
+
+
+def _b_finger_hook(M, bell):
+    """指掛け: cad/basic_parts/ocp/finger_hook_on_assy.hook をそのまま(位置は平面 x = LINE_X とベル芯線の交点から決まる。
+    第 1〜3 植込の x が model202611 と同じなので、植込に対する x の位置も同じ)。台座はベルの外面に wrap、台は台座で切る。"""
+    with _model202611_path():
+        sys.path.insert(0, str(ROOT / "cad/basic_parts/ocp"))
+        import finger_hook_on_assy as FHA
+
+        _, shapes, names, _ = FHA.hook(M, None, [("bell03_bell_wall", bell)], plate=False)
+    return dict(zip(names, shapes))
+
+
+SHOW_BELL_PLATE = True  # 朝顔補強板(2026-12-17 ユーザー指示「朝顔補強板を配置。このモデル特有になります。そのX位置は植込との相対位置を202611と同じにする」)
+
+
+def _b_bell_plate(M, bell):
+    """朝顔補強板: model202611 の bell_assy/ocp/bell_body_plate.build_plate と同じ作り方(ベル外面 × ベル平面の交線で y が最大の点を頂点に、
+    幅 24・両端の笹葉 24 のブランクを wrap で貼り、外側へ 0.4)を、a103 のベルの置き方 M で。板の直線の範囲は組立の x −50..50
+    (X_LO・X_HI)のまま: 第 1〜3 植込の x が model202611 と同じなので、植込との相対位置も同じ。"""
+    with _model202611_path():
+        import bell_body_plate as BBP
+
+        return BBP.build_plate(M, bell)
+
+
+class _model202611_path:
+    """model202611 の部品を借りる間だけ import のパスを足し、出るときに元に戻す(同じ名前のモジュール(mouthpipe など)を a103 のものから取り違えないように)。
+    借りている間に読まれた、a103 と同じ名前のモジュールは捨てる。"""
+
+    def __enter__(self):
+        self.path, self.mods = list(sys.path), set(sys.modules)
+        sys.path.insert(0, str(ROOT / "cad/model202611/bell_assy/ocp"))
+        return self
+
+    def __exit__(self, *exc):
+        sys.path[:] = self.path
+        for m in set(sys.modules) - self.mods:
+            f = getattr(sys.modules[m], "__file__", None) or ""
+            if "model202611" in f and (HERE / f"{m}.py").exists():
+                del sys.modules[m]
+        return False
+
+
+SHOW_BELL_STAY_SEAT = True  # スクリューの近くの支柱と座(2026-12-17 ユーザー指示「ベル1番管のレベルで、スクリューの近くに配置される支柱と座を配置。座の位置はベル太端から見て202611と同じ位置」)
+
+
+def _b_bell_stay_seat(M, bell, branch):
+    """model202611 の bell_assy/ocp/bell_stay_seat.build と同じ作り方: 座の基準点はベルの設計の座標(ベルスクリューの細い端の端面 + 4 の平面)で決まるので、
+    ベル(太端)から見た位置は model202611 と同じ。支柱は座から 1番管へ。"""
+    with _model202611_path():
+        import bell_stay_seat as BSS
+
+        screw = BP_apply_screw(M)
+        shapes = BSS.build(M, branch, bell, screw)
+    return {"bell_stay_seat": shapes[0], "seat_stay": shapes[4]}
+
+
+def BP_apply_screw(M):
+    import bell_place as BP
+
+    return BP.apply(bellscrew_design(), M)
 
 
 SHOW_BELLSCREW = True  # ベルスクリュー(cad/bellscrew、組立用の外形だけ)をベルと同じ変換で置く(2026-12-17 ユーザー指示「ベルスクリューをつけてみて」)
@@ -554,6 +626,128 @@ def _b_slides():
     return dict(slides.inner_tubes() + slides.bows() + slides.outer_ferrules())
 
 
+SHOW_MOUTHPIPE_ASSY = True  # 吹込管組立(2026-12-17 ユーザー指示「吹込み管組立のレベルで、補強管、吹込み桂、吹込み補強板を配置」「水抜きも表示する」)
+SHOW_MOUTHPIPE_STAY = True  # 吹込管(補強管)とベルの間の支柱(2026-12-17 ユーザー指示)
+
+
+class _mp202611_path(_model202611_path):
+    """model202611 の吹込管の部品(body_assy/mouthpipe/ocp: mouthpipe_sleeve・mouthpipe_plate・mouthpipe_stay)を借りる間のパス。"""
+
+    def __enter__(self):
+        super().__enter__()
+        sys.path.insert(0, str(ROOT / "cad/model202611"))
+        import model_paths
+
+        model_paths.add()
+        sys.path.insert(0, str(ROOT / "cad/model202611/body_assy/mouthpipe/ocp"))
+        return self
+
+
+def _b_mouthpipe_sleeve(w):
+    """補強管と吹込桂: model202611 の mouthpipe_sleeve.hook と同じ形(入口 M から入口の直線に沿って SLEEVE_L、内径 = 吹込管の外径、
+    桂は外径 RCV_OD・長さ RCV_L に V 溝)を、a103 の芯線 w(太い端 → 入口)の入口に置く。"""
+    from build123d import Axis, Location, Plane, Polyline, Vector, make_face, revolve
+
+    with _mp202611_path():
+        import ferrule as FE
+        import mouthpipe_sleeve as MS
+
+        d0, d1, _, _ = MS.sleeve_dims()
+        SL, SW, RO, RL = MS.SLEEVE_L, MS.SLEEVE_WALL, MS.RCV_OD, MS.RCV_L
+        zb, bw, bh = FE.BEAD_OFFSET, FE.BEAD_W / 2, FE.BEAD_H
+    if w.edges()[-1].length < SL:
+        raise ValueError(f"entry straight {w.edges()[-1].length:.3f} is shorter than the sleeve {SL}")
+    q, t = w.position_at(1.0), w.tangent_at(1.0)
+    t = Vector(t.X, t.Y, t.Z).normalized()
+    loc = Location(Plane(origin=Vector(q), z_dir=-t))
+    sleeve = loc * revolve(make_face(Polyline((d0 / 2, 0, 0), (d1 / 2, 0, SL), (d1 / 2 + SW, 0, SL), (d0 / 2 + SW, 0, 0), close=True)), axis=Axis.Z)
+    ro = lambda z: (d0 + (d1 - d0) * z / SL) / 2 + SW  # noqa: E731  補強管の外半径
+    R = RO / 2
+    rsec = Polyline((ro(0), 0, 0), (R, 0, 0), (R, 0, zb - bw), (R - bh, 0, zb), (R, 0, zb + bw), (R, 0, RL), (ro(RL), 0, RL), close=True)
+    rcv = loc * revolve(make_face(rsec), axis=Axis.Z)
+    print(f"mouthpipe sleeve: entry {[round(v, 3) for v in q]}, L {SL:g}, ID {d0:.3f} -> {d1:.3f}, wall {SW:g}; valid {sleeve.is_valid}; "
+          f"receiver ferrule OD {RO:g} L {RL:g}, valid {rcv.is_valid}")
+    return {"mouthpipe_sleeve": sleeve, "mouthpipe_receiver_ferrule": rcv}
+
+
+MP_PLATE_THICK_EXT = 10.0  # 補強板の太端側の末端を、model202611 の位置から芯線に沿って太端の側へ延ばす長さ(2026-12-17 ユーザー指示)
+
+
+def _b_mouthpipe_plate(w):
+    """吹込補強板: model202611 の mouthpipe_plate.hook と同じ作り方(吹込管の外面に厚み PLATE_T の半割り、吹込管平面の +Z 側、
+    太い端は BEVEL_DEG の斜めカット)。範囲(2026-12-17 ユーザー指示):
+    - 太い端の側: 芯線に沿った太い端からの長さを model202611 と同じに(s0 = 円弧 B の終わり + START_FROM_B)、そこから太端の側へ MP_PLATE_THICK_EXT 延ばす。
+    - 細い端の側: 植込との相対位置を model202611 と同じに = 端の点の x を model202611 の板の細い端の x と同じに(第 1〜3 植込の x が同じなので)。"""
+    import mouthpipe
+    import numpy as np
+    from build123d import Compound, Keep, Plane, Vector, Wire, import_brep, split
+    from scipy.optimize import brentq
+
+    from claude_cad.vss import variable_pipe_law
+
+    with _mp202611_path():
+        import mouthpipe_plate as MPL
+        import mouthpipe_try as MT
+
+        sub_edges, PT, SB, EF, NS, BV = MPL.sub_edges, MPL.PLATE_T, MPL.START_FROM_B, MPL.END_PAST_FOLLOW, MPL.N_SEC, MPL.BEVEL_DEG
+        bore, WALL = MT.bore, MT.WALL_MP
+    w0 = import_brep(str(mouthpipe.SRC / "mouthpipe202611_centerline.brep"))
+    w0 = Wire(w0.edges()) if not isinstance(w0, Wire) else w0
+    L0 = [e.length for e in w0.edges()]  # thick, join1, guide(円弧 B), join2, follow, entry
+    s0 = sum(L0[:3]) + SB - MP_PLATE_THICK_EXT
+    x1 = w0.position_at((sum(L0[:5]) + EF) / w0.length).X
+    Ltot = w.length
+    s1 = brentq(lambda s: w.position_at(s / Ltot).X - x1, s0, Ltot, xtol=1e-9)
+    P = np.array([[v.X, v.Y, v.Z] for v in w.vertices()])
+    nrm = np.linalg.svd(P - P.mean(axis=0))[2][2]
+    nrm = nrm if nrm[2] > 0 else -nrm
+    org = P.mean(axis=0)
+    walls = []
+    for sa, e in sub_edges(w, s0, s1):
+        ss = np.linspace(0.0, e.length, NS)
+        od = bore(Ltot - (sa + ss)) + 2 * WALL
+        kw = {} if e.geom_type.name == "LINE" else {"binormal": tuple(float(x) for x in nrm)}
+        inner, _ = variable_pipe_law(Wire([e]), ss, od, solid=True, **kw)
+        outer, _ = variable_pipe_law(Wire([e]), ss, od + 2 * PT, solid=True, **kw)
+        walls += list(split(outer - inner, bisect_by=Plane(origin=Vector(*org), z_dir=Vector(*nrm)), keep=Keep.TOP).solids())
+    q0v, t0v = w.position_at(s0 / Ltot), w.tangent_at(s0 / Ltot)
+    t0 = np.array([t0v.X, t0v.Y, t0v.Z]) / t0v.length
+    t0 = t0 - (t0 @ nrm) * nrm
+    t0 /= np.linalg.norm(t0)
+    A = np.array([q0v.X, q0v.Y, q0v.Z]) + (float(bore(Ltot - s0)) / 2 + WALL) * nrm
+    th = np.deg2rad(BV)
+    pn = np.cross(np.cross(t0, nrm), np.cos(th) * t0 - np.sin(th) * nrm)
+    if pn @ (30.0 * t0) < 0:
+        pn = -pn
+    plate = Compound([x for s in walls for x in split(s, bisect_by=Plane(origin=Vector(*A), z_dir=Vector(*pn)), keep=Keep.TOP).solids()])
+    q1 = w.position_at(s1 / Ltot)
+    print(f"mouthpipe plate: centerline {s0:.3f} -> {s1:.3f} from the thick end (model202611 thick-side length {s0 + MP_PLATE_THICK_EXT:.3f} - {MP_PLATE_THICK_EXT:g}; thin end x {x1:.3f} = model202611), "
+          f"ends {np.round(list(q0v), 3).tolist()} -> {np.round(list(q1), 3).tolist()}; t {PT:g}, bevel {BV:g} deg; "
+          f"{len(plate.solids())} solids, valid {plate.is_valid}, volume {plate.volume:.2f}")
+    return plate
+
+
+def _b_mouthpipe_stay(M, d, bell):
+    """吹込管(補強管)とベルの間の支柱: model202611 の mouthpipe_stay.build をそのまま(ベルの faces_4 とベル芯線の平面の交線、
+    補強管の外面の母線、その間の U 字、直径 4 の掃引、両端の斜めカット)。d は補強管・吹込桂・吹込管・芯線。"""
+    with _mp202611_path():
+        import mouthpipe_stay as MSt
+
+        stay, path = MSt.build(M, d, bell)
+    return stay
+
+
+def _b_water_key():
+    """水抜き(cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py の部品)を、単独の姿勢(芯線の平面 z = 0)から組立へ戻す。
+    吹込管の壁は、水抜きの穴をあけたものに置き換える。"""
+    sys.path.insert(0, str(HERE.parent / "mouthpipe_assy/ocp"))
+    import mouthpipe_assy as MA
+
+    parts, _ = MA.assembly()
+    back = MA.POSE.inverse()
+    return {k: back * v for k, v in parts if k != "mouthpipe_centerline"}
+
+
 SHOW_ENTRY_RIM_LINE = False  # 吹込管の入口とベルの縁を結ぶ補助線(赤)。2026-12-14 ユーザー指示で消す
 
 
@@ -626,6 +820,22 @@ def build(rot_pos: float = 0.0):
     parts.append(("mouthpipe_centerline", _cached("mouthpipe_centerline", _b_mouthpipe_centerline, [(f.name, f.stat().st_mtime_ns) for f in src])))
     # 管も出す(2026-12-15 ユーザー指示)
     parts.append(("mouthpipe_wall", _cached("mouthpipe_wall", _b_mouthpipe_tube, [(f.name, f.stat().st_mtime_ns) for f in src])))
+    if SHOW_MOUTHPIPE_ASSY:
+        import numpy as np
+
+        key = [(f.name, f.stat().st_mtime_ns) for f in src]
+        w = dict(parts)["mouthpipe_centerline"]
+        mp = _cached("mouthpipe_sleeve", lambda: _b_mouthpipe_sleeve(w), key)
+        parts += list(mp.items())
+        parts.append(("mouthpipe_plate", _cached("mouthpipe_plate", lambda: _b_mouthpipe_plate(w), key + [MP_PLATE_THICK_EXT])))
+        wk = _cached("water_key", _b_water_key, key)
+        parts = [(k, wk["mouthpipe_wall"] if k == "mouthpipe_wall" else v) for k, v in parts]
+        parts += [(k, v) for k, v in wk.items() if k != "mouthpipe_wall"]
+        if SHOW_MOUTHPIPE_STAY and "bell03_bell_wall" in dict(parts):
+            M = bell_matrix()
+            dd = dict(parts)
+            dd = {k: dd[k] for k in ("mouthpipe_sleeve", "mouthpipe_receiver_ferrule", "mouthpipe_centerline")} | {"mouthpipe_wall": _cached("mouthpipe_wall", _b_mouthpipe_tube, key)}
+            parts.append(("mouthpipe_stay", _cached("mouthpipe_stay", lambda: _b_mouthpipe_stay(M, dd, dict(parts)["bell03_bell_wall"]), key + [np.round(M, 9).tolist()])))
     mr = mouthpipe.SRC / "mouthpipe_a103.json"
     if SHOW_ENTRY_RIM_LINE and mr.exists():  # 補助線(2026-12-14 ユーザー指示): 吹込管の入口 M とベルの縁の近接点 R を結ぶ直線。同日、消す
         import json
@@ -636,7 +846,24 @@ def build(rot_pos: float = 0.0):
         parts.append(("mouthpipe_entry_rim_line", Edge.make_line(Vector(*d["R"]), Vector(*d["M"]))))
     if not F3_CENTERLINE_ONLY:  # F 管 3 は x 17.5 で 3A(第 1 側)・3B に分けた部品で(2026-12-13 ユーザー指示)
         parts += list(_cached("f_tube_3_parts", _b_f3_parts).items())
+    if SHOW_BELL_RIM and "bell03_bell_wall" in dict(parts):  # 最後に: 支柱などの計算は元のベル(faces の番号)のまま
+        import numpy as np
+
+        rim = _cached("bell_rim", lambda: _b_bell_rim(bell_matrix()), [np.round(bell_matrix(), 9).tolist()])
+        parts = [(k, rim["bell03_bell_wall"] if k == "bell03_bell_wall" else v) for k, v in parts]
+        parts += [(k, v) for k, v in rim.items() if k != "bell03_bell_wall"]
     return parts
+
+
+SHOW_BELL_RIM = True  # ベル太端のフチ巻(2026-12-17 ユーザー指示)
+
+
+def _b_bell_rim(M):
+    """model202611 の bell_assy/ocp/bell_rim.placed_parts と同じ(ベルの設計の座標で作り M で置く)。表示のベルはリムを切ったものに差し替える。"""
+    with _model202611_path():
+        import bell_rim as BR
+
+        return {n: s for n, s, _ in BR.placed_parts(M)}
 
 
 def main():
@@ -664,7 +891,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 
