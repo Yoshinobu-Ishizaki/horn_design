@@ -47,6 +47,18 @@ def open_x(name: str, i: int) -> float:
     return x_head - sgn * inner_len(name, i)
 
 
+PULL_CLEAR = {"f_slide": 5.0}  # 抜差を抜いた姿で出す(表示だけ。管体の位置は変えない): 長い方の中管の先端が外管の端面(つば)から この値 離れる位置まで頭の向きへ引く
+# (2026-12-17 ユーザー指示「F管抜差しを長い方の中管の先端が外管端面から5mm離れる位置まで抜く」)。抜かないときは {}
+
+
+def pull(name: str) -> float:
+    """抜差 name を頭の向きへ引く量(PULL_CLEAR から)。中管の先端と外管のつばの距離は d = 0 で 中管の長さ − 桂の中管側。"""
+    if name not in PULL_CLEAR:
+        return 0.0
+    ys, _, _ = SLIDES[name]
+    return max(inner_len(name, i) for i in range(1, len(ys) + 1)) - (FERRULE_L - FERRULE_ON_BOW) + PULL_CLEAR[name]
+
+
 OUTER_SHOW = ("f_slide",)  # 桂と外管を出す抜差(2026-12-17 ユーザー指示「F管抜差が抜けるか気になる。まず桂と外管を配置」)
 OUTER_INSERT, OUTER_GAP, FERRULE_L, FERRULE_ON_BOW = 4.0, 1.0, 10, 4.0  # B♭ 抜差(tubes.v1_bb_slide)と同じ組み方: 外管を管体の端に差し込む長さ、
 # d = 0 での中管の開いた端と管体の端の隙間、桂の長さ(片側飾り線、飾り線は頭管側)、桂の頭管側の長さ(中管側は 6)
@@ -72,7 +84,7 @@ def outer_ferrules() -> list[tuple[str, object]]:
         for i, y in enumerate(ys, start=1):
             z = BPL.A * y + BPL.B
             ln = inner_len(name, i) + OUTER_GAP + OUTER_INSERT - on_inner
-            out.append((f"{name}_ferrule_{i}", Plane(origin=(x_head - a * FERRULE_ON_BOW, y, z), z_dir=(a, 0.0, 0.0)) * ferrule(FERRULE_L)))
+            out.append((f"{name}_ferrule_{i}", Plane(origin=(x_head - a * (FERRULE_ON_BOW + pull(name)), y, z), z_dir=(a, 0.0, 0.0)) * ferrule(FERRULE_L)))
             out.append((f"{name}_outer_tube_{i}", Plane(origin=(x_head + a * on_inner, y, z), z_dir=(a, 0.0, 0.0)) * outer_tube(ln)))
             print(f"{name} {i}: inner {inner_len(name, i):.1f}, outer {ln:.1f} (x {x_head + a * on_inner:.1f} -> {x_head + a * (on_inner + ln):.1f})")
     return out
@@ -91,7 +103,7 @@ def inner_tubes() -> list[tuple[str, object]]:
         for i, y in enumerate(ys, start=1):
             z = BPL.A * y + BPL.B
             # 中管は x_head から頭と反対へ INNER_LEN。inner_tube の軸は局所 Z、片端が原点
-            pl = Plane(origin=(open_x(name, i), y, z), z_dir=(sgn, 0.0, 0.0))
+            pl = Plane(origin=(open_x(name, i) + sgn * pull(name), y, z), z_dir=(sgn, 0.0, 0.0))  # 抜いた姿(PULL_CLEAR)は頭の向きへ
             out.append((f"{name}_inner_tube_{i}", pl * inner_tube(inner_len(name, i))))
     return out
 
@@ -110,6 +122,7 @@ def bows() -> list[tuple[str, object]]:
     out = []
     for name in ("f_slide", "main_slide"):  # 主管抜差の頭は +X 側(2026-12-13 ユーザー指示)
         (y1, y2), x_head, sgn = SLIDES[name]
+        x_head = x_head + sgn * pull(name)  # 抜いた姿(PULL_CLEAR)
         p1 = np.array([x_head, y1, BPL.A * y1 + BPL.B])
         p2 = np.array([x_head, y2, BPL.A * y2 + BPL.B])
         pitch = float(np.linalg.norm(p2 - p1))
