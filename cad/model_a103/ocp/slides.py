@@ -59,7 +59,7 @@ def pull(name: str) -> float:
     return max(inner_len(name, i) for i in range(1, len(ys) + 1)) - (FERRULE_L - FERRULE_ON_BOW) + PULL_CLEAR[name]
 
 
-OUTER_SHOW = ("f_slide",)  # 桂と外管を出す抜差(2026-12-17 ユーザー指示「F管抜差が抜けるか気になる。まず桂と外管を配置」)
+OUTER_SHOW = ("f_slide", "main_slide")  # 2026-12-17 ユーザー指示「今から管体組立のレベルで。主管の外管を配置。主管抜差しには桂」で main_slide を足した。 桂と外管を出す抜差(2026-12-17 ユーザー指示「F管抜差が抜けるか気になる。まず桂と外管を配置」)
 OUTER_INSERT, OUTER_GAP, FERRULE_L, FERRULE_ON_BOW = 4.0, 1.0, 10, 4.0  # B♭ 抜差(tubes.v1_bb_slide)と同じ組み方: 外管を管体の端に差し込む長さ、
 # d = 0 での中管の開いた端と管体の端の隙間、桂の長さ(片側飾り線、飾り線は頭管側)、桂の頭管側の長さ(中管側は 6)
 

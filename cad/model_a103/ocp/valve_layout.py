@@ -419,9 +419,25 @@ def _b_valve_ferrules():
     LB.BAR_L = LEVER_BASE_BAR_L
     for k in LEVER_ON:
         out[f"lever_base_{k}"] = LB.placed(tuple(js[k][0]))
+    if SHOW_LEVERS:  # model202611 の valve12_ferrules.lever_parts の第 1〜3 の分(レバーホルダ・レバー・指板・鍵管)
+        sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+        sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+        import lever_assy as LA
+        import lever_holder as LH
+
+        holes = sorted((LB.placed_hole(tuple(js[k][0])) for k in LEVER_ON), key=lambda h: h[0][0])
+        seat = [c - LB.BAR_T / 2 * a for c, a in holes]  # 孔の中心、板の −Z の面の上
+        hloc = LH.placed_location(seat[0], seat[1], -holes[0][1])
+        out["lever_holder"] = hloc * LH.lever_holder()
+        out.update(dict(LA.parts(hloc)))
+        print(f"lever holder: hole centres on the lever bases {[c.round(3).tolist() for c in seat]}")
     return out
 
 
+SHOW_LEVERS = True  # レバーホルダと第 1〜3 レバー(2026-12-17 ユーザー指示「レバーホルダーをセット。第1〜3レバーもセット」)。レバー支持台(LEVER_ON)の孔に合わせる
+
+
+VALVE_SLIDES_FULL = True  # 外管だけでなく抜差組立(中管・桂・頭管・外管など、各 build の部品全部)。2026-12-17 ユーザー指示「第1〜3の抜差組立を配置。F,Bb両方。model202611共通です」
 SHOW_VALVE_SLIDE_OUTERS = ("Bb1", "Bb2", "F1", "F2", "F3")  # 第 1〜3 の抜差の外管だけ(model202611 の cad/valves の各抜差と同じ。Bb3 は _b_v3_bb_slide で全部出す)。2026-12-17 ユーザー指示「第1から第3の外管をつけます」
 
 
@@ -432,7 +448,65 @@ def _b_valve_slide_outers():
     out = {}
     for tag in SHOW_VALVE_SLIDE_OUTERS:
         parts = importlib.import_module(mods[tag]).build()[0]
-        out.update({f"{tag}_{k}": v for k, v in parts.items() if k.startswith("outer_tube")})
+        out.update({f"{tag}_{k}": v for k, v in parts.items() if VALVE_SLIDES_FULL or k.startswith("outer_tube")})
+    return out
+
+
+SHOW_BODY_FERRULES = True  # 管体組立の桂(L8、飾り線は両側、幅の中央を継ぎ目に)。2026-12-17 ユーザー指示「F管3のA,Bの間に桂」「1番管と2番管の継ぎ目にも桂。これの径はそこでの径に合わせます」
+BODY_FERRULE_L = 8
+
+
+def sized_ferrule(d_tube: float, length: int = BODY_FERRULE_L):
+    """内径 = 管の外径 d_tube、肉厚は標準の桂(cad/tubes の ferrule、外径 13.6 / 内径 12.8)と同じ 0.4 の桂。飾り線も同じ形・位置。"""
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as F
+    from build123d import Align, Cylinder
+
+    keep = F.R
+    F.R = d_tube / 2 + (F.OD - F.ID) / 2
+    try:
+        solid = Cylinder(F.R, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        for zc in F.VARIANTS[length]:
+            solid = solid + F._bead(zc)
+    finally:
+        F.R = keep
+    return solid - Cylinder(d_tube / 2, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def _b_body_ferrules():
+    """F 管 3A・3B の継ぎ目(x = F3_SPLIT_X)と、1番管・2番管の継ぎ目(1番管の細端)の桂。"""
+    import numpy as np
+    import tubes as T
+    from build123d import Box, Location, Plane, Vector, Wire
+
+    import bell03_surface as BS
+    import bell_place as BP
+    from make_mensur import X_END, diameter
+
+    keep = T._tube, T._sweep_tube
+    T._tube = lambda edges: (Box(1, 1, 1), Wire(edges))
+    T._sweep_tube = lambda *a, **k: Box(1, 1, 1)
+    try:
+        es = list(T.f_tube_3()[1].edges())
+    finally:
+        T._tube, T._sweep_tube = keep
+    k = next(i for i, e in enumerate(es) if e.geom_type.name == "LINE" and abs(e.position_at(1.0).X - T.F3_SPLIT_X) < 1e-6)
+    joints = {"f3ab": (np.array(tuple(es[k].position_at(1.0))), np.array(tuple(es[k].tangent_at(1.0))), 12.8)}
+    p, t = branch1_end()
+    d = float(diameter(min(BS.centerline().length + branch1_wire().length, X_END))) + 2 * BP.WALL  # 1番管の細端の外径
+    joints["branch12"] = (np.array(p), np.array(t), d)
+    out = {}
+    for name, (p, t, d) in joints.items():
+        out[f"ferrule_{name}"] = Location(Plane(origin=Vector(*(p - BODY_FERRULE_L / 2 * t)), z_dir=Vector(*t))) * sized_ferrule(d)
+        print(f"body ferrule {name}: at {np.round(p, 3).tolist()}, tube OD {d:.3f}")
+    # ベルと 1番管の継ぎ目(2026-12-17 ユーザー指示「ベルと1番管の継ぎ目の桂も追加」): model202611 の ferrule_bell_branch1(L14、内径・外径とも
+    # 管に合わせた直線テーパ、軸はベル平面の中)をそのまま、a103 のベルの置き方で。継ぎ目の前後 15 の芯線は bell03 と同じ(ずれ 6e-5)
+    sys.path.insert(0, str(ROOT / "cad/model202611/body_assy/branch2/ocp"))
+    import ferrule_bell_branch1 as FB
+
+    fs, info = FB.parts(bell_matrix())
+    out.update({"ferrule_bell_branch1": fs[0][1]})
+    print(f"body ferrule bell_branch1: ID {info['ids'][0]:.3f} -> {info['ids'][1]:.3f}")
     return out
 
 
@@ -522,6 +596,8 @@ def build(rot_pos: float = 0.0):
     elif SHOW_BRANCH2:
         parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
     parts += list(_cached("slides", _b_slides).items())
+    if SHOW_BODY_FERRULES:
+        parts += list(_cached("body_ferrules", _b_body_ferrules).items())
     if SHOW_VALVE_SLIDE_OUTERS:
         parts += list(_cached("valve_slide_outers", _b_valve_slide_outers).items())
     if SHOW_V3_BB_SLIDE:
