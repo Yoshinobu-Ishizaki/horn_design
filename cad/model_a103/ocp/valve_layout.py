@@ -422,8 +422,12 @@ def _b_valve_ferrules():
     if SHOW_LEVERS:  # model202611 の valve12_ferrules.lever_parts の第 1〜3 の分(レバーホルダ・レバー・指板・鍵管)
         sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
         sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+        import lever2 as LV
         import lever_assy as LA
         import lever_holder as LH
+
+        for k, v in LEVER_ARM.items():  # 第 1〜3 レバーの腕(cad/lever の lever2 を a103 だけ上書き)
+            setattr(LV, k, v)
 
         holes = sorted((LB.placed_hole(tuple(js[k][0])) for k in LEVER_ON), key=lambda h: h[0][0])
         seat = [c - LB.BAR_T / 2 * a for c, a in holes]  # 孔の中心、板の −Z の面の上
@@ -434,6 +438,15 @@ def _b_valve_ferrules():
     return out
 
 
+# 2026-12-17 ユーザー指示「1-3レバーの足(+Zに出る部分)を変更。その先にあるφ5の突起の軸線がY方向に-10となるように。そしてそこからの-Z方向の直線部分を20mmぐらいとって、
+# C状のカーブはRをもっと小さく。F管1との干渉を避ける」: 腕の終点のずらし +10 → −10(突起の軸 y 67.51 → 47.51、z 70.3 は同じ)、先端の手前に −Z へ直線 20、
+# その手前を C 字の 5 次ベジェ(付け根の直線 5 の先から)。最小曲げ半径 ≥ 10 で +Y への張り出しが最小(scratch fit_c.py): 半径 9.86・9.94(前は S 字で 18.96)、
+# 張り出し y 83.46 → 75.05(F 管 1 の表面は x −21 で y 約 80.05、z 47)。半径 ≥ 12 なら 76.85、≥ 8 なら 72.83
+# 2026-12-17 ユーザー指示「直線部から曲がり始める部分の曲率を少し小さくする。全体がS字に見えるように」「+Y側への張り出しを少なくする、のでも良い」: 7 次ベジェ(ARM_CTRL7)にして、
+# 右へ曲がる所(先端の直線から曲がり始める側)の最小曲げ半径 ≥ 15、左へ ≥ 10 で張り出しが最小(scratch fit_c7.py): 半径 14.98・9.99、張り出し y 75.05 → 77.25。
+# 5 次のままでは右へ曲がる所は 13 前後までしか緩められなかった(張り出し 75.5)
+# 2026-12-17 ユーザー指示「先端のベアリング受けの軸の位置を+Yに5mm戻す」: ARM_SHIFT −10 → −5(突起の軸 y 47.51 → 52.51)、同じ条件で探し直し: 半径 15.00・10.00、張り出し y 75.55
+LEVER_ARM = {"ARM_SHIFT": -5.0, "ARM_TOP_STRAIGHT": 20.0, "ARM_CTRL7": (7.955, 1.592, (20.021, 39.408), (-11.677, 7.116))}
 SHOW_LEVERS = True  # レバーホルダと第 1〜3 レバー(2026-12-17 ユーザー指示「レバーホルダーをセット。第1〜3レバーもセット」)。レバー支持台(LEVER_ON)の孔に合わせる
 
 

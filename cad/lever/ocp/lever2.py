@@ -38,6 +38,8 @@ ARM_SHIFT = 10.0  # 腕の終点の x を、角の x から +X へずらす量(2
 ARM_STRAIGHT = 5.0  # 腕の付け根の直線(指板と接する長さ、2026-12-03)
 ARM_A, ARM_B = 6.0, 22.2650  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)。ARM_B・ARM_Q3 は cad/lever/tools/fit_arm.py で探す
 ARM_Q3 = (37.7630, 21.2875)  # Q3 の、ベジェの始点からの位置(2026-12-06、終点を +X へ 10 ずらし、ARM_DROP を 60.3188799 にして探し直した。前は 23.5415・(38.4508, 25.8042))
+ARM_CTRL7 = None  # 腕のカーブを 7 次ベジェにする (a, b, Q3, Q4)(arm_curve)。None = 5 次(model202611)。model_a103 は上書きする(2026-12-17)
+ARM_TOP_STRAIGHT = 0.0  # 腕の先端の手前の直線(終点から −Y、組立では先端の突起から −Z)。0 = なし(model202611)。model_a103 は上書きする(2026-12-17)
 TIP_R = 3.0  # 腕の先端の半円
 BOSS_D, BOSS_H = 5.0, 3.5  # 先端の R の中心の突起(+Z 側、2026-12-03)。高さ 2 → 3.5710678 → 3.5(2026-12-06、第 1〜3 のレバーで統一)
 
@@ -59,10 +61,24 @@ def arm_curve():
     th = math.radians(TILT)
     t0 = np.array([math.cos(th), math.sin(th)])
     p0 = U_STRAIGHT * t0 + U_R * np.array([-math.sin(th), math.cos(th)])  # 上の辺の端の角
-    p5 = p0 + np.array([ARM_SHIFT, ARM_DROP])  # 終点(x は角 p0 から ARM_SHIFT)
+    p5 = p0 + np.array([ARM_SHIFT, ARM_DROP - ARM_TOP_STRAIGHT])  # ベジェの終点(x は角 p0 から ARM_SHIFT。その先に直線 ARM_TOP_STRAIGHT)
     t5 = np.array([0.0, 1.0])
     ps = p0 + ARM_STRAIGHT * t0  # 直線の終わり = カーブの始まり
+    if ARM_CTRL7 is not None:  # 7 次(2026-12-17、model_a103): 始点側 2 点は付け根の直線の延長(間隔 a)、終点側 2 点は先端の直線の延長(間隔 b)、中の 2 点は始点から
+        a, b, q3, q4 = ARM_CTRL7
+        return [ps, ps + a * t0, ps + 2 * a * t0, ps + np.array(q3), ps + np.array(q4), p5 - 2 * b * t5, p5 - b * t5, p5]
     return [ps, ps + ARM_A * t0, ps + 2 * ARM_A * t0, ps + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
+
+
+def top_wire():
+    """腕の上の輪郭: ベジェ(arm_curve)と、その先の直線 ARM_TOP_STRAIGHT(+Y、0 ならなし)。"""
+    from build123d import Bezier, Line, Wire
+
+    b = Bezier(*[(x, y) for x, y in arm_curve()])
+    if not ARM_TOP_STRAIGHT:
+        return Wire([b])
+    e = b.position_at(1)
+    return Wire([b, Line(e, (e.X, e.Y + ARM_TOP_STRAIGHT))])
 
 
 def arm_face():
@@ -74,14 +90,14 @@ def arm_face():
     th = math.radians(TILT)
     p0 = (U_STRAIGHT * math.cos(th) - U_R * math.sin(th), U_STRAIGHT * math.sin(th) + U_R * math.cos(th))  # 上の辺の端の角
     q0 = (p0[0] + ARM_W * math.sin(th), p0[1] - ARM_W * math.cos(th))  # その ARM_W 内側(U の右端の辺の上)
-    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    top = top_wire()
     inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)  # 始点側 → 終点側の向き
     a, b = top.position_at(0), top.position_at(1)
     pa, pb = inner.position_at(0), inner.position_at(1)
     m = (b + pb) / 2  # 先端の中点
     t = top.tangent_at(1)  # 先端の向き(+Y)
     tip = ThreePointArc(b, m + TIP_R * t, pb)  # 半径 TIP_R(= 幅の半分)の半円
-    edges = [Line(p0, a), top, tip] + list(reversed(inner.edges())) + [Line(pa, q0), Line(q0, p0)]
+    edges = [Line(p0, a), *top.edges(), tip] + list(reversed(inner.edges())) + [Line(pa, q0), Line(q0, p0)]
     return Face(Wire(edges))
 
 
@@ -89,7 +105,7 @@ def tip_centre():
     """腕の先端の半円(R TIP_R)の中心(XY)。"""
     from build123d import Bezier, Side
 
-    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    top = top_wire()
     inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)
     return (top.position_at(1) + inner.position_at(1)) / 2
 
@@ -110,13 +126,13 @@ def lever_face():
     r, s = U_R, U_STRAIGHT
     tl, bl, br, lm = rot(0, r), rot(0, -r), rot(s, -r), rot(-r, 0)
     q0 = rot(s, r - ARM_W)  # 腕の内側の付け根(U の右端の辺の上)
-    top = Bezier(*[(x, y) for x, y in arm_curve()])
+    top = top_wire()
     inner = top.offset_2d(ARM_W, side=Side.RIGHT, closed=False)
     a, b = top.position_at(0), top.position_at(1)
     pa, pb = inner.position_at(0), inner.position_at(1)
     m = (b + pb) / 2
     tip = ThreePointArc(b, m + TIP_R * top.tangent_at(1), pb)
-    edges = ([Line(tl, a), top, tip] + list(reversed(inner.edges()))
+    edges = ([Line(tl, a), *top.edges(), tip] + list(reversed(inner.edges()))
              + [Line(pa, q0), Line(q0, br), Line(br, bl), ThreePointArc(bl, lm, tl)])
     return Face(Wire(edges)) - Circle(HOLE_D / 2)
 
