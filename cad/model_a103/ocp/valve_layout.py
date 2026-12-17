@@ -150,7 +150,23 @@ def bell_parts():
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
     M = bell_matrix()  # placed_manual と同じ作り方で、Z 軸まわりの回転だけ BELL_ROT_Z(model202611 は 15°)
     branch = cached("a103_branch1_wall", [BELL_ROT_Z, BRANCH1_END_S, BRANCH1_END_DY, BRANCH1_ARC_R, BP.WALL], __file__, branch1_wall)
-    return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+    out = [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
+    if SHOW_BELLSCREW:
+        out.append(("bellscrew", BP.apply(bellscrew_design(), M)))
+    return out
+
+
+SHOW_BELLSCREW = True  # ベルスクリュー(cad/bellscrew、組立用の外形だけ)をベルと同じ変換で置く(2026-12-17 ユーザー指示「ベルスクリューをつけてみて」)
+
+
+def bellscrew_design():
+    """ベルスクリューの外形(ベルの設計の座標)。cad/bellscrew/ocp/assy_with_valves.py の setup と同じキャッシュ。"""
+    sys.path.insert(0, str(ROOT / "cad/bellscrew/ocp"))
+    import bellscrew_thread as BT
+    from shape_cache import cached
+
+    return cached("bellscrew_outer", [BT.Y_SPLIT, BT.ARC_R, BT.D_BOT, BT.D_TOP], ROOT / "cad/bellscrew/ocp/bellscrew_thread.py",
+                  lambda: BT.build(detail=False)[0])
 
 
 def bell_matrix():
@@ -314,6 +330,7 @@ def _b_bb_slide():
 
 
 SHOW_V3_BB_SLIDE = True  # 第 3 ローターの B♭ 抜差(model202611 の cad/valves/ocp/valve3_bb3_slide.py と同じ: 頭管 b3bow・中管 68・外管・桂 6+6)。2026-12-17 ユーザー指示「Bb第3抜差しの外管を配置」
+V3_BB_INNER_SHORT = 10.0  # 第 3 の B♭ 抜差の中管を短くする量(外管はそのまま)。その長さのムダ管(中管と同じ径)を外管の奥(枝管側)に入れる(2026-12-17 ユーザー指示: 抜くとき頭管がベルスクリューに当たるので)
 V3_BB_SLIDE_PULL_CLEAR = 5.0  # 抜いた姿: 中管の先端が外管のつばの面から この値 外へ出る位置(2026-12-17 ユーザー指示「抜差しは外管端面と中管先端が5mm離れる位置に配置」)。None = valve3_bb3_slide の抜き量 d
 
 
@@ -323,12 +340,22 @@ def _b_v3_bb_slide():
     from valve_row import VALVES
 
     bow, bow_len, j = S.trimmed_bow("b3bow", True)
-    if V3_BB_SLIDE_PULL_CLEAR is None:
+    from build123d import Pos, Rot
+    from inner_tube import inner_tube
+
+    li = V3.L_TUBE - V3_BB_INNER_SHORT  # 中管の長さ(外管は V3.L_TUBE のときのまま)
+    if V3_BB_SLIDE_PULL_CLEAR is None:  # ムダ管 + 隙間 + 中管の道のりは、中管 V3.L_TUBE のときと同じなので、抜き量も同じ
         d = S.solve_eq(S.required_extra(V3.CENTS_TOTAL) - S.required_extra(V3.CENTS_SLIDE2), bow_len, V3.L_TUBE)
     else:  # d = 0 で中管の先端はつばの面から 中管 − 桂の中管側 だけ奥
-        d = V3.L_TUBE - S.FER6 + V3_BB_SLIDE_PULL_CLEAR
-    parts, info = S.parts6(VALVES[V3.VALVE], bow, j, V3.L_TUBE, d)
-    print(f"valve 3 B♭ slide: inner {V3.L_TUBE:g}, outer {info['outer_len']:g} (collar y {info['y_c']:.3f}), pulled d {d:.3f}")
+        d = li - S.FER6 + V3_BB_SLIDE_PULL_CLEAR
+    x_c = VALVES[V3.VALVE]
+    parts, info = S.parts6(x_c, bow, j, V3.L_TUBE, d)
+    if V3_BB_INNER_SHORT:
+        for nm, dx in (("L", -S.PITCH / 2), ("R", +S.PITCH / 2)):
+            parts[f"inner_tube_{nm}"] = Pos(x_c + dx, info["y_b"], S.Z_B) * Rot(-90, 0, 0) * inner_tube(li)
+            # ムダ管: 中管と同じ径、長さ V3_BB_INNER_SHORT。外管の奥(枝管側)で、枝管の出口の端面に突き当てる
+            parts[f"dummy_tube_{nm}"] = Pos(x_c + dx, S.Y_STUB - V3_BB_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(V3_BB_INNER_SHORT)
+    print(f"valve 3 B♭ slide: inner {li:g}, dummy {V3_BB_INNER_SHORT:g}, outer {info['outer_len']:g} (collar y {info['y_c']:.3f}), pulled d {d:.3f}")
     return parts
 
 
