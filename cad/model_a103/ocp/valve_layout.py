@@ -313,6 +313,25 @@ def _b_bb_slide():
     return {k: v for k, v in tubes.v1_bb_slide().items() if k in ("inner", "inner2", "bow")}
 
 
+SHOW_V3_BB_SLIDE = True  # 第 3 ローターの B♭ 抜差(model202611 の cad/valves/ocp/valve3_bb3_slide.py と同じ: 頭管 b3bow・中管 68・外管・桂 6+6)。2026-12-17 ユーザー指示「Bb第3抜差しの外管を配置」
+V3_BB_SLIDE_PULL_CLEAR = 5.0  # 抜いた姿: 中管の先端が外管のつばの面から この値 外へ出る位置(2026-12-17 ユーザー指示「抜差しは外管端面と中管先端が5mm離れる位置に配置」)。None = valve3_bb3_slide の抜き量 d
+
+
+def _b_v3_bb_slide():
+    import bb_slide as S
+    import valve3_bb3_slide as V3
+    from valve_row import VALVES
+
+    bow, bow_len, j = S.trimmed_bow("b3bow", True)
+    if V3_BB_SLIDE_PULL_CLEAR is None:
+        d = S.solve_eq(S.required_extra(V3.CENTS_TOTAL) - S.required_extra(V3.CENTS_SLIDE2), bow_len, V3.L_TUBE)
+    else:  # d = 0 で中管の先端はつばの面から 中管 − 桂の中管側 だけ奥
+        d = V3.L_TUBE - S.FER6 + V3_BB_SLIDE_PULL_CLEAR
+    parts, info = S.parts6(VALVES[V3.VALVE], bow, j, V3.L_TUBE, d)
+    print(f"valve 3 B♭ slide: inner {V3.L_TUBE:g}, outer {info['outer_len']:g} (collar y {info['y_c']:.3f}), pulled d {d:.3f}")
+    return parts
+
+
 def _b_slides():
     import slides
 
@@ -371,6 +390,8 @@ def build(rot_pos: float = 0.0):
     elif SHOW_BRANCH2:
         parts.append(("branch2", _cached("branch2", partial(_b_tube, "branch2"))))  # 2 番管
     parts += list(_cached("slides", _b_slides).items())
+    if SHOW_V3_BB_SLIDE:
+        parts += [(f"v3_bb_slide_{k}", v) for k, v in _cached("v3_bb_slide", _b_v3_bb_slide).items()]
     if F3_CENTERLINE_ONLY:  # F 管 3 は芯線だけ(2026-12-13 ユーザー指示: 指示しやすいように)
         parts.append(("f_tube_3_centerline", _cached("f_tube_3_centerline", _b_f3_centerline)))
     for name, fn in (("main_aux_tube", "main_aux_tube"), ("f_tube_2", "f_tube_2")):
