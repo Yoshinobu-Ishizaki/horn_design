@@ -480,8 +480,8 @@ def valve_joints() -> dict:
 SHOW_LEVER4_HOLDER = True  # 第 4 レバーホルダ(2026-12-17 ユーザー指示「第4レバーのホルダーを設計します。…V4の5番ポート、F管1につながる桂の−Z側に置きます」)
 LEVER4_HOLDER_BACK = 4.0  # コの字の背面(底の板の外面)から開いた側へ 4 の位置を、桂(L16)の幅の中央にそろえる(2026-12-18 ユーザー指示)。それまで: 本体の中央を真下 → 3.7 → 4 → 内側の面を中心に → +1
 LEVER4_HOLDER_DZ = -1.0  # 上面を桂の下端から下げる量(2026-12-18 ユーザー指示「Zを1mm下げる」→「Zは3mm下げる」→「ホルダのZを2mm上げる」)
-LEVER4_GRIP_FLUSH = True  # 掴む部分の両側面をホルダの側面(奥行き 8)にそろえる
-LEVER4_GRIP = True  # ホルダの +Z 側の、桂を掴む部分(レバー支持台 lever_base と共通の形、幅 8)
+LEVER4_GRIP_W, LEVER4_GRIP_T = 8.0, 8.0  # 掴む部分の正方形: 横の幅(ホルダの奥行きと同じ向き)・桂の軸方向の厚さ
+LEVER4_GRIP = True  # ホルダの +Z 側の、桂を掴む部分(正方形 8 × 8 を押し出して桂の外面で切る。2026-12-18 に lever_base の C から変更)
 LEVER4_HOLDER_JOINT = "v4_3_f_tube_1"  # ユーザーの「5番ポート」= F管1 の桂(コードの番号では 3。2026-12-17 確認)
 
 
@@ -506,27 +506,23 @@ def _b_lever4_holder():
     L = VALVE_FERRULE_L_BY.get(LEVER4_HOLDER_JOINT, VALVE_FERRULE_L)
     o = np.array([p[0], p[1], zc]) + (L / 2 - VALVE_FERRULE_OVER - LEVER4_HOLDER_BACK) * t  # 単品の y = 0(背面)。桂の中央は継ぎ目 + (L/2 − OVER)
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(*np.cross(t, [0.0, 0.0, 1.0])), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder()
-    if LEVER4_GRIP:  # 桂を掴む部分(2026-12-18 ユーザー指示「ホルダの＋Z側に桂を掴む部分を。１−３のホルダと形状は共通。桂軸方向の厚みは8mm」)
-        sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
-        import lever_base as LB
-        from build123d import Rectangle, extrude
+    if LEVER4_GRIP:  # 桂を掴む部分(2026-12-18 ユーザー指示でデザイン変更: Z 方向で見て幅 8・桂の軸方向の厚さ 8 の正方形を、ホルダの上面から +Z へ押し出し、桂の外面で切り取る)
+        from build123d import Align, Box, Cylinder
 
+        sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
         fc = np.array(p, float) + (L / 2 - VALVE_FERRULE_OVER) * t  # 桂の中央
-        c, _ = LB.section_faces()
-        top = LB.TUBE_D / 2 + LB.C_T_MID  # C の頂点(単品の y)
-        bar = Rectangle(LB.BAR_T, top - LB.BAR_ROOT).moved(Location(((0, (LB.BAR_ROOT + top) / 2, 0))))
-        g = (extrude(c, LB.WIDTH, dir=(0, 0, 1)) + extrude(bar, LB.WIDTH, dir=(0, 0, 1))) & extrude(LB.side_face(), LB.TUBE_D, both=True)
-        if LEVER4_GRIP_FLUSH:  # 横(単品の X)をホルダの奥行き ±DEPTH/2 で切り、両側面をホルダの側面にそろえる(2026-12-18 ユーザー指示「edge27と52が揃う様に。反対側の面も同様」)
-            from build123d import Align, Box
-
-            g = g & Box(L4H.DEPTH, 4 * LB.TUBE_D, 2 * LB.WIDTH, align=(Align.CENTER, Align.CENTER, Align.CENTER))
-        # 単品の +Y(C の中心から頂点へ)→ −Z(ホルダの側)、単品の Z(幅 8)→ 管軸、幅の中央を桂の中央に
-        gl = Location(Plane(origin=Vector(*(fc - LB.WIDTH / 2 * t)), x_dir=Vector(*np.cross([0.0, 0.0, -1.0], t)), z_dir=Vector(*t)))
-        g = gl * g
+        hgt = fc[2] - z_top  # 上面から桂の中心の高さまで押し出せば、その上は桂の中(切り取られる)
+        side = np.cross(t, [0.0, 0.0, 1.0])
+        bl = Location(Plane(origin=Vector(fc[0], fc[1], z_top), x_dir=Vector(*side), z_dir=Vector(0, 0, 1)))
+        blk = bl * Box(LEVER4_GRIP_W, LEVER4_GRIP_T, hgt, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        cyl = Location(Plane(origin=Vector(*(fc - 20.0 * t)), z_dir=Vector(*t))) * Cylinder(FE.OD / 2, 40.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        g = blk - cyl
         h = h + g
         h = h.solids()[0] if len(h.solids()) == 1 else h
-        print(f"lever 4 grip: lever_base C (ID {LB.TUBE_D:g}, {LB.C_ANGLE:g} deg, t {LB.C_T_MID:g}/{LB.C_T_END:g}) + ellipse cut, width {LB.WIDTH:g} along the ferrule, "
-              f"centred on the ferrule centre {np.round(fc, 3).tolist()}; apex z {fc[2] - top:.3f} (holder top {z_top:.3f}); joined: {len(h.solids())} solid(s)")
+        zs = fc[2] - np.sqrt((FE.OD / 2) ** 2 - (LEVER4_GRIP_W / 2) ** 2)
+        print(f"lever 4 grip: square {LEVER4_GRIP_W:g} (across) x {LEVER4_GRIP_T:g} (along the ferrule) centred on the ferrule centre {np.round(fc, 3).tolist()}, "
+              f"from the holder top z {z_top:.3f} up, cut by the ferrule surface (D {FE.OD:g}): bottom of the cut z {fc[2] - FE.OD / 2:.3f} at the middle, "
+              f"{zs:.3f} at the sides; grip volume {g.volume:.3f}; joined: {len(h.solids())} solid(s)")
     pv = o + L4H.HEIGHT * t
     print(f"lever 4 holder: under {LEVER4_HOLDER_JOINT} {np.round(p, 3).tolist()} (back face {LEVER4_HOLDER_BACK:g} behind the ferrule centre), opening along {np.round(t, 4).tolist()} (toward F tube 1); "
           f"top face z {z_top:.3f} (ferrule bottom {LEVER4_HOLDER_DZ:+g}), groove centre z {zc:.3f} (model202611 {L4H.Z_ASSY:g}); "
@@ -852,7 +848,7 @@ def build(rot_pos: float = 0.0):
     if SHOW_VALVE_FERRULES:
         parts += list(_cached("valve_ferrules", _b_valve_ferrules).items())
     if SHOW_LEVER4_HOLDER:
-        parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_FLUSH])))
+        parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     parts += bell_parts()
     if SHOW_BRANCH2 == "ends":  # 芯線の両端の直線だけ(2026-12-17 ユーザー指示)
         import tubes
