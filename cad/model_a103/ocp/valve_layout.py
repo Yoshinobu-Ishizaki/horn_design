@@ -485,6 +485,34 @@ LEVER4_GRIP = True  # ホルダの +Z 側の、桂を掴む部分(正方形 8 ×
 LEVER4_HOLDER_JOINT = "v4_3_f_tube_1"  # ユーザーの「5番ポート」= F管1 の桂(コードの番号では 3。2026-12-17 確認)
 
 
+SHOW_LEVER4_LINE = True  # 第 4 レバーの芯線の、指板が付く直線(2026-12-18 ユーザー指示)
+# 202611 の第 4 レバーの直線(cad/lever/ocp/lever4.centerline の最初の辺、z 40): 先端 (48.562, 62.635) → 円弧の側の端 (40.955, 46.321)、長さ 18
+# (scratch l4line.py で valve12_ferrules.lever_parts と lever4_holder.pivot から)。第 1 レバーの +Y 先端(指板)は 202611 → a103 で
+# +Y に 24.5 だけ平行移動(レバー支持台の板 9 → 33.5)なので、直線も同じだけずらす(第 1 レバーの +Y 先端から見て同じ位置)
+LEVER4_LINE_202611 = ((48.562, 62.635), (40.955, 46.321))
+LEVER1_SHIFT_202611 = (0.0, 24.5)  # 第 1 レバーの指板の、202611 → a103 の移動(XY)
+
+
+def lever4_plane_z():
+    """第 4 レバーの芯線の面: コの字の溝(幅)の中央の z(_b_lever4_holder と同じ決め方)。"""
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+    import lever4_holder as L4H
+
+    p, _ = valve_joints()[LEVER4_HOLDER_JOINT]
+    return float(p[2] - FE.OD / 2 + LEVER4_HOLDER_DZ - (L4H.GAP / 2 + L4H.T))
+
+
+def _b_lever4_line():
+    from build123d import Edge, Vector
+
+    z = lever4_plane_z()
+    a, b = [Vector(x + LEVER1_SHIFT_202611[0], y + LEVER1_SHIFT_202611[1], z) for x, y in LEVER4_LINE_202611]
+    print(f"lever 4 line (finger plate straight): tip ({a.X:.3f}, {a.Y:.3f}) -> ({b.X:.3f}, {b.Y:.3f}) at z {z:.3f} (holder groove centre), length {(a - b).length:.3f}")
+    return Edge.make_line(a, b)
+
+
 def _b_lever4_holder():
     """第 4 レバーホルダ: コの字は model202611 と同じ(cad/lever_holder/ocp/lever4_holder.lever4_holder、溝の内のり 18、厚さ 3、高さ 11、奥行き 8)。
     置き方(2026-12-17 ユーザー指示):
@@ -847,6 +875,8 @@ def build(rot_pos: float = 0.0):
     parts += [(f"bb_slide_{k}", v) for k, v in sl.items() if k.startswith(("outer", "ferrule"))]
     if SHOW_VALVE_FERRULES:
         parts += list(_cached("valve_ferrules", _b_valve_ferrules).items())
+    if SHOW_LEVER4_LINE:
+        parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT])))
     if SHOW_LEVER4_HOLDER:
         parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     parts += bell_parts()
@@ -951,7 +981,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#ff00ff" if n == "lever4_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 
