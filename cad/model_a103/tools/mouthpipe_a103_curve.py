@@ -27,6 +27,9 @@ model_paths.add()
 import mouthpipe_try as MT  # noqa: E402
 
 OUT = ROOT / "output/model_a103"
+OFFSET_OUT = MT.arg("--offset-out", 6.0)  # ベルの内側の円の投影を外側へずらす量(model202611 の MT.OFFSET_OUT と同じ 6)
+TILT_X = MT.arg("--tilt-x", -0.57)  # 近接距離 1.4(芯線とベルの距離 − 5.706 で 1.406。−0.55 で 1.506、−0.6 で 1.258 だが当てはめの解が変わり芯線 524.2)。吹込管平面を、太い端 T0 を通る X 軸まわりに model202611 の向きから回す角度(度、右ねじ。2026-12-19 ユーザー指示「吹込み管平面をベル側に傾けたい」)
+OUT_BREP = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None  # 試し用の出力先
 THICK_X = MT.arg("--thick-x", 10.0)  # 太い端の直線(−Y 側)の左端の x。model202611 は 0。2026-12-14 ユーザー指示で 15(全長を縮める)→ 10(2026-12-16 ユーザー指示)
 FOLLOW_X = MT.arg("--follow-x", 20.0)  # 沿う区間(edge4)の左端の x。model202611 は 17.5。2026-12-14 ユーザー指示で −X へ伸ばす(沿う範囲を広げる)。左の張り出しを −60 にして −40 → −20 → 0(下の直線とのつなぎの位置 THICK_X_END = 0 にそろえる。2026-12-14 ユーザー指示)→ 20(同日、全長を縮める)
 # ガイドの円弧(model202611 と同じ、--guide)を使わず、太い端の直線から沿う区間へ 1 本の G2 のつなぎ(一方向の曲がり)。2026-12-14 ユーザー指示: うねりをなくす
@@ -120,7 +123,7 @@ def construct(M, T0, Mp, nrm):
     real = sys.modules.get("make_centerline")
     sys.modules["make_centerline"] = types.SimpleNamespace(geometry=lambda: {"c": (0.0, 0.0), "ri": 1.0})
     try:
-        return MT.construct(M, T0, Mp, nrm, FOLLOW_X, THICK_X, MT.OFFSET_OUT)
+        return MT.construct(M, T0, Mp, nrm, FOLLOW_X, THICK_X, OFFSET_OUT)
     finally:
         if real is None:
             del sys.modules["make_centerline"]
@@ -149,6 +152,11 @@ def main():
     T0 = np.array(bc["target"])
     Mp = np.array(src["Mp"]) + (T0 - np.array(src["T0"]))
     nrm = np.array(src["nrm"])
+    if TILT_X:  # X 軸(T0 を通る)まわりに平面を回す: 法線と入口 M を回す(太い端の直線 ±X は平面に残る)
+        a = math.radians(TILT_X)
+        Rx = np.array([[1.0, 0.0, 0.0], [0.0, math.cos(a), -math.sin(a)], [0.0, math.sin(a), math.cos(a)]])
+        nrm, Mp = Rx @ nrm, T0 + Rx @ (Mp - T0)
+        print(f"mouthpipe plane tilted {TILT_X:+g} deg about X through T0: normal {np.round(nrm, 5).tolist()}")
     # construct() はベルの円を make_centerline.geometry() と M から作る。a103 の円(中心 c3、軸 a3・b3)をそのまま渡す
     a3, b3, c3 = (np.array(bc[k]) for k in ("a3", "b3", "c3"))
     M = np.eye(4)
@@ -226,7 +234,7 @@ def main():
               f"(largest ccw curvature {kj.max():.2e} at {np.argmax(kj) / (len(kj) - 1):.3f} of the join); "
               f"curvature peaks {int(((kj[1:-1] < kj[:-2]) & (kj[1:-1] < kj[2:])).sum())} (cw is negative); "
               f"middle (0.3..0.7) curvature min {np.abs(kj)[int(0.3 * len(kj)):int(0.7 * len(kj))].min():.4f} vs max {np.abs(kj).max():.4f}")
-    print(f"offset {MT.OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
+    print(f"offset {OFFSET_OUT:g} of the a103 bell inner circle: follows x {MT.FOLLOW_X_END:g} {to3(c['E2']).round(2).tolist()} -> "
           f"tangent {to3(c['Pt']).round(2).tolist()}, R {1 / oe.kappa(c['fe'])[0]:.2f} .. {1 / oe.kappa(c['ft'])[0]:.2f}")
     from OCP.BRepAdaptor import BRepAdaptor_Curve
     from OCP.BRepLProp import BRepLProp_CLProps
@@ -241,7 +249,7 @@ def main():
     print("curvature: per edge max " + ", ".join(f"{ks[i * 200:(i + 1) * 200].max():.4f}" for i in range(len(edges)))
           + f"; curvature extrema {int((dk[1:] != dk[:-1]).sum())}")
     print("centerline: " + " + ".join(f"{e.length:.3f}" for e in edges) + f" = {w.length:.3f} (model202611 {src['length']:.3f})")
-    export_brep(w, str(OUT / "mouthpipe_a103_centerline.brep"))
+    export_brep(w, OUT_BREP or str(OUT / "mouthpipe_a103_centerline.brep"))
     # 補助線(2026-12-14 ユーザー指示で表示): 入口 M とベルの縁の近接点 R を結ぶ直線
     R = rim_point(Mp, rim, ax, r0["rim_r"])
     (OUT / "mouthpipe_a103.json").write_text(json.dumps(dict(M=Mp.tolist(), R=R.tolist()), indent=1))

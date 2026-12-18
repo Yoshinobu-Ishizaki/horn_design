@@ -1026,11 +1026,11 @@ def sized_ferrule(d_tube: float, length: int = BODY_FERRULE_L):
     return solid - Cylinder(d_tube / 2, length, align=(Align.CENTER, Align.CENTER, Align.MIN))
 
 
-def _b_body_ferrules():
-    """F 管 3A・3B の継ぎ目(x = F3_SPLIT_X)と、1番管・2番管の継ぎ目(1番管の細端)の桂。"""
+def _body_joints():
+    """桂の継ぎ目: 名前 → (点, 向き, 管の外径)。F 管 3A・3B の継ぎ目(x = F3_SPLIT_X)と、1番管・2番管の継ぎ目(1番管の細端)。"""
     import numpy as np
     import tubes as T
-    from build123d import Box, Location, Plane, Vector, Wire
+    from build123d import Box, Wire
 
     import bell03_surface as BS
     import bell_place as BP
@@ -1048,6 +1048,15 @@ def _b_body_ferrules():
     p, t = branch1_end()
     d = float(diameter(min(BS.centerline().length + branch1_wire().length, X_END))) + 2 * BP.WALL  # 1番管の細端の外径
     joints["branch12"] = (np.array(p), np.array(t), d)
+    return joints
+
+
+def _b_body_ferrules():
+    """F 管 3A・3B の継ぎ目(x = F3_SPLIT_X)と、1番管・2番管の継ぎ目(1番管の細端)の桂。"""
+    import numpy as np
+    from build123d import Location, Plane, Vector
+
+    joints = _body_joints()
     out = {}
     for name, (p, t, d) in joints.items():
         out[f"ferrule_{name}"] = Location(Plane(origin=Vector(*(p - BODY_FERRULE_L / 2 * t)), z_dir=Vector(*t))) * sized_ferrule(d)
@@ -1245,7 +1254,8 @@ def _b_f3_centerline():
 
 FBR_T_SEAT_KEY = 0.7  # キャッシュの鍵(座の厚さ f_slide_braces.T_SEAT)
 SHOW_VALVE_BRACES = True  # 植込まわりの支柱(2026-12-19 ユーザー指示「植込周りに支柱。外管同士や1−3抜差組立の支柱は202611と同じ」)
-SHOW_BRANCH2_BELL_BRACE = True  # 2番管とベルの支柱(2026-12-19 ユーザー指示「2番管とベルの近接位置にも支柱。座の回転はない方が良い。つまり平面対称」)
+SHOW_BRANCH2_BELL_BRACE = True
+SHOW_MORE_BRACES = True  # 吹込管とベル・1番管と B♭ 第 3 の外管・吹込管と B♭ 第 1 の外管の支柱(2026-12-19)  # 2番管とベルの支柱(2026-12-19 ユーザー指示「2番管とベルの近接位置にも支柱。座の回転はない方が良い。つまり平面対称」)
 # model202611 の f_slide_braces.BACK_TO_BACK_CYL・BOW_SELF の名前 → a103 の部品名(B♭ 第 3 の抜差は a103 の _b_v3_bb_slide。外管・頭管は 202611 と同じ)
 BRACE_NAME_A103 = {"Bb3_outer_tube_L": "v3_bb_slide_outer_tube_L", "Bb3_outer_tube_R": "v3_bb_slide_outer_tube_R",
                    "Bb3_ferrule_L": "v3_bb_slide_ferrule_L", "Bb3_ferrule_R": "v3_bb_slide_ferrule_R", "Bb3_bow": "v3_bb_slide_bow"}
@@ -1293,37 +1303,68 @@ def _b_valve_braces(shapes):
     return dict(out)
 
 
-BRACE_CORE_MIN = 1.0  # 2番管とベルの支柱: 芯の長さがこれ未満なら芯なし(座 2 枚の背合わせ)
+BRACE_CORE_MIN = 2.0  # 管とベル・管と外管の支柱: 芯の長さがこれ未満なら芯なし(座 2 枚の背合わせ)。brace_core の下限 L_MIN 2.0
 
 
-def _b_branch2_bell_brace(tube, bell):
-    """2番管とベルの支柱(2026-12-19): 2番管の芯線とベルの壁の最短距離の 2 点 C・Q(支柱の位置を決める最近接点、ユーザー指示)、芯の軸 n = (Q − C)/|Q − C|。
-    座は平面対称(座の回転なし): 2 枚とも長手を side = T × n(管の周方向)にそろえる(202611 の back_to_back と同じ向き。
+def _nearest(cl, other):
+    """芯線 cl(Wire または Edge の並び)と形 other の最近接: (C(芯線の点), T(C での接線), Q(other の点))。支柱の位置を決める(ユーザー指示)。"""
+    import numpy as np
+    from build123d import Vertex, Wire
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    w = cl if isinstance(cl, Wire) else Wire(list(cl))
+    d = BRepExtrema_DistShapeShape(w.wrapped, other.wrapped)
+    d.Perform()
+    p, q = d.PointOnShape1(1), d.PointOnShape2(1)
+    C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
+    e = min(w.edges(), key=lambda x: x.distance_to(Vertex(*C)))
+    ts = np.linspace(0.0, 1.0, 4001)
+    s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
+    s0 = min(np.linspace(max(0.0, s0 - 1 / 4000), min(1.0, s0 + 1 / 4000), 2001), key=lambda s: (e @ s - Vertex(*C).center()).length)
+    T = np.array(tuple(e % s0))
+    return C, T / np.linalg.norm(T), Q
+
+
+def _plane_x_point(cl, x, bell, near=None):
+    """芯線 cl と平面 x の交点 C(near があれば near に一番近いもの、なければベルに近い方)、C での接線 T、C からベルの壁への垂線の足 Q。"""
+    import numpy as np
+    from build123d import Plane, Vertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    hit = cl.intersect(Plane(origin=(x, 0, 0), z_dir=(1, 0, 0))).vertices()
+    assert hit, f"芯線と平面 x {x} の交点がない"
+    v = min(hit, key=lambda h: h.distance_to(bell)) if near is None else min(hit, key=lambda h: float(np.linalg.norm(np.array(tuple(h)) - near)))
+    C = np.array(tuple(v))
+    e = min(cl.edges(), key=lambda q: q.distance_to(v))
+    ts = np.linspace(0.0, 1.0, 4001)
+    s0 = ts[int(np.argmin([(e @ t - v.center()).length for t in ts]))]
+    s0 = min(np.linspace(max(0.0, s0 - 1 / 4000), min(1.0, s0 + 1 / 4000), 2001), key=lambda t: (e @ t - v.center()).length)
+    T = np.array(tuple(e % s0))
+    d = BRepExtrema_DistShapeShape(Vertex(*C).wrapped, bell.wrapped)
+    d.Perform()
+    q = d.PointOnShape2(1)
+    return C, T / np.linalg.norm(T), np.array([q.X(), q.Y(), q.Z()])
+
+
+def _tube_bell_brace_sym(name, cl, tube, bell, x=None, near=None):
+    """管とベルの支柱(2026-12-19): 管の芯線とベルの壁の最短距離の 2 点 C・Q(支柱の位置を決める最近接点、ユーザー指示)、芯の軸 n = (Q − C)/|Q − C|。
+    座は平面対称(座の回転なし、ユーザー指示): 2 枚とも長手を side = T × n(管の周方向)にそろえる(202611 の back_to_back と同じ向き。
     tube_bell_brace のベル側はベルの周方向で、2 枚がねじれる)。管の側は局所の円筒(半径はその場の断面から)に seat_on_cylinder、
     ベルの側は wrap の輪郭でベルの外面を厚くした殻を切り抜く。間が 2·T_SEAT + BRACE_CORE_MIN 以上なら芯(brace_core)、なければ座 2 枚で間を埋める。"""
     import numpy as np
     from build123d import Location, Plane, Solid, Vertex
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
     from claude_cad.surface_map import SeatParams, make_seat
-
-    import tubes
 
     FBR = _fbr()
     from brace_core import brace_core
     from brace_plate_blank import blank_face
     from brace_plate_wrap import seat_on_cylinder
 
-    cl = tubes.branch2_centerline()
-    d = BRepExtrema_DistShapeShape(cl.wrapped, bell.wrapped)
-    d.Perform()
-    p, q = d.PointOnShape1(1), d.PointOnShape2(1)
-    C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
-    e = min(cl.edges(), key=lambda x: x.distance_to(Vertex(*C)))
-    ts = np.linspace(0.0, 1.0, 4001)
-    s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
-    T = np.array(tuple(e % s0))
-    T /= np.linalg.norm(T)
+    if x is None:
+        C, T, Q = _nearest(cl, bell)
+    else:  # 平面 x と芯線の交点 C から、ベルの壁への垂線の足 Q(芯の軸はベルの面の法線)
+        C, T, Q = _plane_x_point(cl, x, bell, near)
     n = (Q - C) / np.linalg.norm(Q - C)
     r = FBR.local_outer_r(tube, C, T)
     gap = float(np.linalg.norm(Q - C) - r)
@@ -1344,13 +1385,213 @@ def _b_branch2_bell_brace(tube, bell):
     sgn = 1.0 if (nq @ -n) > 0 else -1.0
     seat_b = Solid.thicken(face, sgn * t) & cutter
     seat_b = seat_b.solids()[0] if len(seat_b.solids()) == 1 else seat_b
-    out = {"brace_branch2_bell_seat_a": seat_a, "brace_branch2_bell_seat_b": seat_b}
+    out = {f"{name}_seat_a": seat_a, f"{name}_seat_b": seat_b}
     if core:
-        out["brace_branch2_bell_core"] = Location(Plane(origin=tuple(C + (r + t) * n), x_dir=tuple(T), z_dir=tuple(n))) * brace_core(gap - 2 * t)
-    print(f"brace branch2-bell: C {np.round(C, 3).tolist()} (branch 2 centreline), Q {np.round(Q, 3).tolist()} (bell), tube r {r:.3f}, gap {gap:.3f}, "
+        out[f"{name}_core"] = Location(Plane(origin=tuple(C + (r + t) * n), x_dir=tuple(T), z_dir=tuple(n))) * brace_core(gap - 2 * t)
+    print(f"{name}: C {np.round(C, 3).tolist()} (tube centreline), Q {np.round(Q, 3).tolist()} (bell), tube r {r:.3f}, gap {gap:.3f}, "
           f"axis {np.round(n, 4).tolist()} ({np.degrees(np.arccos(abs(n @ T))):.2f} deg to the tube), seats t {t:.3f} both long along {np.round(side, 4).tolist()}"
           + (f", core {gap - 2 * t:.3f}" if core else ", no core (back to back)"))
     return out
+
+
+def _b_branch2_bell_brace(tube, bell):
+    """2番管とベルの支柱(2026-12-19 ユーザー指示「2番管とベルの近接位置にも支柱。座の回転はない方が良い。つまり平面対称」)。"""
+    import tubes
+
+    return _tube_bell_brace_sym("brace_branch2_bell", tubes.branch2_centerline(), tube, bell)
+
+
+def _b_mouthpipe_bell_brace(cl, tube, bell):
+    """吹込管とベルの支柱(2026-12-19 ユーザー指示「吹込み管とベルの近接位置にも支柱」)。作りは 2番管とベルと同じ(平面対称)。"""
+    return _tube_bell_brace_sym("brace_mouthpipe_bell", cl, tube, bell)
+
+
+F1_BELL_BRACE_X = 0.0  # F管1とベルの支柱の平面 x(2026-12-19 ユーザー指示「F管1とベルの間にも支柱。x=0の位置近辺」)
+
+
+def _b_f1_bell_brace(tube, bell):
+    """F管1(v4_to_v3_f)とベルの支柱(2026-12-19): 平面 x = F1_BELL_BRACE_X の芯線の点から、ベルへの垂線。座は平面対称。"""
+    import tubes
+
+    return _tube_bell_brace_sym("brace_f1_bell", tubes.v4_to_v3_f()[1], tube, bell, x=F1_BELL_BRACE_X)
+
+
+def _b_f4_bell_brace(tube, bell):
+    """F管4(tubes.f_tube_2)とベルの支柱(2026-12-19 ユーザー指示「F管4とべるの間にも支柱。ベル芯線のオフセット平面内の区間の丁度中間辺りで」):
+    ベル平面のオフセット平面の上の円弧(芯線の 3 番目の辺)の中点 C から、ベルへの垂線。座は平面対称。"""
+    import numpy as np
+
+    import tubes
+
+    w = tubes.f_tube_2()[1]
+    arc = w.edges()[2]
+    assert arc.geom_type.name == "CIRCLE", arc.geom_type
+    C = np.array(tuple(arc @ 0.5))
+    print(f"F tube 4 in-plane arc: length {arc.length:.3f}, mid point {np.round(C, 3).tolist()}")
+    return _tube_bell_brace_sym("brace_f4_bell", w, tube, bell, x=float(C[0]), near=C)
+
+
+def bell_inner_center():
+    """ベルの曲げ内側の円の中心(ワールド)。tubes.f_tube_2 と同じ: make_centerline.geometry の c を bell_matrix で置く。"""
+    import numpy as np
+    from make_centerline import geometry
+
+    M = bell_matrix()
+    c = np.array(geometry(rot_z=BELL_ROT_Z)["c"], float)
+    return M[:3, :3] @ np.r_[c, 0.0][:3] + M[:3, 3]
+
+
+def _b_fslide2_branch1_brace(outer, branch1):
+    """F管4 につく F管抜差の外管(f_slide_outer_tube_2)と 1番管の支柱(2026-12-19 ユーザー指示「F管4についているF管外管と1番管の間にも支柱。
+    X位置はベル内円の中心に揃える」): 平面 x = ベルの曲げ内側の円の中心の x の上で、202611 の管どうしの支柱(f_slide_braces.brace)と同じ作り。"""
+    FBR = _fbr()
+    x = float(bell_inner_center()[0])
+    ps, info = FBR.brace("brace_fslide2_branch1", outer, branch1, x, FBR.radius_of("outer_tube"), None)
+    print(f"brace_fslide2_branch1: plane x {x:.3f}, outer axis point {[round(v, 3) for v in info['A']]}, branch 1 axis point {[round(v, 3) for v in info['B']]} "
+          f"(r {info['rb']:.3f}), axis {[round(v, 4) for v in info['u']]}, core {info['core_len']:.3f}")
+    return dict(ps)
+
+
+def _tube_outer_brace(name, cl, tube, outer):
+    """管(芯線 cl、外半径はその場の断面から)と抜差の外管(外径 outer_tube.OD の円筒の軸)の支柱(2026-12-19)。
+    位置は管の芯線と外管の軸の最短距離の 2 点 A・B(支柱の位置を決める最近接点、ユーザー指示。両方の接線に直交)。芯の軸 u = (B − A)/|B − A|。
+    座は 202611 の管どうしの支柱(brace_between)と同じく、それぞれの管の周方向に長く巻く(T_SEAT)。間が 2·T_SEAT + BRACE_CORE_MIN 以上なら芯、なければ座 2 枚で間を埋める。"""
+    import numpy as np
+    from build123d import Edge
+
+    FBR = _fbr()
+
+    rb = FBR.radius_of("outer_tube")
+    pb, db = FBR.cylinder_axis(outer, rb, tuple(outer.bounding_box().center()))
+    bb = outer.bounding_box()
+    # 外管の範囲(bbox を軸に射影した区間)の軸の線分で探す(無限の軸だと外管の外で最近接になる)
+    cs = [np.array(tuple(v)) for v in (bb.min, bb.max)]
+    ws = sorted(float((c - pb) @ db) for c in cs)
+    ax = Edge.make_line(tuple(pb + ws[0] * db), tuple(pb + ws[1] * db))
+    A, ta, B = _nearest(cl, ax)
+    ra = FBR.local_outer_r(tube, A, ta)
+    return _brace_cyl_cyl(name, A, ta, ra, B, db, rb, bb)
+
+
+def _outer_axis(outer):
+    """抜差の外管の軸: (点, 向き, 半径, bbox を軸に射影した区間 (w0, w1))。"""
+    import numpy as np
+
+    FBR = _fbr()
+    rb = FBR.radius_of("outer_tube")
+    pb, db = FBR.cylinder_axis(outer, rb, tuple(outer.bounding_box().center()))
+    bb = outer.bounding_box()
+    ws = sorted(float((np.array(tuple(v)) - pb) @ db) for v in (bb.min, bb.max))
+    return pb, db, rb, ws
+
+
+def _brace_cyl_cyl(name, A, ta, ra, B, tb, rb, bb=None):
+    """管 a(軸の点 A、向き ta、半径 ra)と管 b(軸の点 B、向き tb、半径 rb)の、A → B の線の上の支柱。座は各管の周方向に長く巻く(T_SEAT)。
+    間が 2·T_SEAT + BRACE_CORE_MIN 以上なら芯、なければ座 2 枚で間を埋める。"""
+    import numpy as np
+    from build123d import Location, Plane
+
+    FBR = _fbr()
+    from brace_core import brace_core
+    from brace_plate_wrap import seat_on_cylinder
+
+    u = (B - A) / np.linalg.norm(B - A)
+    gap = float(np.linalg.norm(B - A) - ra - rb)
+    core = gap - 2 * FBR.T_SEAT >= BRACE_CORE_MIN
+    t = FBR.T_SEAT if core else gap / 2
+    seats = []
+    for C, axv, r, d in ((A, ta, ra, u), (B, tb, rb, -u)):
+        xd = d - (d @ axv) * axv
+        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seats.append(Location(Plane(origin=tuple(C), x_dir=tuple(xd / np.linalg.norm(xd)), z_dir=tuple(axv))) * seat)
+    out = {f"{name}_seat_a": seats[0], f"{name}_seat_b": seats[1]}
+    if core:
+        out[f"{name}_core"] = Location(Plane(origin=tuple(A + (ra + t) * u), x_dir=tuple(ta), z_dir=tuple(u))) * brace_core(gap - 2 * t)
+    rng = "" if bb is None else f", within the tube {bb.min.Y - 1e-6 <= B[1] <= bb.max.Y + 1e-6}; y range {bb.min.Y:.3f}..{bb.max.Y:.3f}"
+    print(f"{name}: tube point {np.round(A, 3).tolist()} (r {ra:.3f}), outer tube axis point {np.round(B, 3).tolist()} (r {rb:g}{rng}), gap {gap:.3f}, axis {np.round(u, 4).tolist()}, "
+          f"{np.degrees(np.arccos(abs(u @ ta))):.2f} / {np.degrees(np.arccos(abs(u @ tb))):.2f} deg to the tubes, seats t {t:.3f}" + (f", core {gap - 2 * t:.3f}" if core else ", no core (back to back)"))
+    return out
+
+
+def _ferrule_outer_brace(name, joint, outer):
+    """桂(_body_joints の継ぎ目、幅の中央 = 継ぎ目の点)と抜差の外管の支柱(2026-12-19): 桂の軸の上の幅の中央の点 A から、
+    外管の軸への垂線の足 B(外管の範囲に収める)。桂の外半径 = 管の外径 / 2 + 0.4(sized_ferrule)。"""
+    import numpy as np
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as F
+
+    A, ta, d = _body_joints()[joint]
+    ra = d / 2 + (F.OD - F.ID) / 2
+    pb, db, rb, ws = _outer_axis(outer)
+    w = float(np.clip((A - pb) @ db, ws[0], ws[1]))
+    B = pb + w * db
+    print(f"{name}: ferrule {joint} centre {np.round(A, 3).tolist()} (r {ra:.3f}); foot on the outer tube axis at {w:.3f} of {ws[0]:.3f}..{ws[1]:.3f}")
+    return _brace_cyl_cyl(name, A, ta, ra, B, db, rb)
+
+
+def _f3_edges():
+    """F 管 3 の芯線の辺と、継ぎ目(x = F3_SPLIT_X)で終わる直線の番号 k(k まで F 管 3B、k + 1 から F 管 3A)。掃引はしない。"""
+    import tubes as T
+    from build123d import Box, Wire
+
+    keep = T._tube, T._sweep_tube
+    T._tube = lambda edges: (Box(1, 1, 1), Wire(edges))
+    T._sweep_tube = lambda *a, **k: Box(1, 1, 1)
+    try:
+        es = list(T.f_tube_3()[1].edges())
+    finally:
+        T._tube, T._sweep_tube = keep
+    k = next(i for i, e in enumerate(es) if e.geom_type.name == "LINE" and abs(e.position_at(1.0).X - T.F3_SPLIT_X) < 1e-6)
+    return es, k
+
+
+def _b_f3a_bb1l_brace(tube, outer):
+    """F管3A と B♭ 第 1 抜差の −X 側の外管の支柱(2026-12-19 ユーザー指示「F管3AからBb第1抜差し外管の-x側にも支柱」):
+    F管3A の芯線と外管の軸(外管の範囲)の最近接の位置。"""
+    from build123d import Wire
+
+    es, k = _f3_edges()
+    return _tube_outer_brace("brace_f3a_bb1l", Wire(es[k + 1:]), tube, outer)
+
+
+def _b_fslide1_f3ab_brace(outer):
+    """F管抜差のもう 1 方の外管(f_slide_outer_tube_1)と F管3A・3B の桂(2026-12-19 ユーザー指示「F管抜差しのもう1方の外管からF管3A,Bを繋ぐ桂へ支柱。桂の幅中央の位置」)。"""
+    return _ferrule_outer_brace("brace_fslide1_f3ab", "f3ab", outer)
+
+
+def _b_ms_branch12_brace(outer):
+    """主管抜差の短い方の外管と 1番管・2番管の桂(2026-12-19 ユーザー指示「主管抜差外管の短い方から1番2番管の接続桂へ支柱」)。"""
+    return _ferrule_outer_brace("brace_ms_branch12", "branch12", outer)
+
+
+def _b_branch1_bb3_brace(bell_M, tube, outer):
+    """1番管と B♭ 第 3 抜差の +X 側の外管の支柱(2026-12-19 ユーザー指示「1番管とBb第3抜差外管の+X側の間にも支柱」)。"""
+    import bell_place as BP
+
+    return _tube_outer_brace("brace_branch1_bb3r", BP.apply(branch1_wire(), bell_M), tube, outer)
+
+
+def _b_mouthpipe_bb1_brace(cl, tube, outer):
+    """吹込管の太い端の側と B♭ 第 1 抜差の +X 側の外管の支柱(2026-12-19 ユーザー指示「吹込み管の太端側、Bb第1抜差外管+X側の間にも支柱」)。
+    吹込管の芯線は太い端の側の半分(両端の外径で太い方を決める)の辺だけで探す。"""
+    import numpy as np
+    from build123d import Wire
+
+    FBR = _fbr()
+    es = cl.edges()
+    ra0 = FBR.local_outer_r(tube, np.array(tuple(cl.position_at(0.002))), np.array(tuple(cl.tangent_at(0.002))))
+    ra1 = FBR.local_outer_r(tube, np.array(tuple(cl.position_at(0.998))), np.array(tuple(cl.tangent_at(0.998))))
+    if ra1 > ra0:
+        es = list(reversed(es))
+    half, acc, sel = cl.length / 2, 0.0, []
+    for e in es:
+        if acc >= half:
+            break
+        sel.append(e)
+        acc += e.length
+    print(f"mouthpipe ends outer r {ra0:.3f} / {ra1:.3f}: thick end at the {'start' if ra0 >= ra1 else 'end'}; searching {len(sel)} edges ({acc:.3f} of {cl.length:.3f})")
+    return _tube_outer_brace("brace_mouthpipe_bb1r", Wire(sel), tube, outer)
 
 
 def build(rot_pos: float | None = None):
@@ -1457,6 +1698,30 @@ def build(rot_pos: float | None = None):
     if SHOW_BRANCH2_BELL_BRACE:
         parts += list(_cached("branch2_bell_brace", partial(_b_branch2_bell_brace, d["branch2"], d["bell03_bell_wall"]),
                               [bbk(["branch2", "bell03_bell_wall"]), FBR_T_SEAT_KEY, BRACE_CORE_MIN]).items())
+    if SHOW_MORE_BRACES:  # 2026-12-19 ユーザー指示: 吹込管とベル、1番管と B♭ 第 3 の +X 側の外管、吹込管の太い端の側と B♭ 第 1 の +X 側の外管
+        import numpy as np
+
+        d = dict(parts)
+        bbk = lambda ns: [[round(v, 3) for v in (*tuple(d[n].bounding_box().min), *tuple(d[n].bounding_box().max))] for n in ns]  # noqa: E731
+        k0 = [FBR_T_SEAT_KEY, BRACE_CORE_MIN]
+        parts += list(_cached("mouthpipe_bell_brace", partial(_b_mouthpipe_bell_brace, d["mouthpipe_centerline"], d["mouthpipe_wall"], d["bell03_bell_wall"]),
+                              [bbk(["mouthpipe_wall", "bell03_bell_wall"])] + k0).items())
+        parts += list(_cached("branch1_bb3_brace", partial(_b_branch1_bb3_brace, bell_matrix(), d["bell03_branch1_wall"], d["v3_bb_slide_outer_tube_R"]),
+                              [bbk(["bell03_branch1_wall", "v3_bb_slide_outer_tube_R"]), np.round(bell_matrix(), 9).tolist()] + k0).items())
+        parts += list(_cached("f1_bell_brace", partial(_b_f1_bell_brace, d["f_tube_1"], d["bell03_bell_wall"]),
+                              [bbk(["f_tube_1", "bell03_bell_wall"]), F1_BELL_BRACE_X] + k0).items())
+        parts += list(_cached("f4_bell_brace", partial(_b_f4_bell_brace, d["f_tube_2"], d["bell03_bell_wall"]),
+                              [bbk(["f_tube_2", "bell03_bell_wall"])] + k0).items())
+        parts += list(_cached("fslide2_branch1_brace", partial(_b_fslide2_branch1_brace, d["f_slide_outer_tube_2"], d["bell03_branch1_wall"]),
+                              [bbk(["f_slide_outer_tube_2", "bell03_branch1_wall"]), np.round(bell_matrix(), 9).tolist()] + k0).items())
+        ms = min(("main_slide_outer_tube_1", "main_slide_outer_tube_2"), key=lambda n: max(np.array(tuple(d[n].bounding_box().size))))
+        print(f"main slide shorter outer tube: {ms}")
+        for nm, fn, o in (("fslide1_f3ab_brace", _b_fslide1_f3ab_brace, "f_slide_outer_tube_1"), ("ms_branch12_brace", _b_ms_branch12_brace, ms)):
+            parts += list(_cached(nm, partial(fn, d[o]), [bbk([o, "ferrule_f3ab", "ferrule_branch12"])] + k0).items())
+        parts += list(_cached("f3a_bb1l_brace", partial(_b_f3a_bb1l_brace, d["f_tube_3a"], d["Bb1_outer_tube_L"]),
+                              [bbk(["f_tube_3a", "Bb1_outer_tube_L"])] + k0).items())
+        parts += list(_cached("mouthpipe_bb1_brace", partial(_b_mouthpipe_bb1_brace, d["mouthpipe_centerline"], d["mouthpipe_wall"], d["Bb1_outer_tube_R"]),
+                              [bbk(["mouthpipe_wall", "Bb1_outer_tube_R"])] + k0).items())
     return parts
 
 
