@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -1242,6 +1243,116 @@ def _b_f3_centerline():
     return tubes.f_tube_3()[1]
 
 
+FBR_T_SEAT_KEY = 0.7  # キャッシュの鍵(座の厚さ f_slide_braces.T_SEAT)
+SHOW_VALVE_BRACES = True  # 植込まわりの支柱(2026-12-19 ユーザー指示「植込周りに支柱。外管同士や1−3抜差組立の支柱は202611と同じ」)
+SHOW_BRANCH2_BELL_BRACE = True  # 2番管とベルの支柱(2026-12-19 ユーザー指示「2番管とベルの近接位置にも支柱。座の回転はない方が良い。つまり平面対称」)
+# model202611 の f_slide_braces.BACK_TO_BACK_CYL・BOW_SELF の名前 → a103 の部品名(B♭ 第 3 の抜差は a103 の _b_v3_bb_slide。外管・頭管は 202611 と同じ)
+BRACE_NAME_A103 = {"Bb3_outer_tube_L": "v3_bb_slide_outer_tube_L", "Bb3_outer_tube_R": "v3_bb_slide_outer_tube_R",
+                   "Bb3_ferrule_L": "v3_bb_slide_ferrule_L", "Bb3_ferrule_R": "v3_bb_slide_ferrule_R", "Bb3_bow": "v3_bb_slide_bow"}
+BRACES_SKIP = ("brace_st_l34_bb1",)  # 202611 の bb34 の桂(a103 にはない)とつなぐもの
+
+
+def _fbr():
+    sys.path.insert(0, str(ROOT / "cad/model202611/body_assy/f_slide/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/braces/ocp"))
+    import f_slide_braces as FBR
+
+    return FBR
+
+
+def _b_valve_braces(shapes):
+    """第 1〜3 の抜差の外管どうし・抜差組立の 2 つの桂・頭管の中の支柱。model202611 と同じ表と作り(f_slide_braces の
+    BACK_TO_BACK_CYL・BOW_SELF、back_to_back_cyl・bow_self_brace)を、a103 の部品(BRACE_NAME_A103 で名前を読み替え)で作る。
+    頭管の芯線は 202611 の抜差のモジュールから取り、a103 の頭管と bbox の中心がずれていれば平行移動する。"""
+    import numpy as np
+    from build123d import Pos, Wire
+
+    FBR = _fbr()
+    sh = lambda k: shapes[BRACE_NAME_A103.get(k, k)]  # noqa: E731
+    out = []
+    for name, (a, b, *pl) in FBR.BACK_TO_BACK_CYL.items():
+        if name in BRACES_SKIP:
+            continue
+        ra, rb = FBR.radius_of(a), FBR.radius_of(b)
+        y = None
+        if pl:
+            kind, dist = pl[0]
+            bb = sh(a).bounding_box()
+            y = float(bb.min.Y + dist) if kind == "ring" else float(bb.max.Y - dist)
+        ps, info = FBR.back_to_back_cyl(name, sh(a), ra, sh(b), rb, y, "core" in pl)
+        out += ps
+        print(f"{name}: gap {info['gap']:.3f}, seat t {info['t']:g}" + (f", core {info['core_len']:.3f}" if "core_len" in info else ""))
+    for name, (bow, mod) in FBR.BOW_SELF.items():
+        w = FBR.bow_centerline(mod)
+        dv = sh(bow).bounding_box().center() - w.bounding_box().center()
+        if dv.length > 1e-3:
+            w = Wire((Pos(dv.X, dv.Y, dv.Z) * w).edges())
+        ps, info = FBR.bow_self_brace(name, w)
+        out += ps
+        print(f"{name}: bow centreline shifted {np.round([dv.X, dv.Y, dv.Z], 3).tolist()}; " + ", ".join(f"{k} {v:.3f}" for k, v in info.items() if k in ("gap", "core_len")))
+    return dict(out)
+
+
+BRACE_CORE_MIN = 1.0  # 2番管とベルの支柱: 芯の長さがこれ未満なら芯なし(座 2 枚の背合わせ)
+
+
+def _b_branch2_bell_brace(tube, bell):
+    """2番管とベルの支柱(2026-12-19): 2番管の芯線とベルの壁の最短距離の 2 点 C・Q(支柱の位置を決める最近接点、ユーザー指示)、芯の軸 n = (Q − C)/|Q − C|。
+    座は平面対称(座の回転なし): 2 枚とも長手を side = T × n(管の周方向)にそろえる(202611 の back_to_back と同じ向き。
+    tube_bell_brace のベル側はベルの周方向で、2 枚がねじれる)。管の側は局所の円筒(半径はその場の断面から)に seat_on_cylinder、
+    ベルの側は wrap の輪郭でベルの外面を厚くした殻を切り抜く。間が 2·T_SEAT + BRACE_CORE_MIN 以上なら芯(brace_core)、なければ座 2 枚で間を埋める。"""
+    import numpy as np
+    from build123d import Location, Plane, Solid, Vertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    from claude_cad.surface_map import SeatParams, make_seat
+
+    import tubes
+
+    FBR = _fbr()
+    from brace_core import brace_core
+    from brace_plate_blank import blank_face
+    from brace_plate_wrap import seat_on_cylinder
+
+    cl = tubes.branch2_centerline()
+    d = BRepExtrema_DistShapeShape(cl.wrapped, bell.wrapped)
+    d.Perform()
+    p, q = d.PointOnShape1(1), d.PointOnShape2(1)
+    C, Q = np.array([p.X(), p.Y(), p.Z()]), np.array([q.X(), q.Y(), q.Z()])
+    e = min(cl.edges(), key=lambda x: x.distance_to(Vertex(*C)))
+    ts = np.linspace(0.0, 1.0, 4001)
+    s0 = ts[int(np.argmin([(e @ s - Vertex(*C).center()).length for s in ts]))]
+    T = np.array(tuple(e % s0))
+    T /= np.linalg.norm(T)
+    n = (Q - C) / np.linalg.norm(Q - C)
+    r = FBR.local_outer_r(tube, C, T)
+    gap = float(np.linalg.norm(Q - C) - r)
+    core = gap - 2 * FBR.T_SEAT >= BRACE_CORE_MIN
+    t = FBR.T_SEAT if core else gap / 2
+    side = np.cross(T, n)
+    side /= np.linalg.norm(side)
+    nx = n - (n @ T) * T
+    seat_a, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+    seat_a = Location(Plane(origin=tuple(C), x_dir=tuple(nx / np.linalg.norm(nx)), z_dir=tuple(T))) * seat_a
+    face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
+    cutter = None
+    for outward in (True, False):
+        sol, _ = make_seat(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=FBR.CUT_T, mode="wrap", outward=outward, long_axis="x"))
+        sol = sol if not isinstance(sol, list) else sol[0]
+        cutter = sol if cutter is None else cutter + sol
+    nq = np.array(tuple(face.normal_at(Vertex(*Q).center())))
+    sgn = 1.0 if (nq @ -n) > 0 else -1.0
+    seat_b = Solid.thicken(face, sgn * t) & cutter
+    seat_b = seat_b.solids()[0] if len(seat_b.solids()) == 1 else seat_b
+    out = {"brace_branch2_bell_seat_a": seat_a, "brace_branch2_bell_seat_b": seat_b}
+    if core:
+        out["brace_branch2_bell_core"] = Location(Plane(origin=tuple(C + (r + t) * n), x_dir=tuple(T), z_dir=tuple(n))) * brace_core(gap - 2 * t)
+    print(f"brace branch2-bell: C {np.round(C, 3).tolist()} (branch 2 centreline), Q {np.round(Q, 3).tolist()} (bell), tube r {r:.3f}, gap {gap:.3f}, "
+          f"axis {np.round(n, 4).tolist()} ({np.degrees(np.arccos(abs(n @ T))):.2f} deg to the tube), seats t {t:.3f} both long along {np.round(side, 4).tolist()}"
+          + (f", core {gap - 2 * t:.3f}" if core else ", no core (back to back)"))
+    return out
+
+
 def build(rot_pos: float | None = None):
     rot_pos = V4_REST_ROT if rot_pos is None else rot_pos
     from functools import partial
@@ -1337,6 +1448,15 @@ def build(rot_pos: float | None = None):
         rim = _cached("bell_rim", lambda: _b_bell_rim(bell_matrix()), [np.round(bell_matrix(), 9).tolist()])
         parts = [(k, rim["bell03_bell_wall"] if k == "bell03_bell_wall" else v) for k, v in parts]
         parts += [(k, v) for k, v in rim.items() if k != "bell03_bell_wall"]
+    if SHOW_VALVE_BRACES or SHOW_BRANCH2_BELL_BRACE:
+        d = dict(parts)
+        bbk = lambda ns: [[round(v, 3) for v in (*tuple(d[n].bounding_box().min), *tuple(d[n].bounding_box().max))] for n in ns]  # noqa: E731
+    if SHOW_VALVE_BRACES:
+        ns = sorted(n for n in d if re.search(r"(outer_tube_[LR]|ferrule_[LR]|_bow)$", n) and re.match(r"(Bb|F)\d_|v3_bb_slide_", n))
+        parts += list(_cached("valve_braces", partial(_b_valve_braces, {n: d[n] for n in ns}), [bbk(ns)]).items())
+    if SHOW_BRANCH2_BELL_BRACE:
+        parts += list(_cached("branch2_bell_brace", partial(_b_branch2_bell_brace, d["branch2"], d["bell03_bell_wall"]),
+                              [bbk(["branch2", "bell03_bell_wall"]), FBR_T_SEAT_KEY, BRACE_CORE_MIN]).items())
     return parts
 
 
