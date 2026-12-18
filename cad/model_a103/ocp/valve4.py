@@ -49,7 +49,7 @@ Z_BORE_END = Z_BOSS - 1.5  # 内面のテーパの下端
 R_BOSS = 5.5  # ボス・ネックの外半径
 R_FLANGE = R_OUT + 1.7  # フランジ
 R_NECK_HOLE = 3.75  # ネックの穴の半径(ボスの上面で)
-NECK_LEN = 10.5  # フランジの下面からネックの端まで
+NECK_LEN = 7.5  # フランジの下面からネック(-Z 側のボス)の端まで。10.5 → 7.5(2026-12-18 ユーザー指示: V1 などのケース(cad/valves/ocp/valve_case.py、z −3.5 〜 −11)と同じ)
 
 PORT_OD, PORT_ID = 12.8, 12.0
 PORTS = {"bb_in": 30.0, "mouthpipe": 90.0, "f_in": 150.0, "bb_out": 210.0, "bell": 270.0, "f_out": 330.0}  # 吹込管とベルが 180° 対向

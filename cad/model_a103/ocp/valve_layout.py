@@ -512,8 +512,13 @@ LEVER4_DOWN_R = 10.0  # 最後の直線(E へ)を、それを含む鉛直の面�
 
 
 def lever4_end_z():
-    """第 4 レバーの −Z の端の z = 第 4 の回転子のボス側の端面(V4.revolver の z_lo)のワールドの z。"""
-    return V4_Z + V4.Z0 - V4.SHAFT_LEN - V4.REVOLVER_OVER
+    """第 4 レバーの −Z の端の z = 第 4 の回転子の腕の先のボスの先の面(ボス側の端面 − PIN_RAISE)のワールドの z。
+    回転子側のベアリングの玉はこの面に乗るので、レバー側の玉も同じ高さになり、連絡棒は水平(2026-12-18 ユーザー指示「連絡棒は傾かないように」。
+    それまではボス側の端面 z 15.0 で、ボスの 0.5 だけ棒が傾いていた)。"""
+    sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
+    import revolver as RV
+
+    return V4_Z + V4.Z0 - V4.SHAFT_LEN - V4.REVOLVER_OVER - RV.PIN_RAISE
 LEVER4_ROD_D = 4.0  # 第 4 レバーの丸棒の径(芯線に沿ってスイープ。2026-12-18 ユーザー指示「φ4でスイープ」)
 LEVER4_PASS = 2.5  # 芯線がホルダの軸(R4 の中心)の +Y 側を通る距離(2026-12-18 ユーザー指示)
 
@@ -643,6 +648,50 @@ def _b_lever4_finger_plate():
     print(f"lever 4 finger plate: {L4.FP_L:g} x {L4.FP_W:g} on D {L4.FP_CYL_D:g}, t {L4.FP_T:g}; tip {L4.FP_GAP + L4.FP_L - sl:.3f} beyond the rod tip, "
           f"low end {lo:.3f} from the rod tip along the straight (the straight is {np.linalg.norm(T1 - A):.3f}); valid {fp.is_valid}")
     return fp
+
+
+LEVER4_BEARING_FLAT_W = 4.0  # 第 4 のベアリングの外輪+軸の ⌀5 の軸の二面カットの Z の幅(2026-12-18 ユーザー指示)
+SHOW_LEVER4_LINK = True  # 第 4 の回転子と第 4 レバーの末端を、ベアリングと連絡棒でつなぐ(2026-12-18 ユーザー指示)
+
+
+def _b_lever4_link():
+    """第 4 の回転子と第 4 レバーをベアリングと連絡棒でつなぐ(2026-12-18 ユーザー指示「回転子のベアリングは足の長い方に接続する」)。
+    部品は 202611 と同じ(cad/lever_bearing/ocp/bearing.py の玉 ⌀5(上下 0.5 カット)と外輪+軸(軸 ⌀5、球の中心から 12)、⌀3 の連絡棒、
+    bearing_on_valve2._link_shapes の、2 つの外輪+軸を球の中心を結ぶ直線へ回してその間を棒でつなぐ作り)。
+    - 回転子側 A: 足のある腕の先の円筒(組立で V4_NOTCH_DIR_WORLD の向き、軸から PIN_DIST)の軸の上。回転子は −Z 向きなので、
+      玉の +Z のカットの面をボスの先の面(ボス側の端面 − PIN_RAISE)に合わせる(202611 の上下を反転)。
+    - レバー側 B: レバーの −Z の末端の下。玉の +Z のカットの面をレバーの末端に合わせる(202611 の lever_end と同じ関係)。
+    - 連絡棒はまっすぐ(202611 の第 4 のくの字ではない)。レバーの末端もボスの先の面の高さなので、A と B は同じ高さで棒は水平。"""
+    import numpy as np
+    from build123d import Pos
+
+    sys.path.insert(0, str(ROOT / "cad/lever_bearing/ocp"))
+    import bearing as BR
+    import bearing_on_valve2 as BV
+    import revolver as RV
+
+    ang = math.radians(V4_NOTCH_DIR_WORLD)
+    z_boss = lever4_end_z()  # ボスの先の面
+    a = np.array([V4_X + RV.PIN_DIST * math.cos(ang), V4_Y + RV.PIN_DIST * math.sin(ang), z_boss - BR.BALL_H])
+    A_, _, _, _, E, _ = lever4_path()
+    b = np.array([E[0], E[1], lever4_end_z() - BR.BALL_H])
+    la, lb = Pos(*a), Pos(*b)
+    oa, ob, rod = BV._link_shapes(la, lb)
+    # 外輪+軸の ⌀5 の軸に、Z の幅 LEVER4_BEARING_FLAT_W(球の中心から ±2)の二面カット(2026-12-18 ユーザー指示: 回転子との干渉を避けやすく)。
+    # 連絡棒は水平なので軸も水平、外輪(±OUTER_H 1.25)はそのまま
+    from build123d import Align, Box
+
+    def flat(o, c):
+        return o & (Pos(float(c[0]), float(c[1]), float(c[2])) * Box(200, 200, LEVER4_BEARING_FLAT_W, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
+
+    oa, ob = flat(oa, a), flat(ob, b)
+    d = float(np.linalg.norm(b - a))
+    print(f"lever 4 link: rotor-side ball A {np.round(a, 3).tolist()} (arm with the foot, {V4_NOTCH_DIR_WORLD:g} deg, {RV.PIN_DIST:g} from the rotor axis; "
+          f"ball face on the boss z {z_boss:.3f}), lever-side ball B {np.round(b, 3).tolist()} (under the lever end z {lever4_end_z():.3f}); "
+          f"A-B {d:.3f}, link rod D {BV.LINK_D:g} length {d - 2 * BR.ROD_END:.3f}, "
+          f"plan direction {math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])):.3f} deg, slope {math.degrees(math.asin((b[2] - a[2]) / d)):.3f} deg")
+    return {"valve4_lever_bearing_ball": la * BR.bearing(), "valve4_lever_bearing_outer": oa,
+            "lever4_bearing_ball": lb * BR.bearing(), "lever4_bearing_outer": ob, "lever4_link_rod": rod}
 
 
 def _b_lever4_holder():
@@ -997,7 +1046,7 @@ def build(rot_pos: float = 0.0):
     from functools import partial
 
     parts = list(_cached("valves123", _valves123).items())
-    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos, V4_NOTCH_DIR_WORLD, V4.NOTCH_DIST, V4.NOTCH_LEN, V4.REVOLVER_OVER]).items())
+    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos, V4_NOTCH_DIR_WORLD, V4.NOTCH_DIST, V4.NOTCH_LEN, V4.REVOLVER_OVER, V4.NECK_LEN]).items())
     # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
     for name, fn in (("bb_tube_3", "v4_to_v3_bb"), ("f_tube_1", "v4_to_v3_f"), ("bb_tube_2", "v1_bb_out_elbow"), ("bb_tube_1", "bb_tube_1")):
         parts.append((name, _cached(name, partial(_b_tube, fn))))
@@ -1012,6 +1061,10 @@ def build(rot_pos: float = 0.0):
     if SHOW_LEVER4_LINE:
         parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
         parts.append(("lever4_finger_plate", _cached("lever4_finger_plate", _b_lever4_finger_plate, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_HOLDER_SHIFT, V4_X, V4_Y])))
+    if SHOW_LEVER4_LINK:
+        parts += list(_cached("lever4_link", _b_lever4_link, [V4_NOTCH_DIR_WORLD, V4_X, V4_Y, V4_Z, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, LEVER4_LINE_202611, LEVER1_SHIFT_202611,
+                                                           LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_SHIFT, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY,
+                                                           LEVER4_ARC_R, LEVER4_PASS, LEVER4_BEARING_FLAT_W]).items())
     if SHOW_LEVER4_HOLDER:
         parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     parts += bell_parts()
