@@ -63,7 +63,9 @@ STUB_LEN = 4.5  # 表示用の枝管の、ケースの外面(R_OUT)から先の�
 
 SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
 NOTCH_DIST, NOTCH_LEN = 2.5, 10.0  # レバー側の軸のかまぼこ型の切り欠き(2026-12-18 ユーザー指示): 平らな面の中心からの距離、軸の先端からの長さ
-REVOLVER_OVER = 0.5  # 回転子が軸の先端より外へ出る長さ(202611: 先端 68.5、回転子の端 69)
+REVOLVER_OVER = 3.0  # 回転子が軸の先端より外へ出る長さ(202611: 先端 68.5、回転子の端 69 の 0.5 → 2.5: 2026-12-18 ユーザー指示「回転子の高さを2mm増やします」→ 同日「あと0.5足します」で 3.0)
+REVOLVER_FOOT_EXTRA = 0.0  # 足の長さを 202611(FOOT_L 7)より長くする量(2026-12-18「足の長さも同じく増やします」で 2 → 12-19「回転子のφ4の長さは7mmにします」で 0、足は 7)
+REVOLVER_CBORE_D, REVOLVER_CBORE_DEPTH = 8.0, 2.5  # 中央の円筒の、軸の先端の側の端面からのザグリ(同日。深さ 2 → 2.5)
 NOTCH_DIR = 180.0  # かまぼこの円弧の向き(単品の座標、回転 0° で +X からの角度)。組立(V4_ROT 150°)で +X から −30°(valve_layout.V4_NOTCH_DIR_WORLD)
 SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 蓋の側の軸: 長さ(先端 z 20。蓋のボスの穴に入る。一時 6 にしたが、蓋にボスを付けて 11 に戻した 2026-12-13)、先端の径
 
@@ -198,8 +200,59 @@ def revolver(rot: float = 0.0, notch_dir: float | None = None):
     for da in (180.0, 90.0, -90.0):
         hole = hole - Pos(0, 0, z_lo - 3) * Rot(0, 0, a + da) * Pos(NOTCH_DIST + w / 2, 0, 0) * Box(w, 2 * w, h + 6, align=al)
     out = out - hole
-    out = out + Pos(0, 0, z_hi) * Rot(0, 0, a) * Pos(RV.FOOT_DIST, 0, 0) * Cylinder(RV.FOOT_D / 2, RV.FOOT_L, align=al)  # 足(+Z、ローターの側へ)
+    out = out - Pos(0, 0, z_lo - 1) * Cylinder(REVOLVER_CBORE_D / 2, REVOLVER_CBORE_DEPTH + 1, align=al)  # ザグリ(先端の側の端面から)
+    out = out + Pos(0, 0, z_hi) * Rot(0, 0, a) * Pos(RV.FOOT_DIST, 0, 0) * Cylinder(RV.FOOT_D / 2, RV.FOOT_L + REVOLVER_FOOT_EXTRA, align=al)  # 足(+Z、ローターの側へ)
     return out.solids()[0] if len(out.solids()) == 1 else out
+
+
+def stopper4(notch_dir: float | None = None):
+    """第 4 専用のストッパー(60° 用、2026-12-19 ユーザー指示「V4にストッパを追加。60度用の専用第4ストッパです」)。単品の座標、ローターと一緒には回らない。
+    model202611 のストッパー(cad/rotor/ocp/stopper.py・stopper_rubber.py: ゴム ⌀5 × 6、ホルダーの筒 ⌀6.5・足の側の V 字のカット 150°、
+    2 つをつなぐ C 型の部分(厚さ 2、ゴムの中心の円に内外で接する)、⌀3.5 の穴 2 つ)を、回転 90° → ROT_F(60°)に合わせて作り直したもの:
+    - 足(⌀4、軸から FOOT_DIST 10)は回転 0° で切り欠きの円弧の向き、ROT_F で +60°。その二等分の向きを基準に、ゴムの中心は ±(30° + 28.96°)
+      (足に接する: 中心どうし 2 + 2.5)。−側のゴムが回転 0°(B♭)、+側が ROT_F(F)の止め。
+    - C 型の部分は足の動く範囲と反対の側を回る。穴は二等分の向きから ±135°、軸から 9(202611 と同じ関係)。
+    - 高さ: ケースのフランジの下面(z_fl0)に載せ、−Z へゴムの高さ 6(202611 と同じ関係を上下反転)。C 型の部分はフランジの面から −Z へ 2。
+    返り値: {名前: 形}(stopper_rubber_1(B♭ の止め)、stopper_rubber_2(F の止め)、stopper)。"""
+    from build123d import Align, Cylinder, Polygon, Pos, Rot, extrude
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/rotor/ocp"))
+    import revolver as RV
+    import stopper as ST
+    import stopper_rubber as SR
+
+    bis = (NOTCH_DIR if notch_dir is None else notch_dir) + ROT_F / 2  # 足の動く範囲の二等分の向き(単品)
+    half = ROT_F / 2
+    r = RV.FOOT_DIST
+    ang = half + math.degrees(2 * math.asin((RV.FOOT_D / 2 + SR.D / 2) / (2 * r)))
+    z_fl0 = Z_BORE_END - 3.0  # フランジの下面
+    z_r = z_fl0 - SR.H
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    P = lambda a: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))  # noqa: E731
+    rub = {}
+    hold = None
+    for name, sg in (("stopper_rubber_1", -1), ("stopper_rubber_2", 1)):
+        cx, cy = P(sg * ang)
+        fx, fy = P(sg * half)  # 止まったときの足の中心
+        rb = Pos(cx, cy, z_r) * Cylinder(SR.D / 2, SR.H, align=al)
+        a = math.atan2(fy - cy, fx - cx)
+        h, L = math.radians(ST.V_ANGLE / 2), 20.0
+        v = Pos(0, 0, z_r - 1) * extrude(Polygon((cx, cy), (cx + L * math.cos(a - h), cy + L * math.sin(a - h)),
+                                                  (cx + L * math.cos(a + h), cy + L * math.sin(a + h)), align=None), SR.H + 2)
+        tube = Pos(cx, cy, z_r) * Cylinder(ST.OD / 2, SR.H, align=al) - rb - v
+        hold = tube if hold is None else hold + tube
+        rub[name] = rb
+    ring = Pos(0, 0, z_fl0 - ST.C_T) * (Cylinder(r + ST.OD / 2, ST.C_T, align=al) - Cylinder(r - ST.OD / 2, ST.C_T, align=al))
+    big = 3 * r
+    wedge = Pos(0, 0, z_fl0 - ST.C_T - 1) * extrude(Polygon((0, 0), *[(big * math.cos(math.radians(t)), big * math.sin(math.radians(t)))
+                                                                      for t in (-ang, -ang / 2, 0, ang / 2, ang)], align=None), ST.C_T + 2)
+    hold = hold + (ring - wedge) - rub["stopper_rubber_1"] - rub["stopper_rubber_2"]
+    for t in (135.0, -135.0):
+        hold = hold - Pos(ST.HOLE_R * math.cos(math.radians(t)), ST.HOLE_R * math.sin(math.radians(t)), z_r - 1) * Cylinder(ST.HOLE_D / 2, SR.H + 2, align=al)
+    hold = hold.solids()[0] if len(hold.solids()) == 1 else hold
+    out = {k: Rot(0, 0, bis) * v for k, v in rub.items()}
+    out["stopper"] = Rot(0, 0, bis) * hold
+    return out
 
 
 def cap():

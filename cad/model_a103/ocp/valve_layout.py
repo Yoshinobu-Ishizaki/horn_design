@@ -39,7 +39,9 @@ TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第
 # 口の 1 組(向かい合う 2 つ)が X 軸を向き、吹込管から入って B♭ 管へ抜ける口(B♭ 入口)が -X を向いて第 3 の B♭ 側に入る(2026-12-13 ユーザー指示)。
 # → V4_ROT = 180 − 30 = 150。X 軸を向く組は B♭ 入口(180°)と B♭ 出口(0°)。
 V4_ROT = 180.0 - V4.PORTS["bb_in"]
-V4_NOTCH_DIR_WORLD = -30.0  # 第 4 ローターのレバー側の軸のかまぼこ型の切り欠き: 円弧の向き(組立の +X から、B♭ の位置で。2026-12-18 ユーザー指示)
+V4_REST_ROT = 0.0  # 第 4 ローターの静止の角度。0 = Open B♭、V4.ROT_F = Open F(2026-12-18 ユーザー指示で Open F を試し、12-19「第4はOpenBbにします」で 0)
+V4_LINK_ARM = 0.0  # レバーとつなぐ回転子の腕: 足のある腕(切り欠きの円弧の向き)から回した角度。0 = 足のある腕、180 = もう 1 つの腕(Open F を試したとき、2026-12-18)。Open B♭ で 0(12-19)
+V4_NOTCH_DIR_WORLD = -60.0  # 第 4 ローターのレバー側の軸のかまぼこ型の切り欠き: 円弧の向き(組立の +X から、B♭ の位置で。2026-12-18 ユーザー指示 −30、同日 −60 に変更)。回転子の足のある腕もこの向き
 
 
 # 第 4 の口の番号(2026-12-13 ユーザー指示): +X を向く口が 1、そこから反時計回りに 2, 3, …, 6。
@@ -365,6 +367,7 @@ def _valve4(rot_pos: float) -> dict:
     T = v4_transform()
     c, _ = V4.case()
     out = {"valve4_case": T * c, "valve4_rotor": T * V4.rotor(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_revolver": T * V4.revolver(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_cap": T * V4.cap()}
+    out.update({f"valve4_{k}": T * v for k, v in V4.stopper4(V4_NOTCH_DIR_WORLD - V4_ROT).items()})  # 第 4 専用のストッパー(60° 用、2026-12-19)
     no_of = {v: k for k, v in PORT_NO.items()}
     for n, s in V4.stubs().items():
         i = no_of[n]
@@ -521,6 +524,8 @@ def lever4_end_z():
     return V4_Z + V4.Z0 - V4.SHAFT_LEN - V4.REVOLVER_OVER - RV.PIN_RAISE
 LEVER4_KEY_TUBE_OD, LEVER4_KEY_TUBE_ID = 5.0, 3.0  # 第 4 レバーの鍵管(2026-12-18 ユーザー指示「φ5x3」、202611 と同じ)。レバーの丸棒は外径で切る
 LEVER4_ROD_D = 4.0  # 第 4 レバーの丸棒の径(芯線に沿ってスイープ。2026-12-18 ユーザー指示「φ4でスイープ」)
+LEVER4_TURN = 100.0  # 第 4 レバーの指板の直線から円弧の後の直線への曲げ角(鋭角側で 180 − これ)。2026-12-18 ユーザー指示 90 → 100(鋭角側 80)。前は 107.82(72.18)。None なら最後の直線は (V4_X, 軸の y) を通る
+LEVER4_STRAIGHT_EXT = 10.0  # 円弧の後の直線(+X へ向かう)を、(V4_X, 軸の y) から同じ向きにさらに延ばす長さ(2026-12-18 ユーザー指示「+X方向の長さを直線部で10mm伸ばす」)
 LEVER4_PASS = 2.5  # 芯線がホルダの軸(R4 の中心)の +Y 側を通る距離(2026-12-18 ユーザー指示)
 
 
@@ -540,9 +545,12 @@ def lever4_pivot_xy():
 
 def lever4_path():
     """第 4 レバーの芯線(平面図、z = lever4_plane_z())。2026-12-18 ユーザー指示:
-    ピンクの直線(指板の直線。先端はそのまま、−Y 側は短くしてよい)→ 円弧 R LEVER4_ARC_R(反時計回り)→ 直線 → 終点 E = (V4_X, 軸の y)。
-    芯線はホルダの軸の +Y 側を LEVER4_PASS だけ離れて通る: 円弧が軸まわりの半径 LEVER4_PASS の円に外から接する(円弧の中心が軸から R + PASS)
-    ように、E を通る最後の直線の向きを二分法で決める。返り値: 先端 A、円弧の始点 T1、円弧の中心 Ce、円弧の終点 T2、終点 E、軸 C(すべて XY)。"""
+    ピンクの直線(指板の直線。先端はそのまま、−Y 側は短くしてよい)→ 円弧 R LEVER4_ARC_R(反時計回り)→ 直線 → 終点 E。
+    芯線はホルダの軸の +Y 側を LEVER4_PASS だけ離れて通る: 円弧が軸まわりの半径 LEVER4_PASS の円に外から接する(円弧の中心が軸から R + PASS)。
+    LEVER4_TURN が None のとき: 最後の直線が (V4_X, 軸の y) を通るよう、その向きを二分法で決める。
+    LEVER4_TURN が角度のとき(同日「2つの直線間の角度を90度」): 最後の直線はピンクの直線を反時計回りに LEVER4_TURN 回した向き。円弧の中心は
+    ピンクの直線から R の平行線と、軸まわりの半径 R + PASS の円の交点(+Y 側)。最後の直線は x = V4_X まで。
+    どちらもそこから LEVER4_STRAIGHT_EXT 延ばした点が E。返り値: 先端 A、円弧の始点 T1、円弧の中心 Ce、円弧の終点 T2、終点 E、軸 C(すべて XY)。"""
     import numpy as np
 
     C = lever4_pivot_xy()
@@ -550,27 +558,44 @@ def lever4_path():
     B = np.array(LEVER4_LINE_202611[1]) + LEVER1_SHIFT_202611
     v = (B - A) / np.linalg.norm(B - A)
     n = np.array([-v[1], v[0]])  # 反時計回りの円弧の中心の側
-    E = np.array([V4_X, C[1]])
     R = LEVER4_ARC_R
+    if LEVER4_TURN is not None:
+        t = math.radians(LEVER4_TURN)
+        w = np.array([v[0] * math.cos(t) - v[1] * math.sin(t), v[0] * math.sin(t) + v[1] * math.cos(t)])
+        q = A + R * n - C  # 中心 = A + R n + s v、|中心 − C| = R + PASS
+        b, c = q @ v, q @ q - (R + LEVER4_PASS) ** 2
+        disc = b * b - c
+        if disc < 0:
+            raise ValueError("lever 4 path: the arc cannot reach the pass distance")
+        s = -b - math.sqrt(disc)  # 先に当たる方(軸の +Y 側)
+        Ce = A + R * n + s * v
+        T1 = Ce - R * n
+        T2 = Ce - R * np.array([-w[1], w[0]])
+        if (T1 - A) @ v <= 0 or abs(w[0]) < 1e-9:
+            raise ValueError("lever 4 path: the arc does not fit")
+        E = T2 + (V4_X - T2[0]) / w[0] * w
+    else:
+        E = np.array([V4_X, C[1]])
 
-    def geo(phi):
-        w = np.array([math.cos(phi), math.sin(phi)])  # 最後の直線の向き(E へ)
-        s, _ = np.linalg.solve(np.array([v, -w]).T, E - A)
-        corner = A + s * v
-        k = R * math.tan(math.acos(np.clip(v @ w, -1.0, 1.0)) / 2)
-        T1, T2 = corner - k * v, corner + k * w
-        return T1, T1 + R * n, T2
+        def geo(phi):
+            w = np.array([math.cos(phi), math.sin(phi)])  # 最後の直線の向き(E へ)
+            s, _ = np.linalg.solve(np.array([v, -w]).T, E - A)
+            corner = A + s * v
+            k = R * math.tan(math.acos(np.clip(v @ w, -1.0, 1.0)) / 2)
+            T1, T2 = corner - k * v, corner + k * w
+            return T1, T1 + R * n, T2
 
-    f = lambda phi: np.linalg.norm(geo(phi)[1] - C) - (R + LEVER4_PASS)  # noqa: E731
-    lo, hi = math.radians(-60.0), math.radians(0.0)
-    if f(lo) * f(hi) > 0:
-        raise ValueError("lever 4 path: no direction gives the pass distance")
-    for _ in range(80):
-        m = (lo + hi) / 2
-        lo, hi = (lo, m) if f(lo) * f(m) <= 0 else (m, hi)
-    T1, Ce, T2 = geo((lo + hi) / 2)
-    if (T1 - A) @ v <= 0 or (E - T2) @ (E - T2) <= 0:
-        raise ValueError("lever 4 path: the arc does not fit between the finger plate tip and E")
+        f = lambda phi: np.linalg.norm(geo(phi)[1] - C) - (R + LEVER4_PASS)  # noqa: E731
+        lo, hi = math.radians(-60.0), math.radians(0.0)
+        if f(lo) * f(hi) > 0:
+            raise ValueError("lever 4 path: no direction gives the pass distance")
+        for _ in range(80):
+            m = (lo + hi) / 2
+            lo, hi = (lo, m) if f(lo) * f(m) <= 0 else (m, hi)
+        T1, Ce, T2 = geo((lo + hi) / 2)
+        if (T1 - A) @ v <= 0 or (E - T2) @ (E - T2) <= 0:
+            raise ValueError("lever 4 path: the arc does not fit between the finger plate tip and E")
+    E = E + LEVER4_STRAIGHT_EXT * (E - T2) / np.linalg.norm(E - T2)  # 円弧の後の直線を同じ向きに延ばす
     return A, T1, Ce, T2, E, C
 
 
@@ -692,7 +717,7 @@ def _b_lever4_link():
     import bearing_on_valve2 as BV
     import revolver as RV
 
-    ang = math.radians(V4_NOTCH_DIR_WORLD)
+    ang = math.radians(V4_NOTCH_DIR_WORLD + V4_REST_ROT + V4_LINK_ARM)  # 静止のときの、つなぐ腕の向き
     z_boss = lever4_end_z()  # ボスの先の面
     a = np.array([V4_X + RV.PIN_DIST * math.cos(ang), V4_Y + RV.PIN_DIST * math.sin(ang), z_boss - BR.BALL_H])
     A_, _, _, _, E, _ = lever4_path()
@@ -708,12 +733,77 @@ def _b_lever4_link():
 
     oa, ob = flat(oa, a), flat(ob, b)
     d = float(np.linalg.norm(b - a))
-    print(f"lever 4 link: rotor-side ball A {np.round(a, 3).tolist()} (arm with the foot, {V4_NOTCH_DIR_WORLD:g} deg, {RV.PIN_DIST:g} from the rotor axis; "
+    print(f"lever 4 link: rotor-side ball A {np.round(a, 3).tolist()} (arm {"with the foot" if V4_LINK_ARM == 0 else "without the foot"} at {math.degrees(ang):g} deg with the rotor at {V4_REST_ROT:g}, {RV.PIN_DIST:g} from the rotor axis; "
           f"ball face on the boss z {z_boss:.3f}), lever-side ball B {np.round(b, 3).tolist()} (under the lever end z {lever4_end_z():.3f}); "
           f"A-B {d:.3f}, link rod D {BV.LINK_D:g} length {d - 2 * BR.ROD_END:.3f}, "
           f"plan direction {math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])):.3f} deg, slope {math.degrees(math.asin((b[2] - a[2]) / d)):.3f} deg")
     return {"valve4_lever_bearing_ball": la * BR.bearing(), "valve4_lever_bearing_outer": oa,
             "lever4_bearing_ball": lb * BR.bearing(), "lever4_bearing_outer": ob, "lever4_link_rod": rod}
+
+
+LEVER4_MOVES = ("lever4_line", "lever4_rod", "lever4_finger_plate", "lever4_bearing_ball")  # 第 4 レバーと一緒に鍵管の軸のまわりに回る
+ROTOR4_MOVES = ("valve4_rotor", "valve4_revolver", "valve4_lever_bearing_ball")  # ローターと一緒に V4 の軸のまわりに回る
+
+
+def lever4_press_angle(rotor_deg: float, steps: int = 121) -> float:
+    """第 4 の四節リンク(2026-12-18 ユーザー指示「4レバーの動きを確認。ローターは60度回転して…ストッパーゴムに回転子の足が当たって止まります」):
+    回転子の玉の中心 A は V4 の軸のまわり(半径 PIN_DIST)、レバーの玉の中心 B は鍵管の軸 P のまわり、|AB| は一定(連絡棒、平面の中。A・B は同じ高さ)。
+    ローターを rotor_deg(反時計回りが +、F の位置 ROT_F = +60)回したときのレバーの回転角(度、反時計回りが +)。B は 0 から連続にたどる。"""
+    import numpy as np
+
+    sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
+    import revolver as RV
+
+    V, P = np.array([V4_X, V4_Y]), lever4_pivot_xy()
+    a0 = math.radians(V4_NOTCH_DIR_WORLD + V4_REST_ROT + V4_LINK_ARM)
+    A0 = V + RV.PIN_DIST * np.array([math.cos(a0), math.sin(a0)])
+    B0 = np.array(lever4_path()[4])
+    L, rB = np.linalg.norm(B0 - A0), np.linalg.norm(B0 - P)
+    b0 = prev = math.atan2(*(B0 - P)[::-1])
+    for th in np.linspace(0.0, math.radians(rotor_deg), steps)[1:]:
+        A = V + RV.PIN_DIST * np.array([math.cos(a0 + th), math.sin(a0 + th)])
+        d = np.linalg.norm(A - P)
+        c = (rB**2 + d**2 - L**2) / (2 * rB * d)
+        if abs(c) > 1:
+            raise ValueError(f"lever 4 linkage locks at rotor {math.degrees(th):.2f} deg")
+        base, h = math.atan2(*(A - P)[::-1]), math.acos(c)
+        prev = min((base + h, base - h), key=lambda x: abs((x - prev + math.pi) % (2 * math.pi) - math.pi))
+    return math.degrees((prev - b0 + math.pi) % (2 * math.pi) - math.pi)
+
+
+def lever4_pressed(parts, rotor_deg: float):
+    """parts の第 4 レバーとローターまわりを、ローター rotor_deg の姿勢へ動かした [(名前, 形)](連絡棒・外輪+軸は作り直す)。"""
+    import numpy as np
+    from build123d import Axis, Pos
+
+    sys.path.insert(0, str(ROOT / "cad/lever_bearing/ocp"))
+    import bearing_on_valve2 as BV
+
+    phi = lever4_press_angle(rotor_deg)
+    P = lever4_pivot_xy()
+    ax_l = Axis((float(P[0]), float(P[1]), 0.0), (0, 0, 1))
+    ax_r = Axis((V4_X, V4_Y, 0.0), (0, 0, 1))
+    d = dict(parts)
+    out = {}
+    for n in LEVER4_MOVES:
+        out[n] = d[n].rotate(ax_l, phi)
+    for n in ROTOR4_MOVES:
+        out[n] = d[n].rotate(ax_r, rotor_deg)
+    a, b = out["valve4_lever_bearing_ball"].center(), out["lever4_bearing_ball"].center()
+    oa, ob, rod = BV._link_shapes(Pos(a.X, a.Y, a.Z), Pos(b.X, b.Y, b.Z))
+    from build123d import Align, Box
+
+    def flat(o, c):
+        return o & (Pos(c.X, c.Y, c.Z) * Box(200, 200, LEVER4_BEARING_FLAT_W, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
+
+    out["valve4_lever_bearing_outer"], out["lever4_bearing_outer"], out["lever4_link_rod"] = flat(oa, a), flat(ob, b), rod
+    tip0 = np.array(lever4_path()[0])
+    r = tip0 - P
+    c, s_ = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    tip1 = P + np.array([c * r[0] - s_ * r[1], s_ * r[0] + c * r[1]])
+    print(f"lever 4 pressed: rotor {rotor_deg:+g} deg -> lever {phi:+.3f} deg about the key tube axis ({P[0]:.3f}, {P[1]:.3f}); "
+          f"lever tip ({tip0[0]:.3f}, {tip0[1]:.3f}) -> ({tip1[0]:.3f}, {tip1[1]:.3f}), travel {np.linalg.norm(tip1 - tip0):.3f}; |AB| {(b - a).length:.3f}")
+    return [(n, out.get(n, sh)) for n, sh in parts]
 
 
 def _b_lever4_holder():
@@ -813,13 +903,41 @@ SHOW_ROTORS123 = True  # 第 1〜3 のローターまわり(2026-12-18 ユーザ
 SHOW_LEVER123_LINKS = True  # 第 1〜3 レバーと回転子をつなぐベアリングと連絡棒(2026-12-18 ユーザー指示「1-3レバーに連絡棒とベアリング」)
 
 
+REVOLVER123_EXTRA = 2.5  # 第 1〜3 の回転子を軸の先端の側(+Z)へ高くする量(第 4 と同じ変更、2026-12-19 ユーザー指示「回転子への変更指示は1-3のにも適用する」)
+REVOLVER123_CBORE = (8.0, 2.5)  # 第 1〜3 の回転子の中央の円筒の、先端の側の端面からのザグリ(径、深さ。第 4 と同じ)
+
+
+def revolver123_setup():
+    """第 1〜3 の回転子の上端 Z1 を 202611 の値 + REVOLVER123_EXTRA にする(cad/rotor の revolver を a103 の中だけ書き換える。
+    回転子側のベアリングの位置(bearing_on_valve2.location)も Z1 から決まるので、一緒に上がる)。何度呼んでも同じ。"""
+    sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
+    import revolver as RV
+
+    if not hasattr(RV, "_Z1_202611"):
+        RV._Z1_202611 = RV.Z1
+    RV.Z1 = RV._Z1_202611 + REVOLVER123_EXTRA
+    return RV
+
+
 def _b_rotors123():
     """第 1〜3 植込のローター・中ブタ・バルブキャップ・回転子・ストッパーゴム 2 つ・ストッパー。model202611 と同じ部品・置き方
-    (cad/rotor/ocp/rotor_assy.parts。第 1 は回転子・ストッパーを反転)。a103 の第 1〜3 植込は 202611 と同じ位置(valve_row.VALVES)。"""
+    (cad/rotor/ocp/rotor_assy.parts。第 1 は回転子・ストッパーを反転)。a103 の第 1〜3 植込は 202611 と同じ位置(valve_row.VALVES)。
+    回転子だけ a103 で作り直す(revolver123_setup で高くし、ザグリ。rotor_assy のキャッシュは 202611 の形なので使わない)。"""
+    from build123d import Align, Cylinder, Plane, Pos
+
     sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
     import rotor_assy as RA
+    import valve_row as VR
 
-    return {n: sh for n, sh, _ in RA.parts(["valve1", "valve2", "valve3"])}
+    RV = revolver123_setup()
+    rv = RV.revolver() - Pos(0, 0, RV.Z1 - REVOLVER123_CBORE[1]) * Cylinder(REVOLVER123_CBORE[0] / 2, REVOLVER123_CBORE[1] + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    rv = rv.solids()[0] if len(rv.solids()) == 1 else rv
+    out = {n: sh for n, sh, _ in RA.parts(["valve1", "valve2", "valve3"])}
+    for v in ("valve1", "valve2", "valve3"):
+        s = rv.mirror(Plane.YZ) if v in RA.MIRRORED else rv
+        out[f"{v}_revolver"] = Pos(VR.VALVES[v], 0, 0) * s
+    print(f"revolvers 1-3: Z {RV.Z0:g}..{RV.Z1:g} (+{REVOLVER123_EXTRA:g}), counterbore D {REVOLVER123_CBORE[0]:g} x {REVOLVER123_CBORE[1]:g}; valid {rv.is_valid}")
+    return out
 
 
 def _b_lever123_links():
@@ -834,6 +952,7 @@ def _b_lever123_links():
     import lever2 as L
     import lever_assy as LA
 
+    revolver123_setup()  # 回転子側の玉の高さ(Z1 から)
     hloc = levers123_holder_location()
     out = {}
     for name, (slot, valve, h, side) in LA.LEVERS.items():
@@ -864,7 +983,9 @@ def _b_lever123_links():
 # 右へ曲がる所(先端の直線から曲がり始める側)の最小曲げ半径 ≥ 15、左へ ≥ 10 で張り出しが最小(scratch fit_c7.py): 半径 14.98・9.99、張り出し y 75.05 → 77.25。
 # 5 次のままでは右へ曲がる所は 13 前後までしか緩められなかった(張り出し 75.5)
 # 2026-12-17 ユーザー指示「先端のベアリング受けの軸の位置を+Yに5mm戻す」: ARM_SHIFT −10 → −5(突起の軸 y 47.51 → 52.51)、同じ条件で探し直し: 半径 15.00・10.00、張り出し y 75.55
-LEVER_ARM = {"ARM_SHIFT": -5.0, "ARM_TOP_STRAIGHT": 20.0, "ARM_CTRL7": (7.955, 1.592, (20.021, 39.408), (-11.677, 7.116))}
+# 2026-12-19 ユーザー指示「1-3レバーはedge59,58など細かく面が別れてしまっているので、曲がり形状を工夫して面分割が少なくなるようにする。今の形状をほぼ維持しつつ円弧と直線に」:
+# ARM_ARCS = (11.5, 15): 7 次ベジェと同じ始点・終点・向きで、円弧 R11.5(左、130.1°)+ 直線 12.93 + 円弧 R15(右、50.1°)。ベジェとのずれは最大 0.743(R は 0.5 刻みで探した、scratch armfit.py)
+LEVER_ARM = {"ARM_SHIFT": -5.0, "ARM_TOP_STRAIGHT": 20.0, "ARM_CTRL7": (7.955, 1.592, (20.021, 39.408), (-11.677, 7.116)), "ARM_ARCS": (11.5, 15.0), "ARM_DROP": 60.8188799 + 2.5}  # ARM_DROP: 回転子を 2.5 高くした分、先端の突起(レバー側の玉)も 2.5 上げる(2026-12-19)
 SHOW_LEVERS = True  # レバーホルダと第 1〜3 レバー(2026-12-17 ユーザー指示「レバーホルダーをセット。第1〜3レバーもセット」)。レバー支持台(LEVER_ON)の孔に合わせる
 
 
@@ -1121,11 +1242,12 @@ def _b_f3_centerline():
     return tubes.f_tube_3()[1]
 
 
-def build(rot_pos: float = 0.0):
+def build(rot_pos: float | None = None):
+    rot_pos = V4_REST_ROT if rot_pos is None else rot_pos
     from functools import partial
 
     parts = list(_cached("valves123", _valves123).items())
-    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos, V4_NOTCH_DIR_WORLD, V4.NOTCH_DIST, V4.NOTCH_LEN, V4.REVOLVER_OVER, V4.NECK_LEN]).items())
+    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos, V4_NOTCH_DIR_WORLD, V4.NOTCH_DIST, V4.NOTCH_LEN, V4.REVOLVER_OVER, V4.NECK_LEN, V4.REVOLVER_FOOT_EXTRA, V4.REVOLVER_CBORE_D, V4.REVOLVER_CBORE_DEPTH]).items())
     # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
     for name, fn in (("bb_tube_3", "v4_to_v3_bb"), ("f_tube_1", "v4_to_v3_f"), ("bb_tube_2", "v1_bb_out_elbow"), ("bb_tube_1", "bb_tube_1")):
         parts.append((name, _cached(name, partial(_b_tube, fn))))
@@ -1136,20 +1258,20 @@ def build(rot_pos: float = 0.0):
     if SHOW_VALVE_FERRULES:
         parts += list(_cached("valve_ferrules", _b_valve_ferrules).items())
     if SHOW_LEVER4_LINE:
-        parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+        parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_DOWN_R, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
     if SHOW_LEVER4_LINE:
-        parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_KEY_TUBE_OD, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+        parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_KEY_TUBE_OD, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
         parts.append(("lever4_key_tube", _cached("lever4_key_tube", _b_lever4_key_tube, [LEVER4_KEY_TUBE_OD, LEVER4_KEY_TUBE_ID, LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK,
                                                                                     LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY])))
-        parts.append(("lever4_finger_plate", _cached("lever4_finger_plate", _b_lever4_finger_plate, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_HOLDER_SHIFT, V4_X, V4_Y])))
+        parts.append(("lever4_finger_plate", _cached("lever4_finger_plate", _b_lever4_finger_plate, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_HOLDER_SHIFT, V4_X, V4_Y])))
     if SHOW_ROTORS123:
-        parts += list(_cached("rotors123", _b_rotors123).items())
+        parts += list(_cached("rotors123", _b_rotors123, [REVOLVER123_EXTRA, REVOLVER123_CBORE]).items())
     if SHOW_LEVER123_LINKS:
-        parts += list(_cached("lever123_links", _b_lever123_links, [LEVER_ARM, LEVER_ON, LEVER_BASE_BAR_L]).items())
+        parts += list(_cached("lever123_links", _b_lever123_links, [LEVER_ARM, LEVER_ON, LEVER_BASE_BAR_L, REVOLVER123_EXTRA]).items())
     if SHOW_LEVER4_LINK:
-        parts += list(_cached("lever4_link", _b_lever4_link, [V4_NOTCH_DIR_WORLD, V4_X, V4_Y, V4_Z, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, LEVER4_LINE_202611, LEVER1_SHIFT_202611,
+        parts += list(_cached("lever4_link", _b_lever4_link, [V4_REST_ROT, V4_LINK_ARM, V4_NOTCH_DIR_WORLD, V4_X, V4_Y, V4_Z, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, LEVER4_LINE_202611, LEVER1_SHIFT_202611,
                                                            LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_SHIFT, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY,
-                                                           LEVER4_ARC_R, LEVER4_PASS, LEVER4_BEARING_FLAT_W]).items())
+                                                           LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_BEARING_FLAT_W]).items())
     if SHOW_LEVER4_HOLDER:
         parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     parts += bell_parts()
@@ -1235,6 +1357,10 @@ def main():
     from claude_cad.viewer import show
 
     parts = build()
+    if "--press" in sys.argv:  # 第 4 レバーを押した姿勢(ローターの角度、既定は F の位置 ROT_F)。uv run python valve_layout.py --press [角度]
+        i = sys.argv.index("--press")
+        deg = float(sys.argv[i + 1]) if i + 1 < len(sys.argv) and not sys.argv[i + 1].startswith("--") else (V4.ROT_F if V4_REST_ROT == 0 else -V4_REST_ROT)  # 静止の反対の位置へ
+        parts = lever4_pressed(parts, deg)
     v1 = dict(parts)["valve1_case"]
     v4 = dict(parts)["valve4_case"]
     print(f"valve 4 at ({V4_X:g}, {V4_Y:g}), ports plane Z {V4_Z:g}, rot {V4_ROT:.3f}; valve 1 to valve 4 axis distance {math.hypot(V4_X - V1_X, V4_Y):.3f}")
@@ -1254,7 +1380,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#ff00ff" if n == "lever4_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#303030" if "stopper_rubber" in n else "#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#ff00ff" if n == "lever4_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 

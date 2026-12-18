@@ -39,6 +39,7 @@ ARM_STRAIGHT = 5.0  # 腕の付け根の直線(指板と接する長さ、2026-1
 ARM_A, ARM_B = 6.0, 22.2650  # ベジェの制御点の間隔(始点側 Q1・Q2、終点側 Q4)。ARM_B・ARM_Q3 は cad/lever/tools/fit_arm.py で探す
 ARM_Q3 = (37.7630, 21.2875)  # Q3 の、ベジェの始点からの位置(2026-12-06、終点を +X へ 10 ずらし、ARM_DROP を 60.3188799 にして探し直した。前は 23.5415・(38.4508, 25.8042))
 ARM_CTRL7 = None  # 腕のカーブを 7 次ベジェにする (a, b, Q3, Q4)(arm_curve)。None = 5 次(model202611)。model_a103 は上書きする(2026-12-17)
+ARM_ARCS = None  # (R1, R2): 腕のカーブをベジェの代わりに 円弧 R1(左)+ 直線 + 円弧 R2(右)にする(arc_line_arc)。None = ベジェ(model202611)。model_a103 は上書きする(2026-12-19)
 ARM_TOP_STRAIGHT = 0.0  # 腕の先端の手前の直線(終点から −Y、組立では先端の突起から −Z)。0 = なし(model202611)。model_a103 は上書きする(2026-12-17)
 TIP_R = 3.0  # 腕の先端の半円
 BOSS_D, BOSS_H = 5.0, 3.5  # 先端の R の中心の突起(+Z 側、2026-12-03)。高さ 2 → 3.5710678 → 3.5(2026-12-06、第 1〜3 のレバーで統一)
@@ -70,10 +71,52 @@ def arm_curve():
     return [ps, ps + ARM_A * t0, ps + 2 * ARM_A * t0, ps + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
 
 
+def arc_line_arc():
+    """ARM_ARCS = (R1, R2) のとき、ベジェ(arm_curve)と同じ始点・始点の向き・終点・終点の向き(+Y)で、
+    円弧 R1(左回り)→ 接する直線 → 円弧 R2(右回り)の S 字の edge の並び(2026-12-19、model_a103: OCC のオフセットが円弧と直線になり、面が細かく分かれない)。"""
+    import math
+
+    import numpy as np
+    from build123d import Line, ThreePointArc
+
+    P = arm_curve()
+    ps, pe = np.array(P[0]), np.array(P[-1])
+    t0 = (np.array(P[1]) - ps) / np.linalg.norm(np.array(P[1]) - ps)
+    t5 = np.array([0.0, 1.0])
+    left = lambda t: np.array([-t[1], t[0]])  # noqa: E731
+    r1, r2 = ARM_ARCS[0], -ARM_ARCS[1]  # 符号つき(+ = 左回り、中心は進む向きの左)
+    c1, c2 = ps + r1 * left(t0), pe + r2 * left(t5)
+    d = c2 - c1
+    dr = r2 - r1
+    a = math.sqrt(d @ d - dr * dr)
+    th = math.atan2(d[1], d[0]) - math.atan2(dr, a)
+    tl = np.array([math.cos(th), math.sin(th)])
+    q1, q2 = c1 - r1 * left(tl), c2 - r2 * left(tl)
+
+    def arc(c, r, pa, pb):
+        a0, a1 = math.atan2(*(pa - c)[::-1]), math.atan2(*(pb - c)[::-1])
+        if r > 0:
+            while a1 < a0:
+                a1 += 2 * math.pi
+        else:
+            while a1 > a0:
+                a1 -= 2 * math.pi
+        am = (a0 + a1) / 2
+        return ThreePointArc(tuple(pa), tuple(c + abs(r) * np.array([math.cos(am), math.sin(am)])), tuple(pb))
+
+    return [arc(c1, r1, ps, q1), Line(tuple(q1), tuple(q2)), arc(c2, r2, q2, pe)]
+
+
 def top_wire():
-    """腕の上の輪郭: ベジェ(arm_curve)と、その先の直線 ARM_TOP_STRAIGHT(+Y、0 ならなし)。"""
+    """腕の上の輪郭: ベジェ(arm_curve)と、その先の直線 ARM_TOP_STRAIGHT(+Y、0 ならなし)。ARM_ARCS があればベジェの代わりに円弧 + 直線 + 円弧。"""
     from build123d import Bezier, Line, Wire
 
+    if ARM_ARCS is not None:
+        es = arc_line_arc()
+        if not ARM_TOP_STRAIGHT:
+            return Wire(es)
+        e = es[-1].position_at(1)
+        return Wire(es + [Line(e, (e.X, e.Y + ARM_TOP_STRAIGHT))])
     b = Bezier(*[(x, y) for x, y in arm_curve()])
     if not ARM_TOP_STRAIGHT:
         return Wire([b])
