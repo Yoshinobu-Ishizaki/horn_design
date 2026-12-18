@@ -174,16 +174,22 @@ def lever_upper_arc(w, axis, y_cup_top):
 
 
 LEVER_TUBE_DX, LEVER_TUBE_OD, LEVER_TUBE_ID, LEVER_TUBE_L = 20.0, 4.0, 2.0, 8.0  # 水抜きレバー管(2026-12-15 ユーザー指示)
+LEVER_TUBE_LIFT = 1.5  # レバー管の軸を、腕の上の円弧の上の点から吹込管の外面の垂線 H の向きに離す量(水抜き軸ホルダ(台)の高さを上げる、2026-12-18 ユーザー指示)
 
 
 def lever_tube(w, cu, ru):
     """水抜きレバー管(water key lever tube): V から −X へ水平に LEVER_TUBE_DX 離れた線(x = P.X − DX)と腕の上の円弧
-    (中心 cu、半径 ru)の交点を中心に、⌀OD × ⌀ID の管を Z 方向に長さ L(xy 平面の両側に L/2 ずつ)。返り値: (形, 中心)。"""
+    (中心 cu、半径 ru)の交点から、吹込管と反対の向きに LEVER_TUBE_LIFT 離れた点を中心に、⌀OD × ⌀ID の管を Z 方向に長さ L(xy 平面の両側に L/2 ずつ)。返り値: (形, 中心)。"""
     from build123d import Cylinder, Location
 
     P, _ = point_p(w)
     x = P.X - LEVER_TUBE_DX
     y = cu[1] - np.sqrt(ru**2 - (x - cu[0]) ** 2)  # 円弧は中心の下側
+    if LEVER_TUBE_LIFT:  # 吹込管から垂線 H の向きに離す(台が背高になる。腕の外形・皿はそのまま、2026-12-18 ユーザー指示)
+        _, F, _, _ = perp_h(w, (x, y))
+        d = np.array([x - F.X, y - F.Y])
+        x, y = np.array([x, y]) + LEVER_TUBE_LIFT * d / np.linalg.norm(d)
+        x, y = float(x), float(y)
     loc = Location((x, y, 0.0))
     return loc * (Cylinder(LEVER_TUBE_OD / 2, LEVER_TUBE_L) - Cylinder(LEVER_TUBE_ID / 2, LEVER_TUBE_L)), (x, y)
 

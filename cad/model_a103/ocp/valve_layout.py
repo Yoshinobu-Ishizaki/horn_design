@@ -519,6 +519,7 @@ def lever4_end_z():
     import revolver as RV
 
     return V4_Z + V4.Z0 - V4.SHAFT_LEN - V4.REVOLVER_OVER - RV.PIN_RAISE
+LEVER4_KEY_TUBE_OD, LEVER4_KEY_TUBE_ID = 5.0, 3.0  # 第 4 レバーの鍵管(2026-12-18 ユーザー指示「φ5x3」、202611 と同じ)。レバーの丸棒は外径で切る
 LEVER4_ROD_D = 4.0  # 第 4 レバーの丸棒の径(芯線に沿ってスイープ。2026-12-18 ユーザー指示「φ4でスイープ」)
 LEVER4_PASS = 2.5  # 芯線がホルダの軸(R4 の中心)の +Y 側を通る距離(2026-12-18 ユーザー指示)
 
@@ -619,6 +620,10 @@ def _b_lever4_rod():
     s = sweep(prof, path=w, transition=__import__("build123d").Transition.RIGHT)
     L4 = _lever4_202611()
     s = s - L4.tip_cut(w)  # +Y 側の先端の斜めのカット(202611 と同じ: 芯線に 20°、先端で残り 0.5、X の小さい側を取る)
+    from build123d import Align, Cylinder, Pos
+
+    c = lever4_pivot_xy()
+    s = s - Pos(float(c[0]), float(c[1]), lever4_plane_z()) * Cylinder(LEVER4_KEY_TUBE_OD / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))  # 鍵管の外面で切る(2026-12-18)
     s = s.solids()[0] if len(s.solids()) == 1 else s
     print(f"lever 4 rod: D {LEVER4_ROD_D:g} swept along the centreline ({w.length:.3f}), tip cut {L4.TIP_ANGLE:g} deg / {L4.TIP_T:g}, valid {s.is_valid}, volume {s.volume:.3f}")
     return s
@@ -629,6 +634,23 @@ def _lever4_202611():
     import lever4 as L4
 
     return L4
+
+
+def _b_lever4_key_tube():
+    """第 4 レバーの鍵管(2026-12-18 ユーザー指示「鍵管を足す。φ5x3」): 外径 LEVER4_KEY_TUBE_OD 5・内径 3 の管。202611(cad/lever/ocp/key_tube.py)と同じく、
+    軸はホルダの軸(R4 の中心、Z 向き)、長さはホルダの溝の内のり(GAP 18)、中央は溝の中央(レバーの芯線の面)。"""
+    from build123d import Align, Cylinder, Pos
+
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    import lever4_holder as L4H
+
+    c = lever4_pivot_xy()
+    al = (Align.CENTER, Align.CENTER, Align.CENTER)
+    at = Pos(float(c[0]), float(c[1]), lever4_plane_z())
+    k = at * (Cylinder(LEVER4_KEY_TUBE_OD / 2, L4H.GAP, align=al) - Cylinder(LEVER4_KEY_TUBE_ID / 2, L4H.GAP, align=al))
+    print(f"lever 4 key tube: D {LEVER4_KEY_TUBE_OD:g} / {LEVER4_KEY_TUBE_ID:g}, length {L4H.GAP:g}, axis ({c[0]:.3f}, {c[1]:.3f}), "
+          f"z {lever4_plane_z() - L4H.GAP / 2:.3f}..{lever4_plane_z() + L4H.GAP / 2:.3f}; valid {k.is_valid}")
+    return k
 
 
 def _b_lever4_finger_plate():
@@ -759,21 +781,78 @@ def _b_valve_ferrules():
     for k in LEVER_ON:
         out[f"lever_base_{k}"] = LB.placed(tuple(js[k][0]))
     if SHOW_LEVERS:  # model202611 の valve12_ferrules.lever_parts の第 1〜3 の分(レバーホルダ・レバー・指板・鍵管)
-        sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
-        sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
-        import lever2 as LV
         import lever_assy as LA
         import lever_holder as LH
 
-        for k, v in LEVER_ARM.items():  # 第 1〜3 レバーの腕(cad/lever の lever2 を a103 だけ上書き)
-            setattr(LV, k, v)
-
-        holes = sorted((LB.placed_hole(tuple(js[k][0])) for k in LEVER_ON), key=lambda h: h[0][0])
-        seat = [c - LB.BAR_T / 2 * a for c, a in holes]  # 孔の中心、板の −Z の面の上
-        hloc = LH.placed_location(seat[0], seat[1], -holes[0][1])
+        hloc = levers123_holder_location()
         out["lever_holder"] = hloc * LH.lever_holder()
         out.update(dict(LA.parts(hloc)))
-        print(f"lever holder: hole centres on the lever bases {[c.round(3).tolist() for c in seat]}")
+    return out
+
+
+def levers123_holder_location():
+    """第 1〜3 のレバーホルダの Location(レバー支持台(LEVER_ON)の孔に合わせる)。第 1〜3 レバーの腕の上書き(LEVER_ARM)もここで当てる。"""
+    sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+    import lever2 as LV
+    import lever_base as LB
+    import lever_holder as LH
+
+    for k, v in LEVER_ARM.items():  # 第 1〜3 レバーの腕(cad/lever の lever2 を a103 だけ上書き)
+        setattr(LV, k, v)
+    LB.BAR_L = LEVER_BASE_BAR_L
+    js = valve_joints()
+    holes = sorted((LB.placed_hole(tuple(js[k][0])) for k in LEVER_ON), key=lambda h: h[0][0])
+    seat = [c - LB.BAR_T / 2 * a for c, a in holes]  # 孔の中心、板の −Z の面の上
+    print(f"lever holder: hole centres on the lever bases {[c.round(3).tolist() for c in seat]}")
+    return LH.placed_location(seat[0], seat[1], -holes[0][1])
+
+
+SHOW_ROTORS123 = True  # 第 1〜3 のローターまわり(2026-12-18 ユーザー指示「1-3ローターを入れる。V1-3にvalve-capを足す。…ストッパと回転子」)
+SHOW_LEVER123_LINKS = True  # 第 1〜3 レバーと回転子をつなぐベアリングと連絡棒(2026-12-18 ユーザー指示「1-3レバーに連絡棒とベアリング」)
+
+
+def _b_rotors123():
+    """第 1〜3 植込のローター・中ブタ・バルブキャップ・回転子・ストッパーゴム 2 つ・ストッパー。model202611 と同じ部品・置き方
+    (cad/rotor/ocp/rotor_assy.parts。第 1 は回転子・ストッパーを反転)。a103 の第 1〜3 植込は 202611 と同じ位置(valve_row.VALVES)。"""
+    sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
+    import rotor_assy as RA
+
+    return {n: sh for n, sh, _ in RA.parts(["valve1", "valve2", "valve3"])}
+
+
+def _b_lever123_links():
+    """第 1〜3 レバーと回転子をつなぐベアリング(玉・外輪+軸)と ⌀3 の連絡棒。model202611 と同じ作り(cad/lever_bearing/ocp/bearing_on_valve2.parts):
+    回転子側の玉は足の上のボスに(location)、レバー側の玉はレバーの先端の突起の端面に。レバーの位置だけ a103 のレバーホルダ(levers123_holder_location)で置く。"""
+    import numpy as np
+    from build123d import Location, Plane, Vector
+
+    sys.path.insert(0, str(ROOT / "cad/lever_bearing/ocp"))
+    import bearing as BR
+    import bearing_on_valve2 as BV
+    import lever2 as L
+    import lever_assy as LA
+
+    hloc = levers123_holder_location()
+    out = {}
+    for name, (slot, valve, h, side) in LA.LEVERS.items():
+        h = L.BOSS_H if h is None else h
+        lloc = LA.lever_location(hloc, slot)
+        m = L.tip_centre()
+        end = L.THICK + h if side > 0 else -h  # 突起の端面(レバーの単品の z)
+        c = lloc * Location((m.X, m.Y, end + side * BR.BALL_H))
+        o = lloc * Location((m.X, m.Y, end))
+        n = (c.position - o.position).normalized()
+        y = Vector(0, -1, 0)
+        lb = Location(Plane(origin=c.position, x_dir=y.cross(n), z_dir=n))
+        la = BV.location(valve)
+        oa, ob, rod = BV._link_shapes(la, lb)
+        a, b = np.array(list(la.position)), np.array(list(lb.position))
+        print(f"{name} link: rotor-side ball {np.round(a, 3).tolist()}, lever-side ball {np.round(b, 3).tolist()}, A-B {np.linalg.norm(b - a):.3f}, "
+              f"rod {np.linalg.norm(b - a) - 2 * BR.ROD_END:.3f}")
+        out.update({f"{valve}_lever_bearing_ball": la * BR.bearing(), f"{valve}_lever_bearing_outer": oa,
+                    f"{name}_bearing_ball": lb * BR.bearing(), f"{name}_bearing_outer": ob, f"{name}_link_rod": rod})
     return out
 
 
@@ -1059,8 +1138,14 @@ def build(rot_pos: float = 0.0):
     if SHOW_LEVER4_LINE:
         parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
     if SHOW_LEVER4_LINE:
-        parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+        parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_KEY_TUBE_OD, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+        parts.append(("lever4_key_tube", _cached("lever4_key_tube", _b_lever4_key_tube, [LEVER4_KEY_TUBE_OD, LEVER4_KEY_TUBE_ID, LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK,
+                                                                                    LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY])))
         parts.append(("lever4_finger_plate", _cached("lever4_finger_plate", _b_lever4_finger_plate, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_HOLDER_SHIFT, V4_X, V4_Y])))
+    if SHOW_ROTORS123:
+        parts += list(_cached("rotors123", _b_rotors123).items())
+    if SHOW_LEVER123_LINKS:
+        parts += list(_cached("lever123_links", _b_lever123_links, [LEVER_ARM, LEVER_ON, LEVER_BASE_BAR_L]).items())
     if SHOW_LEVER4_LINK:
         parts += list(_cached("lever4_link", _b_lever4_link, [V4_NOTCH_DIR_WORLD, V4_X, V4_Y, V4_Z, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, LEVER4_LINE_202611, LEVER1_SHIFT_202611,
                                                            LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_SHIFT, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY,
