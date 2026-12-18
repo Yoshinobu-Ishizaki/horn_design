@@ -35,6 +35,8 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
+from pathlib import Path
 
 TAPER_DEG = 1.73
 R_P = 14.0  # 口の平面(z = 0)での、ケースの内面(= ローターの外面)の半径(17 → 20 → 16.5 → 14、2026-12-13: 隣の管の間の肉 1.2)
@@ -60,6 +62,9 @@ PASS_H = R_P - PASS_DEPTH  # 弦の芯線の、中心からの距離(9)
 STUB_LEN = 4.5  # 表示用の枝管の、ケースの外面(R_OUT)から先の長さ(14 → 4 → 4.5、2026-12-13: 桂を 4 差し込み、桂の端面とケースの間に 0.5。いちばん短いのは上下 z = ±6.4 の線)
 
 SHAFT_LEN = 22.5  # レバー側の軸: ボスの上面(ローターの端面)から先の長さ
+NOTCH_DIST, NOTCH_LEN = 2.5, 10.0  # レバー側の軸のかまぼこ型の切り欠き(2026-12-18 ユーザー指示): 平らな面の中心からの距離、軸の先端からの長さ
+REVOLVER_OVER = 0.5  # 回転子が軸の先端より外へ出る長さ(202611: 先端 68.5、回転子の端 69)
+NOTCH_DIR = 180.0  # かまぼこの円弧の向き(単品の座標、回転 0° で +X からの角度)。組立(V4_ROT 150°)で +X から −30°(valve_layout.V4_NOTCH_DIR_WORLD)
 SHAFT2_L, SHAFT2_D_MIN = 11.0, 6.8  # 蓋の側の軸: 長さ(先端 z 20。蓋のボスの穴に入る。一時 6 にしたが、蓋にボスを付けて 11 に戻した 2026-12-13)、先端の径
 
 CAP_OD = 34.0  # 38.6 → 46 → 38.6 → 33.2 → 34(2026-12-13。ケースの外径 + 2)
@@ -140,8 +145,9 @@ def passages(rot: float = 0.0):
     return out
 
 
-def rotor(rot: float = 0.0):
-    from build123d import Align, Cone, Pos
+def rotor(rot: float = 0.0, notch_dir: float | None = None):
+    """notch_dir: レバー側の軸の切り欠きの、円弧の向き(単品の座標、回転 0° で)。既定は NOTCH_DIR。ローターと一緒に rot だけ回る。"""
+    from build123d import Align, Box, Cone, Pos, Rot
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     t = tan_t()
@@ -150,9 +156,50 @@ def rotor(rot: float = 0.0):
     body = body + Pos(0, 0, Z0 - SHAFT_LEN) * Cone(r_root - SHAFT_LEN * t, r_root, SHAFT_LEN, align=al)  # レバー側の軸
     rb = SHAFT2_D_MIN / 2
     body = body + Pos(0, 0, Z1) * Cone(rb + SHAFT2_L * t, rb, SHAFT2_L, align=al)  # 蓋の側の軸
+    # レバー側の軸のかまぼこ型の切り欠き(2026-12-18): 円弧の向きと反対の側を、中心から NOTCH_DIST の平面の外側で、先端から NOTCH_LEN の範囲を切り落とす
+    a = (NOTCH_DIR if notch_dir is None else notch_dir) + rot
+    w = 2 * R_NECK_HOLE + 2
+    z_tip = Z0 - SHAFT_LEN
+    # さらに直交方向の二面(円弧の向きから ±90° を法線とする両側、同じ距離・長さ。2026-12-18 ユーザー指示。第 1〜3 の軸の 3 面のカットと同じ作り)
+    for da in (180.0, 90.0, -90.0):
+        body = body - Pos(0, 0, z_tip - 1) * Rot(0, 0, a + da) * Pos(NOTCH_DIST + w / 2, 0, 0) * Box(w, 2 * w, NOTCH_LEN + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for p in passages(rot):
         body = body - p
     return body.solids()[0] if len(body.solids()) == 1 else body
+
+
+def revolver(rot: float = 0.0, notch_dir: float | None = None):
+    """第 4 の回転子(2026-12-18 ユーザー指示「第4の回転子を組み込む」)。形は model202611 の第 4 の回転子(cad/rotor/ocp/revolver.py の
+    revolver(opposite=True))と同じ寸法: 中央の円筒 ⌀OD 11、腕の先の円筒 ⌀6(軸から 9)とブリッジ(幅 6)を円弧の向きとその反対に、
+    足(⌀4、長さ 7)は円弧の向きの腕の下で軸から 10、腕の先の円筒は外側の面を 0.5 高く(ボス)。
+    向きは -Z 側の軸に合わせて 202611(+Z 側の軸)を Z で反転: 回転子は切り欠きの範囲(先端から NOTCH_LEN)と先端の外 0.5、
+    足はローターの側(+Z)へ、ボスは先端の側(-Z)へ。腕は切り欠きの円弧(丸い部分)の向き(202611 と同じ関係)。
+    中の穴はローターの軸と同じ形(テーパを先端の外へ延長、3 面のカットも同じ面)。ローターと一緒に rot だけ回る。"""
+    from build123d import Align, Box, Cone, Cylinder, Pos, Rot
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/rotor/ocp"))
+    import revolver as RV
+
+    a = (NOTCH_DIR if notch_dir is None else notch_dir) + rot
+    t = tan_t()
+    z_tip = Z0 - SHAFT_LEN
+    z_lo, z_hi = z_tip - REVOLVER_OVER, z_tip + NOTCH_LEN
+    h = z_hi - z_lo
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    out = Pos(0, 0, z_lo) * Cylinder(RV.OD / 2, h, align=al)
+    for da in (0.0, 180.0):
+        out = out + Pos(0, 0, z_lo) * Rot(0, 0, a + da) * Box(RV.PIN_DIST, RV.BRIDGE_W, h, align=(Align.MIN, Align.CENTER, Align.MIN))
+        out = out + Pos(0, 0, z_lo - RV.PIN_RAISE) * Rot(0, 0, a + da) * Pos(RV.PIN_DIST, 0, 0) * Cylinder(RV.PIN_R, h + RV.PIN_RAISE, align=al)
+    # 中の穴: 軸のテーパを先端の外へ延ばした円錐から、軸の 3 面のカットを除いた形
+    r_root = R_NECK_HOLE
+    r_at = lambda z: r_root - (Z0 - z) * t  # noqa: E731
+    hole = Pos(0, 0, z_lo - 2) * Cone(r_at(z_lo - 2), r_at(z_hi + 2), z_hi - z_lo + 4, align=al)
+    w = 2 * R_NECK_HOLE + 2
+    for da in (180.0, 90.0, -90.0):
+        hole = hole - Pos(0, 0, z_lo - 3) * Rot(0, 0, a + da) * Pos(NOTCH_DIST + w / 2, 0, 0) * Box(w, 2 * w, h + 6, align=al)
+    out = out - hole
+    out = out + Pos(0, 0, z_hi) * Rot(0, 0, a) * Pos(RV.FOOT_DIST, 0, 0) * Cylinder(RV.FOOT_D / 2, RV.FOOT_L, align=al)  # 足(+Z、ローターの側へ)
+    return out.solids()[0] if len(out.solids()) == 1 else out
 
 
 def cap():

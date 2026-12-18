@@ -39,6 +39,7 @@ TOWARD_V1 = math.degrees(math.atan2(0.0 - V4_Y, V1_X - V4_X))  # 第 4 から第
 # 口の 1 組(向かい合う 2 つ)が X 軸を向き、吹込管から入って B♭ 管へ抜ける口(B♭ 入口)が -X を向いて第 3 の B♭ 側に入る(2026-12-13 ユーザー指示)。
 # → V4_ROT = 180 − 30 = 150。X 軸を向く組は B♭ 入口(180°)と B♭ 出口(0°)。
 V4_ROT = 180.0 - V4.PORTS["bb_in"]
+V4_NOTCH_DIR_WORLD = -30.0  # 第 4 ローターのレバー側の軸のかまぼこ型の切り欠き: 円弧の向き(組立の +X から、B♭ の位置で。2026-12-18 ユーザー指示)
 
 
 # 第 4 の口の番号(2026-12-13 ユーザー指示): +X を向く口が 1、そこから反時計回りに 2, 3, …, 6。
@@ -363,7 +364,7 @@ def _valves123() -> dict:
 def _valve4(rot_pos: float) -> dict:
     T = v4_transform()
     c, _ = V4.case()
-    out = {"valve4_case": T * c, "valve4_rotor": T * V4.rotor(rot_pos), "valve4_cap": T * V4.cap()}
+    out = {"valve4_case": T * c, "valve4_rotor": T * V4.rotor(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_revolver": T * V4.revolver(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_cap": T * V4.cap()}
     no_of = {v: k for k, v in PORT_NO.items()}
     for n, s in V4.stubs().items():
         i = no_of[n]
@@ -479,6 +480,7 @@ def valve_joints() -> dict:
 
 SHOW_LEVER4_HOLDER = True  # 第 4 レバーホルダ(2026-12-17 ユーザー指示「第4レバーのホルダーを設計します。…V4の5番ポート、F管1につながる桂の−Z側に置きます」)
 LEVER4_HOLDER_BACK = 4.0  # コの字の背面(底の板の外面)から開いた側へ 4 の位置を、桂(L16)の幅の中央にそろえる(2026-12-18 ユーザー指示)。それまで: 本体の中央を真下 → 3.7 → 4 → 内側の面を中心に → +1
+LEVER4_HOLDER_SHIFT = 2.0  # ホルダ(掴む部分も)を桂の管軸に沿って V4 から離れる向き(F管1 の側)へ動かす量(2026-12-18 ユーザー指示: 4 → 2)
 LEVER4_HOLDER_DZ = -1.0  # 上面を桂の下端から下げる量(2026-12-18 ユーザー指示「Zを1mm下げる」→「Zは3mm下げる」→「ホルダのZを2mm上げる」)
 LEVER4_GRIP_W, LEVER4_GRIP_T = 8.0, 8.0  # 掴む部分の正方形: 横の幅(ホルダの奥行きと同じ向き)・桂の軸方向の厚さ
 LEVER4_GRIP = True  # ホルダの +Z 側の、桂を掴む部分(正方形 8 × 8 を押し出して桂の外面で切る。2026-12-18 に lever_base の C から変更)
@@ -504,13 +506,143 @@ def lever4_plane_z():
     return float(p[2] - FE.OD / 2 + LEVER4_HOLDER_DZ - (L4H.GAP / 2 + L4H.T))
 
 
+LEVER4_ARC_R = 5.0  # 指板の直線から曲がる円弧の半径(2026-12-18 ユーザー指示「円弧はR10程度はほしい」→ 同日「平面内Rを小さくして指板側の直線量を増やす」で 5)
+LEVER4_DOWN_R = 10.0  # 最後の直線(E へ)を、それを含む鉛直の面の中で −Z へ 90° 曲げる円弧の半径。曲がりの終わりは E の真下(2026-12-18 ユーザー指示)
+# −Z へ曲げた先の直線: 2(2026-12-18 ユーザー指示「2mm程度」)→ 端を第 4 の回転子の、足と反対(ボス側)の端面の高さにそろえる(同日ユーザー指示)
+
+
+def lever4_end_z():
+    """第 4 レバーの −Z の端の z = 第 4 の回転子のボス側の端面(V4.revolver の z_lo)のワールドの z。"""
+    return V4_Z + V4.Z0 - V4.SHAFT_LEN - V4.REVOLVER_OVER
+LEVER4_ROD_D = 4.0  # 第 4 レバーの丸棒の径(芯線に沿ってスイープ。2026-12-18 ユーザー指示「φ4でスイープ」)
+LEVER4_PASS = 2.5  # 芯線がホルダの軸(R4 の中心)の +Y 側を通る距離(2026-12-18 ユーザー指示)
+
+
+def lever4_pivot_xy():
+    """第 4 レバーホルダの軸(R4 の中心)の XY(_b_lever4_holder の pv と同じ決め方)。"""
+    import numpy as np
+
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    import lever4_holder as L4H
+
+    p, t = valve_joints()[LEVER4_HOLDER_JOINT]
+    t = np.array([t[0], t[1]]) / np.hypot(t[0], t[1])
+    L = VALVE_FERRULE_L_BY.get(LEVER4_HOLDER_JOINT, VALVE_FERRULE_L)
+    o = np.array([p[0], p[1]]) + (L / 2 - VALVE_FERRULE_OVER - LEVER4_HOLDER_BACK + LEVER4_HOLDER_SHIFT) * t
+    return o + L4H.HEIGHT * t
+
+
+def lever4_path():
+    """第 4 レバーの芯線(平面図、z = lever4_plane_z())。2026-12-18 ユーザー指示:
+    ピンクの直線(指板の直線。先端はそのまま、−Y 側は短くしてよい)→ 円弧 R LEVER4_ARC_R(反時計回り)→ 直線 → 終点 E = (V4_X, 軸の y)。
+    芯線はホルダの軸の +Y 側を LEVER4_PASS だけ離れて通る: 円弧が軸まわりの半径 LEVER4_PASS の円に外から接する(円弧の中心が軸から R + PASS)
+    ように、E を通る最後の直線の向きを二分法で決める。返り値: 先端 A、円弧の始点 T1、円弧の中心 Ce、円弧の終点 T2、終点 E、軸 C(すべて XY)。"""
+    import numpy as np
+
+    C = lever4_pivot_xy()
+    A = np.array(LEVER4_LINE_202611[0]) + LEVER1_SHIFT_202611
+    B = np.array(LEVER4_LINE_202611[1]) + LEVER1_SHIFT_202611
+    v = (B - A) / np.linalg.norm(B - A)
+    n = np.array([-v[1], v[0]])  # 反時計回りの円弧の中心の側
+    E = np.array([V4_X, C[1]])
+    R = LEVER4_ARC_R
+
+    def geo(phi):
+        w = np.array([math.cos(phi), math.sin(phi)])  # 最後の直線の向き(E へ)
+        s, _ = np.linalg.solve(np.array([v, -w]).T, E - A)
+        corner = A + s * v
+        k = R * math.tan(math.acos(np.clip(v @ w, -1.0, 1.0)) / 2)
+        T1, T2 = corner - k * v, corner + k * w
+        return T1, T1 + R * n, T2
+
+    f = lambda phi: np.linalg.norm(geo(phi)[1] - C) - (R + LEVER4_PASS)  # noqa: E731
+    lo, hi = math.radians(-60.0), math.radians(0.0)
+    if f(lo) * f(hi) > 0:
+        raise ValueError("lever 4 path: no direction gives the pass distance")
+    for _ in range(80):
+        m = (lo + hi) / 2
+        lo, hi = (lo, m) if f(lo) * f(m) <= 0 else (m, hi)
+    T1, Ce, T2 = geo((lo + hi) / 2)
+    if (T1 - A) @ v <= 0 or (E - T2) @ (E - T2) <= 0:
+        raise ValueError("lever 4 path: the arc does not fit between the finger plate tip and E")
+    return A, T1, Ce, T2, E, C
+
+
 def _b_lever4_line():
-    from build123d import Edge, Vector
+    import numpy as np
+    from build123d import Edge, Vector, Wire
 
     z = lever4_plane_z()
-    a, b = [Vector(x + LEVER1_SHIFT_202611[0], y + LEVER1_SHIFT_202611[1], z) for x, y in LEVER4_LINE_202611]
-    print(f"lever 4 line (finger plate straight): tip ({a.X:.3f}, {a.Y:.3f}) -> ({b.X:.3f}, {b.Y:.3f}) at z {z:.3f} (holder groove centre), length {(a - b).length:.3f}")
-    return Edge.make_line(a, b)
+    A, T1, Ce, T2, E, C = lever4_path()
+    V = lambda q: Vector(float(q[0]), float(q[1]), z)  # noqa: E731
+    mid = Ce + LEVER4_ARC_R * ((T1 + T2) / 2 - Ce) / np.linalg.norm((T1 + T2) / 2 - Ce)
+    d = (E - T2) / np.linalg.norm(E - T2)
+    rd = LEVER4_DOWN_R
+    if np.linalg.norm(E - T2) < rd:
+        raise ValueError("lever 4 path: the last straight is shorter than the down-bend radius")
+    S = E - rd * d  # 鉛直の曲がりの始まり(残りの直線の終わり)
+    cd = Vector(float(S[0]), float(S[1]), z - rd)  # 曲がりの中心
+    md = cd + Vector(float(d[0]), float(d[1]), 0) * (rd * math.sqrt(0.5)) + Vector(0, 0, rd * math.sqrt(0.5))
+    Dn = Vector(float(E[0]), float(E[1]), z - rd)  # 曲がりの終わり(E の真下、−Z を向く)
+    edges = [Edge.make_line(V(A), V(T1)), Edge.make_three_point_arc(V(T1), V(mid), V(T2))]
+    if np.linalg.norm(S - T2) > 1e-6:
+        edges.append(Edge.make_line(V(T2), V(S)))
+    edges.append(Edge.make_three_point_arc(V(S), md, Dn))
+    down = Dn.Z - lever4_end_z()  # −Z を向いた先の直線の長さ
+    Dl = Dn - Vector(0, 0, down)
+    if down > 1e-6:
+        edges.append(Edge.make_line(Dn, Dl))
+    w = Wire(edges)
+    a0, a1 = (math.degrees(math.atan2(*(q - Ce)[::-1])) for q in (T1, T2))
+    near = C + LEVER4_PASS * (Ce - C) / np.linalg.norm(Ce - C)
+    print(f"lever 4 line at z {z:.3f}: finger-plate straight ({A[0]:.3f}, {A[1]:.3f}) -> ({T1[0]:.3f}, {T1[1]:.3f}) length {np.linalg.norm(T1 - A):.3f} "
+          f"(was {np.linalg.norm(np.subtract(*LEVER4_LINE_202611)):.3f}); arc R {LEVER4_ARC_R:g} centre ({Ce[0]:.3f}, {Ce[1]:.3f}) {a0:.2f} -> {a1:.2f} deg, "
+          f"passes {LEVER4_PASS:g} from the holder axis ({C[0]:.3f}, {C[1]:.3f}) at ({near[0]:.3f}, {near[1]:.3f}); "
+          f"straight ({T2[0]:.3f}, {T2[1]:.3f}) -> ({S[0]:.3f}, {S[1]:.3f}) length {np.linalg.norm(S - T2):.3f} (toward E ({E[0]:.3f}, {E[1]:.3f}), "
+          f"direction {math.degrees(math.atan2(*(E - T2)[::-1])):.3f} deg from +X); down-bend R {rd:g} in the vertical plane of that straight -> "
+          f"({Dn.X:.3f}, {Dn.Y:.3f}, {Dn.Z:.3f}) facing -Z, then straight {down:.3f} -> ({Dl.X:.3f}, {Dl.Y:.3f}, {Dl.Z:.3f}); total {w.length:.3f}")
+    return w
+
+
+def _b_lever4_rod():
+    """第 4 レバーの丸棒: 芯線(_b_lever4_line)に沿って ⌀LEVER4_ROD_D の円をスイープ(先端の面は芯線に直交)。"""
+    from build123d import Circle, Plane, sweep
+
+    w = _b_lever4_line()
+    e0 = w.edges()[0]
+    prof = Plane(origin=e0 @ 0, z_dir=e0 % 0) * Circle(LEVER4_ROD_D / 2)
+    s = sweep(prof, path=w, transition=__import__("build123d").Transition.RIGHT)
+    L4 = _lever4_202611()
+    s = s - L4.tip_cut(w)  # +Y 側の先端の斜めのカット(202611 と同じ: 芯線に 20°、先端で残り 0.5、X の小さい側を取る)
+    s = s.solids()[0] if len(s.solids()) == 1 else s
+    print(f"lever 4 rod: D {LEVER4_ROD_D:g} swept along the centreline ({w.length:.3f}), tip cut {L4.TIP_ANGLE:g} deg / {L4.TIP_T:g}, valid {s.is_valid}, volume {s.volume:.3f}")
+    return s
+
+
+def _lever4_202611():
+    sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+    import lever4 as L4
+
+    return L4
+
+
+def _b_lever4_finger_plate():
+    """第 4 指板(+Y 側)。形は 202611(cad/lever/ocp/lever4.finger_plate: 長円 25 × 14 を ⌀30 の円筒面に貼って板厚 1.5、丸棒の +X 側に接する)。
+    位置(2026-12-18 ユーザー指示「直線部のみに指板が乗るように、板の位置を+Y側へずらす」): 202611 と同じく、直線と円弧の継ぎ目から
+    FP_GAP = 1 の所から +Y 側へ FP_L = 25(指板の先端は丸棒の先端より 26 − 直線 だけ先)。それまでは丸棒の先端と指板の先端の差を 202611 と同じ 8 に。"""
+    import numpy as np
+    from build123d import Edge, Vector, Wire
+
+    L4 = _lever4_202611()
+    z = lever4_plane_z()
+    A, T1, *_ = lever4_path()
+    j = T1
+    fp, _ = L4.finger_plate(Wire([Edge.make_line(Vector(float(A[0]), float(A[1]), z), Vector(float(j[0]), float(j[1]), z))]))
+    sl = float(np.linalg.norm(T1 - A))
+    lo = sl - L4.FP_GAP  # 指板の低い側の端の、先端から直線に沿った距離
+    print(f"lever 4 finger plate: {L4.FP_L:g} x {L4.FP_W:g} on D {L4.FP_CYL_D:g}, t {L4.FP_T:g}; tip {L4.FP_GAP + L4.FP_L - sl:.3f} beyond the rod tip, "
+          f"low end {lo:.3f} from the rod tip along the straight (the straight is {np.linalg.norm(T1 - A):.3f}); valid {fp.is_valid}")
+    return fp
 
 
 def _b_lever4_holder():
@@ -532,13 +664,13 @@ def _b_lever4_holder():
     z_top = p[2] - FE.OD / 2 + LEVER4_HOLDER_DZ
     zc = z_top - (L4H.GAP / 2 + L4H.T)
     L = VALVE_FERRULE_L_BY.get(LEVER4_HOLDER_JOINT, VALVE_FERRULE_L)
-    o = np.array([p[0], p[1], zc]) + (L / 2 - VALVE_FERRULE_OVER - LEVER4_HOLDER_BACK) * t  # 単品の y = 0(背面)。桂の中央は継ぎ目 + (L/2 − OVER)
+    o = np.array([p[0], p[1], zc]) + (L / 2 - VALVE_FERRULE_OVER - LEVER4_HOLDER_BACK + LEVER4_HOLDER_SHIFT) * t  # 単品の y = 0(背面)。桂の中央は継ぎ目 + (L/2 − OVER)
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(*np.cross(t, [0.0, 0.0, 1.0])), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder()
     if LEVER4_GRIP:  # 桂を掴む部分(2026-12-18 ユーザー指示でデザイン変更: Z 方向で見て幅 8・桂の軸方向の厚さ 8 の正方形を、ホルダの上面から +Z へ押し出し、桂の外面で切り取る)
         from build123d import Align, Box, Cylinder
 
         sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
-        fc = np.array(p, float) + (L / 2 - VALVE_FERRULE_OVER) * t  # 桂の中央
+        fc = np.array(p, float) + (L / 2 - VALVE_FERRULE_OVER + LEVER4_HOLDER_SHIFT) * t  # 掴む部分の中央(桂の中央から LEVER4_HOLDER_SHIFT)
         hgt = fc[2] - z_top  # 上面から桂の中心の高さまで押し出せば、その上は桂の中(切り取られる)
         side = np.cross(t, [0.0, 0.0, 1.0])
         bl = Location(Plane(origin=Vector(fc[0], fc[1], z_top), x_dir=Vector(*side), z_dir=Vector(0, 0, 1)))
@@ -548,7 +680,7 @@ def _b_lever4_holder():
         h = h + g
         h = h.solids()[0] if len(h.solids()) == 1 else h
         zs = fc[2] - np.sqrt((FE.OD / 2) ** 2 - (LEVER4_GRIP_W / 2) ** 2)
-        print(f"lever 4 grip: square {LEVER4_GRIP_W:g} (across) x {LEVER4_GRIP_T:g} (along the ferrule) centred on the ferrule centre {np.round(fc, 3).tolist()}, "
+        print(f"lever 4 grip: square {LEVER4_GRIP_W:g} (across) x {LEVER4_GRIP_T:g} (along the ferrule) centred at {np.round(fc, 3).tolist()} (ferrule centre + {LEVER4_HOLDER_SHIFT:g} along the ferrule), "
               f"from the holder top z {z_top:.3f} up, cut by the ferrule surface (D {FE.OD:g}): bottom of the cut z {fc[2] - FE.OD / 2:.3f} at the middle, "
               f"{zs:.3f} at the sides; grip volume {g.volume:.3f}; joined: {len(h.solids())} solid(s)")
     pv = o + L4H.HEIGHT * t
@@ -865,7 +997,7 @@ def build(rot_pos: float = 0.0):
     from functools import partial
 
     parts = list(_cached("valves123", _valves123).items())
-    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos]).items())
+    parts += list(_cached("valve4", partial(_b_valve4, rot_pos), [rot_pos, V4_NOTCH_DIR_WORLD, V4.NOTCH_DIST, V4.NOTCH_LEN, V4.REVOLVER_OVER]).items())
     # 呼び名(2026-12-13 ユーザー指示): B♭ 管 1・2・3、B♭ 抜差頭、F 管 1(第 4 の 3 番 → 第 3 の 1 階左)
     for name, fn in (("bb_tube_3", "v4_to_v3_bb"), ("f_tube_1", "v4_to_v3_f"), ("bb_tube_2", "v1_bb_out_elbow"), ("bb_tube_1", "bb_tube_1")):
         parts.append((name, _cached(name, partial(_b_tube, fn))))
@@ -876,9 +1008,12 @@ def build(rot_pos: float = 0.0):
     if SHOW_VALVE_FERRULES:
         parts += list(_cached("valve_ferrules", _b_valve_ferrules).items())
     if SHOW_LEVER4_LINE:
-        parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT])))
+        parts.append(("lever4_line", _cached("lever4_line", _b_lever4_line, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+    if SHOW_LEVER4_LINE:
+        parts.append(("lever4_rod", _cached("lever4_rod", _b_lever4_rod, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_DOWN_R, LEVER4_ROD_D, LEVER4_HOLDER_SHIFT, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, V4_Z, V4_X, V4_Y])))
+        parts.append(("lever4_finger_plate", _cached("lever4_finger_plate", _b_lever4_finger_plate, [LEVER4_LINE_202611, LEVER1_SHIFT_202611, LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_ARC_R, LEVER4_PASS, LEVER4_HOLDER_SHIFT, V4_X, V4_Y])))
     if SHOW_LEVER4_HOLDER:
-        parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
+        parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     parts += bell_parts()
     if SHOW_BRANCH2 == "ends":  # 芯線の両端の直線だけ(2026-12-17 ユーザー指示)
         import tubes
