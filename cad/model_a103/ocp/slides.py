@@ -9,7 +9,7 @@
 中管は主管頭平面(bow_plane.py、z = A·y + B)の上に X 方向に置く。y は 0.5 単位、長さは暫定 INNER_LEN、頭の側の端を写真の管の端にそろえる。
 写真はスクラッチパッドだけ(リポジトリに入れない)。
 
-    uv run python cad/model_a103/ocp/valve_layout.py   # 全体と一緒に表示
+    uv run python cad/model_a103/ocp/model_a103.py   # 全体と一緒に表示
 """
 
 from __future__ import annotations
