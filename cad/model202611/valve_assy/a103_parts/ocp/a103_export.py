@@ -28,6 +28,9 @@ for _p in ("cad/lever/ocp", "cad/lever_holder/ocp", "cad/lever_base/ocp", "cad/l
 sys.path.append(str(ROOT / "cad/model202611/body_assy/mouthpipe/ocp"))  # mouthpipe_try(吹込管の内径)。後ろに足す(a103 の mouthpipe を隠さない)
 
 RISE_DEG = 20.0  # 構えた姿勢: 吹込管の入口の直線がマウスピースへ向かって 20° 上がる(2026-12-19 ユーザー指示)
+U_KEY_SHIFT = 0.0  # bb34 の U の臼: 一番低い所から曲がりの中央へ寄せる芯線の長さ(2026-12-19 ユーザー指示「Bb34の臼の位置をもう少し中央に寄せて見ては?」)
+LEVER_TUBE_DX = 12.0  # 水抜きの臼(V)からレバー管(孔)まで(a103 は 20)。2 つの水抜きで共通(2026-12-19 ユーザー指示「臼から孔まで12にします。Uの臼位置は今のママかえない。」)
+LEVER_LEN = 40.0  # 水抜きレバーの長さ(軸の円弧、a103 は 50)。幅 3 の腕の先だけを短くする(2026-12-19 ユーザー指示「水抜きレバーの長さを概ね40mmにする」「レバー長さは幅3mmのところで調整するのよ」)
 CORK_T = 4.0  # 水抜きのゴム(コルク)の厚さ: a103 の 3 から +1、皿もその分下げる(2026-12-19 ユーザー指示「水抜きゴムの厚さを1mm増やして高さを稼ぐ」)
 
 
@@ -43,7 +46,7 @@ def gravity(mp_centerline):
 
 def bb34_water_key(u_wall, u_cl, g, x_end, od):
     """bb34 の U に、吹込管と同じ水抜きを付ける。
-    位置: 一番低い所(重力 g の向きに一番進んだ芯線の点)。レバーは吹込管の水抜きと共通(レバー管の位置も a103 と同じ)、
+    位置: 一番低い所(重力 g の向きに一番進んだ芯線の点)。レバーは吹込管の水抜きと共通(レバー管の位置は臼から LEVER_TUBE_DX)、
     台の高さ(垂線 H)の違いは吹込管のゴムの厚さで合わせる(2026-12-19)。返り値: (台の高さ, 部品)。
     単独の姿勢: 原点 = その点、+X = 芯線の向き(レバーは −X、U の曲がりを枝管の側へ。XY で見て吹込管の水抜きと同じ側、2026-12-19 ユーザー指示「向きが逆」)、
     +Y = U の面の中で曲がりの内側(一番低い所では上)、水抜きの孔は −Y(曲がりの外側)。芯線は U の後に、x = X_END まで続く直管をつなぐ。
@@ -72,22 +75,23 @@ def bb34_water_key(u_wall, u_cl, g, x_end, od):
         return Location(Plane(origin=Vector(*pos(s)), x_dir=Vector(*x), z_dir=Vector(*np.cross(x, y)))).inverse()
 
     # 臼は一番低い所のまま。レバー(レバー管の位置 dx = a103 の LEVER_TUBE_DX)は吹込管の水抜きと共通、台の高さの違いはゴムの厚さで合わせる
-    # (2026-12-19 ユーザー指示「B34と吹込み管で水抜きのレバーの孔位置が共通でないのでは?」「レバー共通、ゴムであわせる。」。
+    # (2026-12-19 ユーザー指示「B34と吹込み管で水抜きのレバーの孔位置が共通でないのでは?」「レバー共通、ゴムであわせる。」「臼から孔まで12」。
     # 共通の dx では、どの dx でも U の台が高い: dx 6 で +0.25、dx 20 で +2.44)。U のゴムは CORK_T、吹込管のゴムを厚くしてそろえる(main)
-    dx = MA.LEVER_TUBE_DX
-    h = MA.base_height(w, u_wall, outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)[0]
-    yk = sgn * np.cross(nrm, tan(sL))
-    print(f"bb34 water key: gravity {np.round(g, 4).tolist()}, lowest point {np.round(pos(sL), 3).tolist()} at {sL:.3f} along the U (bend {s0:.3f}..{s1:.3f}); "
+    dx = LEVER_TUBE_DX
+    sk = sL - U_KEY_SHIFT  # 臼の位置: 一番低い所から曲がりの中央の側へ U_KEY_SHIFT
+    yk = sgn * np.cross(nrm, tan(sk))
+    h = MA.base_height(w, u_wall, outer_d=lambda _: od, key_s=sk, pose=pose(sk), lever_tube_dx=dx, cork_t=CORK_T)[0]
+    print(f"bb34 water key: gravity {np.round(g, 4).tolist()}, lowest point {np.round(pos(sL), 3).tolist()} at {sL:.3f} along the U, key at {sk:.3f} (shift {U_KEY_SHIFT:g}) (bend {s0:.3f}..{s1:.3f}); "
           f"lever tube dx {dx:g}, cork {CORK_T:g}, base height {h:.3f}, "
           f"nipple direction {np.round(-yk, 4).tolist()} ({math.degrees(math.acos(max(-1.0, min(1.0, float(-yk @ g))))):.2f} deg from gravity)")
-    return h, MA.assembly_on(w, u_wall, prefix="bb34_", outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)
+    return h, MA.assembly_on(w, u_wall, prefix="bb34_", outer_d=lambda _: od, key_s=sk, pose=pose(sk), lever_tube_dx=dx, cork_t=CORK_T, lever_len=LEVER_LEN)
 
 
 def mouthpipe_water_key(wall, cl, cork_t=None):
     """吹込管の水抜き: a103 と同じ作り・同じ決め方(芯線の平面を z = 0、入口の直線を +X から 10° にした姿勢で、太い端の側で接線が水平になる所)。"""
     import mouthpipe_assy as MA
 
-    return MA.assembly_on(cl, wall, cork_t=CORK_T if cork_t is None else cork_t)
+    return MA.assembly_on(cl, wall, cork_t=CORK_T if cork_t is None else cork_t, lever_len=LEVER_LEN, lever_tube_dx=LEVER_TUBE_DX)
 
 
 def lever_parts():
@@ -153,7 +157,7 @@ def main(folder: Path) -> None:
     out["bb34_U_wall"] = bk.pop("wall")
     out.update(bk)
     # 吹込管のゴムの厚さ: 台の高さが U と等しくなる厚さ(レバー・台は共通)
-    hm = lambda c: MA.base_height(mp_cl, mp_wall, cork_t=c)[0] - th  # noqa: E731
+    hm = lambda c: MA.base_height(mp_cl, mp_wall, cork_t=c, lever_tube_dx=LEVER_TUBE_DX)[0] - th  # noqa: E731
     lo, hi = CORK_T, CORK_T + 6.0
     fl, fh = hm(lo), hm(hi)
     if fl * fh > 0:

@@ -177,13 +177,47 @@ LEVER_R, LEVER_LEN = 100.0, 50.0  # レバーの腕の軸(2026-12-15 ユーザ�
 # 最初は R 57・長さ 40(P から −X へ 40 の吹込管の下の外形線に当てはめた最良 56.659 を丸めた)。同日、長さ 50、半径を約 1.5 倍で切りよく R 80 に、さらに R 100 に
 
 
-def lever_axis(w, y_apex):
+def lever_axis(w, y_apex, length=None):
     """水抜きレバーの腕の軸(water key lever axis): 皿の円錐の頂点 (P.X, y_apex) から始まる、z = 0 の平面の円弧。
-    中心は V の上(P.X, y_apex + LEVER_R)、始点の接線は水平で −X へ、長さ LEVER_LEN。"""
+    中心は V の上(P.X, y_apex + LEVER_R)、始点の接線は水平で −X へ、長さ LEVER_LEN(length を渡せばその長さ)。"""
     from build123d import CenterArc
 
     P, _ = point_p(w)
-    return CenterArc((P.X, y_apex + LEVER_R, 0.0), LEVER_R, -90.0, -np.degrees(LEVER_LEN / LEVER_R)).edge()
+    L = LEVER_LEN if length is None else length
+    return CenterArc((P.X, y_apex + LEVER_R, 0.0), LEVER_R, -90.0, -np.degrees(L / LEVER_R)).edge()
+
+
+def lever_len():
+    """形にするレバーの長さ(軸の円弧の長さ)。_SRC の lever_len で短くできる(2026-12-19、model202611:「水抜きレバーの長さを概ね40mmにする」
+    「レバー長さは幅3mmのところで調整するのよ」)。上の円弧・レバー管・台の高さは LEVER_LEN の形で決め、幅 3 の腕の先だけを短くする。"""
+    return LEVER_LEN if _SRC is None or _SRC.get("lever_len") is None else float(_SRC["lever_len"])
+
+
+def lever_shorten(w, ax, up, cu, ru):
+    """腕を幅 3 の所で短くする: 軸の円弧を lever_len() の長さに、上の円弧を、軸の円弧の新しい終点を通る半径の線(端面)までに切る。
+    返り値: (軸の円弧, 上の円弧)。lever_len() が LEVER_LEN なら、そのまま返す。"""
+    from build123d import ThreePointArc, Vector
+
+    if lever_len() == LEVER_LEN:
+        return ax, up
+    a0 = ax.position_at(0)
+    ax2 = lever_axis(w, a0.Y, lever_len())
+    E = np.array(tuple(ax2.position_at(1)))[:2]
+    c1 = np.array([a0.X, a0.Y + LEVER_R])
+    d = (E - c1) / np.linalg.norm(E - c1)
+    # c1 + k d が円 (cu, ru) の上: |c1 + k d − cu|² = ru²。2 つの解のうち、軸の円弧の少し内側(k ≈ LEVER_R − LEVER_TIP_T)に近い方
+    q = c1 - np.asarray(cu)
+    bq, cq = 2 * d @ q, q @ q - ru**2
+    ks = [(-bq + sg * np.sqrt(bq * bq - 4 * cq)) / 2 for sg in (1, -1)]
+    k = min(ks, key=lambda v: abs(v - (LEVER_R - LEVER_TIP_T)))
+    E1 = c1 + k * d
+    S = np.array(tuple(up.position_at(0)))[:2]
+    a_s, a_e = np.arctan2(*(S - cu)[::-1]), np.arctan2(*(E1 - cu)[::-1])
+    m = np.asarray(cu) + ru * np.array([np.cos(0.5 * (a_s + a_e)), np.sin(0.5 * (a_s + a_e))])
+    up2 = ThreePointArc(Vector(*S, 0), Vector(*m, 0), Vector(*E1, 0)).edge()
+    print(f"lever shortened at the 3 mm wide arm: axis {ax.length:.3f} -> {ax2.length:.3f}, upper arc {up.length:.3f} -> {up2.length:.3f}, "
+          f"end face {np.linalg.norm(E1 - E):.3f} wide (was {LEVER_TIP_T:g})")
+    return ax2, up2
 
 
 LEVER_TIP_T = 1.0  # 腕の左の端面での 2 本の円弧の距離(2026-12-15 ユーザー指示)
@@ -500,6 +534,8 @@ def assembly(open_=False):
           f"start ({a0.X:.3f}, {a0.Y:.3f}) tangent {tuple(round(v, 4) for v in ax.tangent_at(0))[:2]}, end ({a1.X:.3f}, {a1.Y:.3f})")
     parts.append(("water_key_lever_axis", ax))
     up, ru, cu = lever_upper_arc(d["mouthpipe_centerline"], ax, ub.max.Y)
+    ax, up = lever_shorten(d["mouthpipe_centerline"], ax, up, cu, ru)  # 幅 3 の腕の先だけ短くする(レバー管・台の高さは変えない)
+    parts = [(k, ax if k == "water_key_lever_axis" else v) for k, v in parts]
     u0, u1 = up.position_at(0), up.position_at(1)
     print(f"lever upper arc: R {ru:.3f}, centre ({cu[0]:.3f}, {cu[1]:.3f}), length {up.length:.3f}, start ({u0.X:.3f}, {u0.Y:.3f}), end ({u1.X:.3f}, {u1.Y:.3f}), "
           f"tip gap {(u1 - ax.position_at(1)).length:.3f}, start tangent {tuple(round(v, 4) for v in up.tangent_at(0))[:2]}")
