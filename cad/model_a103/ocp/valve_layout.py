@@ -461,7 +461,7 @@ def bb_slide_outers() -> dict:
 
 SHOW_V3_BB_SLIDE = True  # 第 3 ローターの B♭ 抜差(model202611 の cad/valves/ocp/valve3_bb3_slide.py と同じ: 頭管 b3bow・中管 68・外管・桂 6+6)。2026-12-17 ユーザー指示「Bb第3抜差しの外管を配置」
 V3_BB_INNER_SHORT = 10.0  # 第 3 の B♭ 抜差の中管を短くする量(外管はそのまま)。その長さのムダ管(中管と同じ径)を外管の奥(枝管側)に入れる(2026-12-17 ユーザー指示: 抜くとき頭管がベルスクリューに当たるので)
-V3_BB_SLIDE_PULL_CLEAR = 5.0  # 抜いた姿: 中管の先端が外管のつばの面から この値 外へ出る位置(2026-12-17 ユーザー指示「抜差しは外管端面と中管先端が5mm離れる位置に配置」)。None = valve3_bb3_slide の抜き量 d
+V3_BB_SLIDE_PULL_CLEAR = "in"  # "in": 差し込んだ姿 d = 0(2026-12-19 ユーザー指示)。それまで 5.0 = 抜いた姿: 中管の先端が外管のつばの面から この値 外へ出る位置(2026-12-17 ユーザー指示「抜差しは外管端面と中管先端が5mm離れる位置に配置」)。None = valve3_bb3_slide の抜き量 d
 
 
 SHOW_VALVE_FERRULES = True  # 植込組立の桂(L8、飾り線は両側、幅の中央を継ぎ目に)とレバー支持台(2026-12-17 ユーザー指示「植込組立のレベルになりますが、桂を配置します」「レバー支持台も配置します」)
@@ -1175,6 +1175,8 @@ def _b_v3_bb_slide():
     li = V3.L_TUBE - V3_BB_INNER_SHORT  # 中管の長さ(外管は V3.L_TUBE のときのまま)
     if V3_BB_SLIDE_PULL_CLEAR is None:  # ムダ管 + 隙間 + 中管の道のりは、中管 V3.L_TUBE のときと同じなので、抜き量も同じ
         d = S.solve_eq(S.required_extra(V3.CENTS_TOTAL) - S.required_extra(V3.CENTS_SLIDE2), bow_len, V3.L_TUBE)
+    elif V3_BB_SLIDE_PULL_CLEAR == "in":  # 差し込んだ姿(2026-12-19 ユーザー指示「Bb第3抜差しも差し込んで」)
+        d = 0.0
     else:  # d = 0 で中管の先端はつばの面から 中管 − 桂の中管側 だけ奥
         d = li - S.FER6 + V3_BB_SLIDE_PULL_CLEAR
     x_c = VALVES[V3.VALVE]
@@ -1195,6 +1197,7 @@ def _b_slides():
 
 
 SHOW_MOUTHPIPE_ASSY = True  # 吹込管組立(2026-12-17 ユーザー指示「吹込み管組立のレベルで、補強管、吹込み桂、吹込み補強板を配置」「水抜きも表示する」)
+SHOW_MOUTHPIECE = True  # マウスピース D176L28T45 を吹込管の入口に(2026-12-19 ユーザー指示)
 SHOW_MOUTHPIPE_STAY = True  # 吹込管(補強管)とベルの間の支柱(2026-12-17 ユーザー指示)
 
 
@@ -1352,6 +1355,30 @@ def _b_mouthpipe_centerline():
     import mouthpipe
 
     return mouthpipe.centerline()[0]
+
+
+def _b_mouthpiece(w):
+    """マウスピース D176L28T45(cad/mouthpiece)を吹込管の入口に差し込む(2026-12-19 ユーザー指示「マウスピースを組み込む」)。
+    model202611 の mouthpiece_place.hook と同じ置き方: 軸(リム → 出口、ローカル +Z)は入口の芯線の向きの逆、差込 INSERT_L 18 で
+    ローカルの z = MP_LEN − INSERT_L が入口の面に来る(シャンクの外径はそこで吹込管の入口の内径と同じ)。"""
+    from build123d import Location, Plane, Vector
+
+    sys.path.insert(0, str(ROOT / "cad/mouthpiece/ocp"))
+    import D176L28T45 as MPC
+
+    with _mp202611_path():
+        import mouthpipe_try as MT
+    if abs(MPC.INSERT_L - MT.SHANK_LEN) > 1e-9 or abs(MPC.RECEIVER_D - MT.SHANK_IN) > 1e-9 or abs(MPC.SHANK_TAPER - MT.SHANK_TAPER) > 1e-9:
+        raise ValueError("mouthpiece shank and mouthpipe receiver disagree (INSERT_L / RECEIVER_D / SHANK_TAPER)")
+    q, t = w.position_at(1.0), w.tangent_at(1.0)
+    t = Vector(t.X, t.Y, t.Z).normalized()
+    z_in = MPC.C.MP_LEN - MPC.INSERT_L
+    origin = Vector(q) + t * z_in  # リムの端面の中心
+    solid, *_ = MPC.build()
+    mp = Location(Plane(origin=origin, z_dir=-t)) * solid
+    print(f"mouthpiece {MPC.NAME}: entry {[round(v, 3) for v in q]}, rim centre {[round(v, 3) for v in origin]}, "
+          f"axis (rim -> exit) {[round(-v, 5) for v in t]}, insert {MPC.INSERT_L:g}, protrudes {z_in:g}; valid {mp.is_valid}, volume {mp.volume:.1f}")
+    return mp
 
 
 def _b_mouthpipe_tube():
@@ -1884,6 +1911,9 @@ def build(rot_pos: float | None = None):
         w = dict(parts)["mouthpipe_centerline"]
         mp = _cached("mouthpipe_sleeve", lambda: _b_mouthpipe_sleeve(w), key)
         parts += list(mp.items())
+        if SHOW_MOUTHPIECE:
+            mpc = ROOT / "cad/mouthpiece/ocp/D176L28T45.py"
+            parts.append(("mouthpiece", _cached("mouthpiece", lambda: _b_mouthpiece(w), key + [(mpc.name, mpc.stat().st_mtime_ns)])))
         wk = _cached("water_key", _b_water_key, key)
         # 補強板は、表示する吹込管(水抜きの穴をあけた壁)の外面から作る(内面がその外面と同じ曲面になる)
         parts.append(("mouthpipe_plate", _cached("mouthpipe_plate", lambda: _b_mouthpipe_plate(w, wk["mouthpipe_wall"]), key + [MP_PLATE_THICK_EXT, "outer_shell_wk2"])))
@@ -1996,7 +2026,7 @@ def main():
                 print(f"  ferrule {i} to {m}: gap {f.distance_to(d[m]):.3f}, overlap {x.volume if x is not None else 0:.3f}")
         near = sorted((k.distance_to(s), m) for m, s in parts if m != f"valve4_knuckle_{i}_{n}" and m not in ("valve4_rotor",))[:3]
         print(f"knuckle {i} ({n}): twist {phi:.3f}, valid {k.is_valid}; nearest {[(m, round(x, 3)) for x, m in near]}")
-    col = ["#303030" if "stopper_rubber" in n else "#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#ff00ff" if n == "lever4_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
+    col = ["#303030" if "stopper_rubber" in n else "#c8c8d0" if n == "mouthpiece" else "#ff4040" if n == "mouthpipe_entry_rim_line" else "#c0c0c0" if n == "bell_rim_wire" else "#ff00ff" if n == "lever4_line" else "#d4a84a" if n.startswith("bell03") else "#e0c070" if "_ferrule_" in n else "#c8a040" if n.endswith("_case") else "#4080d0" if n.endswith("rotor") else "#c0c0c8" if n.endswith("cap") else "#d8b860" for n, _ in parts]
     show(*[s for _, s in parts], names=[n for n, _ in parts], colors=col, reset_camera=Camera.KEEP)
 
 
