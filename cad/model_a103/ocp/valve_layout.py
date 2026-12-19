@@ -349,6 +349,19 @@ def _cached(tag: str, fn, params=()):
     return cached(f"a103_{tag}", list(params), __file__, fn)
 
 
+def bore_cone(bore_r, z0, z1):
+    """植込の内面(= ローターの外面)のテーパの円錐(Z 軸、z0〜z1、半径 bore_r(z))。枝管の、内面より内側へ飛び出した分を切り取る型
+    (2026-12-19 ユーザー指示「植込(valve)の内面に飛び出している枝管をロータ径に対応した円錐で切り取る」)。"""
+    from build123d import Align, Cone, Pos
+
+    return Pos(0, 0, z0) * Cone(bore_r(z0), bore_r(z1), z1 - z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def _cut(shape, tool):
+    out = shape - tool
+    return out.solids()[0] if len(out.solids()) == 1 else out
+
+
 def _valves123() -> dict:
     import valve_row as VR  # model202611 の植込の並び(cad/valves)
 
@@ -358,6 +371,12 @@ def _valves123() -> dict:
         out[f"{name}_case"] = case
         if name in LEFT_TO_PLUS_Y:
             ks = [left_knuckle_plus_y(VR.VALVES[name], n) if n.endswith("_45") else k for n, k in zip(names, ks)]
+        sys.path.insert(0, str(ROOT / "cad/rotor/ocp"))
+        import rotor as RO
+        from build123d import Pos
+
+        cone = Pos(VR.VALVES[name], 0, 0) * bore_cone(RO.bore_r, RO.Z0, RO.Z1)  # ローターの範囲(Z 5〜46)の内面
+        ks = [_cut(k, cone) for k in ks]
         out.update({f"{name}_{n}": k for n, k in zip(names, ks)})
         for kn, fl, ins in FERRULES.get(name, []):
             out[f"{name}_ferrule_{kn.removeprefix('knuckle_')}"] = ferrule_on(VR.VALVES[name], kn, fl, ins)
@@ -386,6 +405,9 @@ def _valve4(rot_pos: float) -> dict:
             out[f"valve4_knuckle_{i}_{n}"] = T * s
         else:
             out[f"valve4_port_{i}_{n}"] = T * s
+    cone = T * bore_cone(V4.bore_r, V4.Z0, V4.Z1)  # 内面より内側へ飛び出した枝管を切り取る(2026-12-19)
+    for k in [k for k in out if k.startswith(("valve4_knuckle_", "valve4_port_"))]:
+        out[k] = _cut(out[k], cone)
     return out
 
 
@@ -1216,7 +1238,32 @@ def _b_mouthpipe_sleeve(w):
 MP_PLATE_THICK_EXT = 10.0  # 補強板の太端側の末端を、model202611 の位置から芯線に沿って太端の側へ延ばす長さ(2026-12-17 ユーザー指示)
 
 
-def _b_mouthpipe_plate(w):
+def _outer_shell(tube, w, t):
+    """管 tube(壁の立体)の外面を、外へ t 厚くした殻。内面は管の外面そのもの。外面の判定: 面の点から立体の外向きの法線に沿って
+    進んだとき、管の壁にもう一度入らない面(内面なら穴を渡って向かいの壁に入る)。端面(法線が芯線の向き)は、厚くしたものが壁と重なるので除く。"""
+    import numpy as np
+    from build123d import GeomType, Solid
+
+    sols = tube.solids()
+    inside = lambda q: any(x.is_inside(tuple(q)) for x in sols)  # noqa: E731
+    out = None
+    for f in tube.faces():
+        if f.geom_type == GeomType.PLANE:  # 端面・辺ごとの立体のつなぎ目の輪(外面は平面でない)
+            continue
+        c = np.array(tuple(f.position_at(0.5, 0.5)))  # 面の上の点(面の中心は 1 周の面だと軸の上に来る)
+        n = np.array(tuple(f.normal_at(0.5, 0.5)))
+        if inside(c + 0.1 * n):  # 法線が立体の中を向く(向きが逆の面): 反対に
+            n = -n
+        if any(inside(c + k * n) for k in np.arange(0.3, 20.0, 0.15)):  # 内面
+            continue
+        sh = Solid.thicken(f, t)
+        if not sh.is_inside(tuple(c + 0.5 * t * n)):  # 内へ厚くなった
+            sh = Solid.thicken(f, -t)
+        out = sh if out is None else out + sh
+    return out
+
+
+def _b_mouthpipe_plate(w, tube=None):
     """吹込補強板: model202611 の mouthpipe_plate.hook と同じ作り方(吹込管の外面に厚み PLATE_T の半割り、吹込管平面の +Z 側、
     太い端は BEVEL_DEG の斜めカット)。範囲(2026-12-17 ユーザー指示):
     - 太い端の側: 芯線に沿った太い端からの長さを model202611 と同じに(s0 = 円弧 B の終わり + START_FROM_B)、そこから太端の側へ MP_PLATE_THICK_EXT 延ばす。
@@ -1250,8 +1297,10 @@ def _b_mouthpipe_plate(w):
         ss = np.linspace(0.0, e.length, NS)
         od = bore(Ltot - (sa + ss)) + 2 * WALL
         kw = {} if e.geom_type.name == "LINE" else {"binormal": tuple(float(x) for x in nrm)}
-        inner, _ = variable_pipe_law(Wire([e]), ss, od, solid=True, **kw)
-        outer, _ = variable_pipe_law(Wire([e]), ss, od + 2 * PT, solid=True, **kw)
+        # tube を渡すと、ここは範囲の型だけ(内外に 0.5 の余裕): 板そのものは吹込管の外面を PT 厚くした殻(下の _outer_shell)
+        m = 0.5 if tube is not None else 0.0
+        inner, _ = variable_pipe_law(Wire([e]), ss, od - 2 * m, solid=True, **kw)
+        outer, _ = variable_pipe_law(Wire([e]), ss, od + 2 * PT + 2 * m, solid=True, **kw)
         walls += list(split(outer - inner, bisect_by=Plane(origin=Vector(*org), z_dir=Vector(*nrm)), keep=Keep.TOP).solids())
     q0v, t0v = w.position_at(s0 / Ltot), w.tangent_at(s0 / Ltot)
     t0 = np.array([t0v.X, t0v.Y, t0v.Z]) / t0v.length
@@ -1263,6 +1312,8 @@ def _b_mouthpipe_plate(w):
     if pn @ (30.0 * t0) < 0:
         pn = -pn
     plate = Compound([x for s in walls for x in split(s, bisect_by=Plane(origin=Vector(*A), z_dir=Vector(*pn)), keep=Keep.TOP).solids()])
+    if tube is not None:  # 2026-12-19 ユーザー指示「補強板は境界で切り取った吹込み管外面サーフェスを板厚分オフセットして形成すれば干渉するはずがない」
+        plate = Compound((_outer_shell(tube, w, PT) & plate).solids())
     q1 = w.position_at(s1 / Ltot)
     print(f"mouthpipe plate: centerline {s0:.3f} -> {s1:.3f} from the thick end (model202611 thick-side length {s0 + MP_PLATE_THICK_EXT:.3f} - {MP_PLATE_THICK_EXT:g}; thin end x {x1:.3f} = model202611), "
           f"ends {np.round(list(q0v), 3).tolist()} -> {np.round(list(q1), 3).tolist()}; t {PT:g}, bevel {BV:g} deg; "
@@ -1427,6 +1478,7 @@ def _b_valve_braces(shapes):
     return dict(out)
 
 
+MP_BELL_SEAT_A_LEN = 12.0  # 吹込管–ベルの支柱の吹込管側の座: 標準のブランク(長さ 18)を相似に縮めて 12(2026-12-19 ユーザー指示: 補強板との重なりを避ける)
 BRACE_CORE_MIN = 2.0  # 管とベル・管と外管の支柱: 芯の長さがこれ未満なら芯なし(座 2 枚の背合わせ)。brace_core の下限 L_MIN 2.0
 
 
@@ -1470,7 +1522,7 @@ def _plane_x_point(cl, x, bell, near=None):
     return C, T / np.linalg.norm(T), np.array([q.X(), q.Y(), q.Z()])
 
 
-def _tube_bell_brace_sym(name, cl, tube, bell, x=None, near=None):
+def _tube_bell_brace_sym(name, cl, tube, bell, x=None, near=None, seat_a_len=None):
     """管とベルの支柱(2026-12-19): 管の芯線とベルの壁の最短距離の 2 点 C・Q(支柱の位置を決める最近接点、ユーザー指示)、芯の軸 n = (Q − C)/|Q − C|。
     座は平面対称(座の回転なし、ユーザー指示): 2 枚とも長手を side = T × n(管の周方向)にそろえる(202611 の back_to_back と同じ向き。
     tube_bell_brace のベル側はベルの周方向で、2 枚がねじれる)。管の側は局所の円筒(半径はその場の断面から)に seat_on_cylinder、
@@ -1497,7 +1549,13 @@ def _tube_bell_brace_sym(name, cl, tube, bell, x=None, near=None):
     side = np.cross(T, n)
     side /= np.linalg.norm(side)
     nx = n - (n @ T) * T
-    seat_a, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+    if seat_a_len is None:
+        seat_a, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+    else:  # 管の側の座のブランクを相似に縮める(長さ CHORD 18 → seat_a_len、幅も同じ比)
+        import brace_plate_blank as BPB
+
+        k = seat_a_len / BPB.CHORD
+        seat_a, _ = seat_on_cylinder(r, 0.0, 0.0, t, BPB.blank_face(chord=seat_a_len, width=BPB.WIDTH * k, corner_r=BPB.CORNER_R * k))
     seat_a = Location(Plane(origin=tuple(C), x_dir=tuple(nx / np.linalg.norm(nx)), z_dir=tuple(T))) * seat_a
     face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
     cutter = None
@@ -1527,7 +1585,7 @@ def _b_branch2_bell_brace(tube, bell):
 
 def _b_mouthpipe_bell_brace(cl, tube, bell):
     """吹込管とベルの支柱(2026-12-19 ユーザー指示「吹込み管とベルの近接位置にも支柱」)。作りは 2番管とベルと同じ(平面対称)。"""
-    return _tube_bell_brace_sym("brace_mouthpipe_bell", cl, tube, bell)
+    return _tube_bell_brace_sym("brace_mouthpipe_bell", cl, tube, bell, seat_a_len=MP_BELL_SEAT_A_LEN)
 
 
 F1_BELL_BRACE_X = 0.0  # F管1とベルの支柱の平面 x(2026-12-19 ユーザー指示「F管1とベルの間にも支柱。x=0の位置近辺」)
@@ -1793,8 +1851,9 @@ def build(rot_pos: float | None = None):
         w = dict(parts)["mouthpipe_centerline"]
         mp = _cached("mouthpipe_sleeve", lambda: _b_mouthpipe_sleeve(w), key)
         parts += list(mp.items())
-        parts.append(("mouthpipe_plate", _cached("mouthpipe_plate", lambda: _b_mouthpipe_plate(w), key + [MP_PLATE_THICK_EXT])))
         wk = _cached("water_key", _b_water_key, key)
+        # 補強板は、表示する吹込管(水抜きの穴をあけた壁)の外面から作る(内面がその外面と同じ曲面になる)
+        parts.append(("mouthpipe_plate", _cached("mouthpipe_plate", lambda: _b_mouthpipe_plate(w, wk["mouthpipe_wall"]), key + [MP_PLATE_THICK_EXT, "outer_shell_wk2"])))
         parts = [(k, wk["mouthpipe_wall"] if k == "mouthpipe_wall" else v) for k, v in parts]
         parts += [(k, v) for k, v in wk.items() if k != "mouthpipe_wall"]
         if SHOW_MOUTHPIPE_STAY and "bell03_bell_wall" in dict(parts):
@@ -1844,7 +1903,7 @@ def build(rot_pos: float | None = None):
         bbk = lambda ns: [[round(v, 3) for v in (*tuple(d[n].bounding_box().min), *tuple(d[n].bounding_box().max))] for n in ns]  # noqa: E731
         k0 = [FBR_T_SEAT_KEY, BRACE_CORE_MIN]
         parts += list(_cached("mouthpipe_bell_brace", partial(_b_mouthpipe_bell_brace, d["mouthpipe_centerline"], d["mouthpipe_wall"], d["bell03_bell_wall"]),
-                              [bbk(["mouthpipe_wall", "bell03_bell_wall"])] + k0).items())
+                              [bbk(["mouthpipe_wall", "bell03_bell_wall"]), MP_BELL_SEAT_A_LEN] + k0).items())
         parts += list(_cached("branch1_bb3_brace", partial(_b_branch1_bb3_brace, bell_matrix(), d["bell03_branch1_wall"], d["v3_bb_slide_outer_tube_R"]),
                               [bbk(["bell03_branch1_wall", "v3_bb_slide_outer_tube_R"]), np.round(bell_matrix(), 9).tolist()] + k0).items())
         parts += list(_cached("f1_bell_brace", partial(_b_f1_bell_brace, d["f_tube_1"], d["bell03_bell_wall"]),

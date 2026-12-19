@@ -56,6 +56,7 @@ PORTS = {"bb_in": 30.0, "mouthpipe": 90.0, "f_in": 150.0, "bb_out": 210.0, "bell
 PAIRS_BB = (("bb_in", "mouthpipe"), ("bb_out", "bell"))  # 回転 0° のときに通路でつながる口(通路 2 本)
 ROT_F = 60.0  # F の位置の回転角
 
+RELIEF_OD, RELIEF_ID = 26.0, 11.0  # ローター本体の両端面の同心円の溝(深さは cad/rotor の RELIEF_DEPTH と同じ)
 PASS_D = 11.0  # 通路の内径
 PASS_DEPTH = 5.0  # 弦の芯線の、ローターの外面(z = 0)からの深さ(2026-12-13。それまでは半径 7 の円弧)
 PASS_H = R_P - PASS_DEPTH  # 弦の芯線の、中心からの距離(9)
@@ -136,14 +137,22 @@ def passage_betas(rot: float = 0.0) -> list[float]:
 
 
 def passages(rot: float = 0.0):
-    from build123d import Circle, Plane, Polyline, Transition, sweep
+    """通路の孔: 直径 PASS_D の球が芯線(折れ線)に沿って動いた軌跡(2026-12-19 ユーザー指示: 折れる所の曲がりの外側は球面の一部)。
+    = 区間ごとの円筒と、折れる点の球の和(それまでは円の掃引 Transition.RIGHT で、円筒と円筒の境界で折れていた)。"""
+    import numpy as np
+    from build123d import Align, Cylinder, Location, Plane, Pos, Sphere
 
     out = []
     for beta in passage_betas(rot):
-        pts = passage_points(beta, R_P + 3.0)
-        path = Polyline(*pts)
-        prof = Plane(origin=pts[0], z_dir=path.tangent_at(0)) * Circle(PASS_D / 2)
-        out.append(sweep(prof, path, transition=Transition.RIGHT))
+        pts = [np.array(q) for q in passage_points(beta, R_P + 3.0)]
+        hole = None
+        for a, b in zip(pts[:-1], pts[1:]):
+            d = b - a
+            c = Location(Plane(origin=tuple(a), z_dir=tuple(d / np.linalg.norm(d)))) * Cylinder(PASS_D / 2, float(np.linalg.norm(d)), align=(Align.CENTER, Align.CENTER, Align.MIN))
+            hole = c if hole is None else hole + c
+        for q in pts[1:-1]:
+            hole = hole + Pos(*q) * Sphere(PASS_D / 2)
+        out.append(hole.solids()[0] if len(hole.solids()) == 1 else hole)
     return out
 
 
@@ -167,6 +176,18 @@ def rotor(rot: float = 0.0, notch_dir: float | None = None):
         body = body - Pos(0, 0, z_tip - 1) * Rot(0, 0, a + da) * Pos(NOTCH_DIST + w / 2, 0, 0) * Box(w, 2 * w, NOTCH_LEN + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
     for p in passages(rot):
         body = body - p
+    # 両端面の同心円の溝(肉の逃し、2026-12-19 ユーザー指示「ローター1-3と同様に同心円の溝を掘る。φ26/φ11。深さはrotor1-3と同じ」)
+    import sys
+    from pathlib import Path
+
+    from build123d import Cylinder
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/rotor/ocp"))
+    import rotor as RO
+
+    dep = RO.RELIEF_DEPTH
+    ring = Cylinder(RELIEF_OD / 2, dep, align=al) - Cylinder(RELIEF_ID / 2, dep, align=al)
+    body = body - Pos(0, 0, Z0) * ring - Pos(0, 0, Z1 - dep) * ring
     return body.solids()[0] if len(body.solids()) == 1 else body
 
 
