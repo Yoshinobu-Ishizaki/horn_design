@@ -916,6 +916,9 @@ def _b_valve_ferrules():
     LB.BAR_L = LEVER_BASE_BAR_L
     for k in LEVER_ON:
         out[f"lever_base_{k}"] = LB.placed(tuple(js[k][0]))
+        if f"ferrule_{k}" in out:  # 桂を掴む部分を桂の形で切る(飾り線の分。2026-12-19 ユーザー指示「レバーベースの桂を掴む部分のカットを桂に合わせて」)
+            b = out[f"lever_base_{k}"] - out[f"ferrule_{k}"]
+            out[f"lever_base_{k}"] = b.solids()[0] if len(b.solids()) == 1 else b
     if SHOW_LEVERS:  # model202611 の valve12_ferrules.lever_parts の第 1〜3 の分(レバーホルダ・レバー・指板・鍵管)
         import lever_assy as LA
         import lever_holder as LH
@@ -1388,7 +1391,7 @@ def _fbr():
     return FBR
 
 
-BOW_BOTTOM_BRACES = ("brace_f3_bow",)  # 頭管の内側 R の底に置く支柱(2026-12-19 ユーザー指示「F第3抜差の頭の形状と支柱について、2本が並走する内側Rの中心に支柱位置を合わせられるように…」)
+BOW_BOTTOM_BRACES = ("brace_f3_bow", "brace_bb3_bow")  # 頭管の内側 R の底に置く支柱(2026-12-19 ユーザー指示「F第3抜差の頭の形状と支柱について、2本が並走する内側Rの中心に支柱位置を合わせられるように…」)
 
 
 def bow_bottom_brace(name, w):
@@ -1427,17 +1430,24 @@ def bow_bottom_brace(name, w):
     Ta, Tb = Ta / np.linalg.norm(Ta), Tb / np.linalg.norm(Tb)
     n = (B_ - A) / np.linalg.norm(B_ - A)
     gap = float(np.linalg.norm(B_ - A) - 2 * r)
-    if gap - 2 * t < L_MIN:
-        assert gap - 2 * t > L_MIN - 0.01, f"{name}: 外面の間 {gap:.4f} で芯が最小 {L_MIN} に足りない"
-        t = (gap - L_MIN) / 2
+    # 支柱の長さ(座 t × 2 + 芯 L_MIN)は変えない。外側の枝(B)の座は、広げた分(gap − 2t − L_MIN)だけ管から浮かせる(2026-12-19 ユーザー指示:
+    # 座の両端が管に接し、中央に隙間。B の相手に向いた面は管軸の向きに凹んでいて、幅 W の座の両端が e = Rs − √(Rs² − (W/2)²) 食い込むため)
+    import brace_plate_blank as BPB
+
+    lift = gap - 2 * t - L_MIN
+    assert lift > -0.01, f"{name}: 外面の間 {gap:.4f} で芯が最小 {L_MIN} に足りない"
+    lift = max(lift, 0.0)
+    Rs = 1 / max(curv(sb), 1e-9) - r
+    e = Rs - math.sqrt(Rs * Rs - (BPB.WIDTH / 2) ** 2)
     seats = []
-    for C, T, d in ((A, Ta, n), (B_, Tb, -n)):
+    for C, T, d, rr in ((A, Ta, n, r), (B_, Tb, -n, r + lift)):
         x = d - (d @ T) * T
-        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seat, _ = seat_on_cylinder(rr, 0.0, 0.0, t)
         seats.append(Location(Plane(origin=tuple(C), x_dir=tuple(x / np.linalg.norm(x)), z_dir=tuple(T))) * seat)
-    core = Location(Plane(origin=tuple(A + (r + t) * n), x_dir=tuple(Ta), z_dir=tuple(n))) * brace_core(gap - 2 * t)
+    core = Location(Plane(origin=tuple(A + (r + t) * n), x_dir=tuple(Ta), z_dir=tuple(n))) * brace_core(L_MIN)
+    print(f"{name}: B seat lifted {lift:.4f} off the tube (needed e {e:.4f} for the seat ends on the concave side, surface R {Rs:.2f}); core {L_MIN:g}, seats {t:g}")
     print(f"{name}: inner-R bottom A {np.round(A, 3).tolist()} (curvature R {1 / curv(sa):.2f}, tangent {np.round(Ta, 5).tolist()}), "
-          f"B {np.round(B_, 3).tolist()} (R {1 / max(curv(sb), 1e-9):.2f}), gap {gap:.3f} (closest elsewhere {D[i, k] - 2 * r:.3f}), core {gap - 2 * t:.3f}, "
+          f"B {np.round(B_, 3).tolist()} (R {1 / max(curv(sb), 1e-9):.2f}), gap {gap:.3f} (closest elsewhere {D[i, k] - 2 * r:.3f}), "
           f"axis to tangents {np.degrees(np.arccos(abs(n @ Ta))):.3f} / {np.degrees(np.arccos(abs(n @ Tb))):.3f} deg")
     return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1]), (f"{name}_core", core)]
 
@@ -1626,9 +1636,32 @@ def bell_inner_center():
 def _b_fslide2_branch1_brace(outer, branch1):
     """F管4 につく F管抜差の外管(f_slide_outer_tube_2)と 1番管の支柱(2026-12-19 ユーザー指示「F管4についているF管外管と1番管の間にも支柱。
     X位置はベル内円の中心に揃える」): 平面 x = ベルの曲げ内側の円の中心の x の上で、202611 の管どうしの支柱(f_slide_braces.brace)と同じ作り。"""
+    import numpy as np
+    from build123d import Solid, Vertex
+
+    from claude_cad.surface_map import SeatParams, make_seat
+
     FBR = _fbr()
+    from brace_plate_blank import blank_face
+
     x = float(bell_inner_center()[0])
     ps, info = FBR.brace("brace_fslide2_branch1", outer, branch1, x, FBR.radius_of("outer_tube"), None)
+    # 1番管の側の座(seat_b)を 1番管の外面に沿わせる(2026-12-19 ユーザー指示「1番管との座との干渉は座の巻き付け方を1番管表面に沿わせて対処」):
+    # 局所の円筒に巻くと、テーパ・曲がりの分 1番管に食い込んだ。ベル側の座と同じ作り: 1番管の外面を T_SEAT 厚くした殻を、wrap の輪郭(長手 = 1番管の周方向)で切る
+    P2, u, tb = (np.array(info[k]) for k in ("P2", "u", "tb"))
+    circ = np.cross(tb, -u)
+    circ /= np.linalg.norm(circ)
+    face = min(branch1.faces(), key=lambda f: f.distance_to(Vertex(*P2)))
+    cutter = None
+    for outward in (True, False):
+        sol, _ = make_seat(face, blank_face(), SeatParams(point=tuple(P2), x_dir=tuple(circ), thickness=FBR.CUT_T, mode="wrap", outward=outward, long_axis="x"))
+        sol = sol if not isinstance(sol, list) else sol[0]
+        cutter = sol if cutter is None else cutter + sol
+    nq = np.array(tuple(face.normal_at(Vertex(*P2).center())))
+    sgn = 1.0 if (nq @ -u) > 0 else -1.0  # 面の法線が外管の側(−u)を向くなら +
+    sb = Solid.thicken(face, sgn * FBR.T_SEAT) & cutter
+    sb = sb.solids()[0] if len(sb.solids()) == 1 else sb
+    ps = [(k, sb if k.endswith("_seat_b") else v) for k, v in ps]
     print(f"brace_fslide2_branch1: plane x {x:.3f}, outer axis point {[round(v, 3) for v in info['A']]}, branch 1 axis point {[round(v, 3) for v in info['B']]} "
           f"(r {info['rb']:.3f}), axis {[round(v, 4) for v in info['u']]}, core {info['core_len']:.3f}")
     return dict(ps)
