@@ -271,6 +271,32 @@ def cap():
     return out.solids()[0] if len(out.solids()) == 1 else out
 
 
+def inner_cap():
+    """内ブタ(2026-12-19 ユーザー指示「V4に内ブタをつける。V1-3を参照。直径が違うだけ」): cad/rotor/ocp/inner_cap.py と同じ作りを、
+    開口が +Z(Z_TOP)の向きに置く。ケースの開口の端面 Z_TOP からの深さで、V1〜3 の Z(開口の端面 0、内側 +)を読み替える。
+    - 円板: Z_TOP〜Z_TOP + T(蓋の円板の下面 Z_TOP + 1.5 に接する)。外径はケースのねじの面(R_OUT − THREAD_STEP)の 0.15 内側(V1〜3 の 25 と R12.65 と同じ)。
+    - 突起: 開口から PLUG_Z の深さまで、ケースの内面(テーパ)に接する円錐台。
+    - 内側のボス(φ IN_BOSS_D): 突起の先からローターの端面 Z1 まで。外側のボス(φ BOSS_D): 円板の外面から開口の外へ −BOSS_Z(6)まで。
+    - ローター(蓋の側の軸)と重なる部分を抜く。"""
+    import sys
+    from pathlib import Path
+
+    from build123d import Align, Cone, Cylinder, Pos
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "cad/rotor/ocp"))
+    import inner_cap as IC
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    od = 2 * (R_OUT - THREAD_STEP) - (2 * 12.65 - IC.OD)
+    disc = Pos(0, 0, Z_TOP) * Cylinder(od / 2, IC.T, align=al)
+    zp = Z_TOP - IC.PLUG_Z
+    plug = Pos(0, 0, zp) * Cone(bore_r(zp), bore_r(Z_TOP), IC.PLUG_Z, align=al)
+    boss = Pos(0, 0, Z_TOP + IC.T) * Cylinder(IC.BOSS_D / 2, -IC.BOSS_Z - IC.T, align=al)
+    in_boss = Pos(0, 0, Z1) * Cylinder(IC.IN_BOSS_D / 2, zp - Z1, align=al)
+    out = disc + plug + boss + in_boss - rotor(0.0)
+    return out.solids()[0] if len(out.solids()) == 1 else out
+
+
 def stubs():
     """表示用の枝管(口から半径方向のまっすぐな管)。名前 → 形。"""
     from build123d import Align, Cylinder, Plane

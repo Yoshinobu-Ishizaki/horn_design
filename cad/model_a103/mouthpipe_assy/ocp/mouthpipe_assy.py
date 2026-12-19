@@ -174,6 +174,7 @@ def lever_upper_arc(w, axis, y_cup_top):
 
 
 LEVER_TUBE_DX, LEVER_TUBE_OD, LEVER_TUBE_ID, LEVER_TUBE_L = 20.0, 4.0, 2.0, 8.0  # 水抜きレバー管(2026-12-15 ユーザー指示)
+BASE_AXIS_HOLE_D = 2.0  # 水抜きの台(ホルダ)の管軸用の Z の貫通孔(2026-12-19 ユーザー指示「吹込み管の水抜きホルダに管軸用のφ2の貫通孔つける」。レバー管の内径と同じ)
 LEVER_TUBE_LIFT = 1.5  # レバー管の軸を、腕の上の円弧の上の点から吹込管の外面の垂線 H の向きに離す量(水抜き軸ホルダ(台)の高さを上げる、2026-12-18 ユーザー指示)
 
 
@@ -477,6 +478,11 @@ def assembly(open_=False):
     parts.append(("water_key_base_u", U))
     base = water_key_base(d["mouthpipe_centerline"], (tx, ty), F, sH)
     bb_ = base.bounding_box()
+    if BASE_AXIS_HOLE_D:  # 管軸の貫通孔(Z、レバー管の軸)
+        from build123d import Align, Cylinder, Location
+        hz = bb_.size.Z + 2.0
+        base = base - Location((tx, ty, bb_.min.Z - 1.0)) * Cylinder(BASE_AXIS_HOLE_D / 2, hz, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        print(f"water key base: axis hole d {BASE_AXIS_HOLE_D:g} through Z at ({tx:.3f}, {ty:.3f})")
     print(f"water key base: {BASE_W:g} wide, {BASE_H:g} in Z, slot {LEVER_TUBE_L:g}, wall {BASE_T:g}; volume {base.volume:.3f}, {len(base.solids())} solid(s), valid {base.is_valid}, z {bb_.min.Z:.3f}..{bb_.max.Z:.3f}")
     parts.append(("water_key_base", base))
     sb = seat_blank_outline((tx, ty), F)

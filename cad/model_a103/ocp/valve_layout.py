@@ -369,6 +369,7 @@ def _valve4(rot_pos: float) -> dict:
     c, _ = V4.case()
     out = {"valve4_case": T * c, "valve4_rotor": T * V4.rotor(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_revolver": T * V4.revolver(rot_pos, V4_NOTCH_DIR_WORLD - V4_ROT), "valve4_cap": T * V4.cap()}
     out.update({f"valve4_{k}": T * v for k, v in V4.stopper4(V4_NOTCH_DIR_WORLD - V4_ROT).items()})  # 第 4 専用のストッパー(60° 用、2026-12-19)
+    out["valve4_inner_cap"] = T * V4.inner_cap()  # 内ブタ(2026-12-19)
     no_of = {v: k for k, v in PORT_NO.items()}
     for n, s in V4.stubs().items():
         i = no_of[n]
@@ -499,15 +500,37 @@ LEVER4_LINE_202611 = ((48.562, 62.635), (40.955, 46.321))
 LEVER1_SHIFT_202611 = (0.0, 24.5)  # 第 1 レバーの指板の、202611 → a103 の移動(XY)
 
 
-def lever4_plane_z():
-    """第 4 レバーの芯線の面: コの字の溝(幅)の中央の z(_b_lever4_holder と同じ決め方)。"""
+LEVER4_HOLDER_GAP = 13.0  # 第 4 レバーホルダのコの字の内幅(2026-12-19 ユーザー指示「ホルダのコの内幅を18->13とする」。model202611 は 18)
+LEVER4_PLANE_UP = 5.0  # 第 4 レバーの 2 本の直線の面を、内幅 18 のときの溝の中央から +Z へ(2026-12-19 ユーザー指示「第4レバーの2本の直線が属する平面をz方向に+5する」)
+
+
+def _l4h():
+    """cad/lever_holder の lever4_holder を、a103 の中だけ内幅 LEVER4_HOLDER_GAP にして返す(ホルダの上面は桂の下端のまま、溝の中央が上がる)。"""
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
-    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
-    import ferrule as FE
     import lever4_holder as L4H
 
+    L4H.GAP = LEVER4_HOLDER_GAP
+    return L4H
+
+
+def lever4_groove_z():
+    """第 4 レバーホルダの溝(内幅)の中央の z(_b_lever4_holder と同じ決め方: 上の足の上面 = 桂の下端 + LEVER4_HOLDER_DZ)。"""
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+
+    L4H = _l4h()
     p, _ = valve_joints()[LEVER4_HOLDER_JOINT]
     return float(p[2] - FE.OD / 2 + LEVER4_HOLDER_DZ - (L4H.GAP / 2 + L4H.T))
+
+
+def lever4_plane_z():
+    """第 4 レバーの芯線の面: 内幅 18 のときの溝の中央(上の足の上面 − 12)から LEVER4_PLANE_UP 上(2026-12-19。内幅 13 の溝の中央より 2.5 上)。"""
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+
+    L4H = _l4h()
+    p, _ = valve_joints()[LEVER4_HOLDER_JOINT]
+    return float(p[2] - FE.OD / 2 + LEVER4_HOLDER_DZ - (18.0 / 2 + L4H.T) + LEVER4_PLANE_UP)
 
 
 LEVER4_ARC_R = 5.0  # 指板の直線から曲がる円弧の半径(2026-12-18 ユーザー指示「円弧はR10程度はほしい」→ 同日「平面内Rを小さくして指板側の直線量を増やす」で 5)
@@ -535,7 +558,7 @@ def lever4_pivot_xy():
     import numpy as np
 
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
-    import lever4_holder as L4H
+    L4H = _l4h()
 
     p, t = valve_joints()[LEVER4_HOLDER_JOINT]
     t = np.array([t[0], t[1]]) / np.hypot(t[0], t[1])
@@ -668,14 +691,14 @@ def _b_lever4_key_tube():
     from build123d import Align, Cylinder, Pos
 
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
-    import lever4_holder as L4H
+    L4H = _l4h()
 
     c = lever4_pivot_xy()
     al = (Align.CENTER, Align.CENTER, Align.CENTER)
-    at = Pos(float(c[0]), float(c[1]), lever4_plane_z())
+    at = Pos(float(c[0]), float(c[1]), lever4_groove_z())  # 溝の中央に溝の内幅の長さ(2026-12-19 レバーの面が溝の中央から外れたので)
     k = at * (Cylinder(LEVER4_KEY_TUBE_OD / 2, L4H.GAP, align=al) - Cylinder(LEVER4_KEY_TUBE_ID / 2, L4H.GAP, align=al))
     print(f"lever 4 key tube: D {LEVER4_KEY_TUBE_OD:g} / {LEVER4_KEY_TUBE_ID:g}, length {L4H.GAP:g}, axis ({c[0]:.3f}, {c[1]:.3f}), "
-          f"z {lever4_plane_z() - L4H.GAP / 2:.3f}..{lever4_plane_z() + L4H.GAP / 2:.3f}; valid {k.is_valid}")
+          f"z {lever4_groove_z() - L4H.GAP / 2:.3f}..{lever4_groove_z() + L4H.GAP / 2:.3f} (lever plane z {lever4_plane_z():.3f}); valid {k.is_valid}")
     return k
 
 
@@ -819,7 +842,7 @@ def _b_lever4_holder():
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
     sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
     import ferrule as FE
-    import lever4_holder as L4H
+    L4H = _l4h()
 
     p, t = valve_joints()[LEVER4_HOLDER_JOINT]
     t = np.array([t[0], t[1], 0.0]) / np.hypot(t[0], t[1])
@@ -898,6 +921,49 @@ def levers123_holder_location():
     seat = [c - LB.BAR_T / 2 * a for c, a in holes]  # 孔の中心、板の −Z の面の上
     print(f"lever holder: hole centres on the lever bases {[c.round(3).tolist() for c in seat]}")
     return LH.placed_location(seat[0], seat[1], -holes[0][1])
+
+
+SHOW_LEVER_NUTS = True  # レバーの軸の先のナット(2026-12-19 ユーザー指示「1-3のレバーの軸芯の先にナットをつけます。…ホルダーの左右に1個ずつ配置」「第4の回軸のホルダの先-Z側に1弧配置」)
+LEVER_NUT = ((6.0, 2.0), (8.0, 2.0), (6.0, 2.0))  # 軸の向きに並ぶ (直径, 幅): 幅 6、中央 2 が φ8、その左右に φ6 × 2
+LEVER_NUT_HOLE = 3.0  # 軸の通る孔(ホルダの孔 φ3 と同じ。ねじは作らない)
+
+
+def lever_nut():
+    """レバーの軸のナット: 局所の +Z に LEVER_NUT の円筒を並べ(z = 0〜6)、φ LEVER_NUT_HOLE の孔。"""
+    from build123d import Align, Cylinder, Pos
+
+    a = (Align.CENTER, Align.CENTER, Align.MIN)
+    z, nut = 0.0, None
+    for d, w in LEVER_NUT:
+        c = Pos(0, 0, z) * Cylinder(d / 2, w, align=a)
+        nut = c if nut is None else nut + c
+        z += w
+    return nut - Cylinder(LEVER_NUT_HOLE / 2, z, align=a)
+
+
+def _b_lever_nuts(holder4):
+    """第 1〜3 のレバーホルダの軸(局所の X 軸、y = 0・z = TOP_R)の両端の外側に 1 個ずつ、第 4 のレバーホルダの軸(Z)の −Z の端の先に 1 個。"""
+    import numpy as np
+    from build123d import Align, Cylinder, Location, Plane, Pos
+
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    import lever_holder as LH
+
+    W = sum(w for _, w in LEVER_NUT)
+    nut = lever_nut()
+    hloc = levers123_holder_location()
+    out = {"lever_nut_1": hloc * Location(Plane(origin=(-W, 0, LH.TOP_R), z_dir=(1, 0, 0))) * nut,
+           "lever_nut_2": hloc * Location(Plane(origin=(LH.DEPTH, 0, LH.TOP_R), z_dir=(1, 0, 0))) * nut}
+    px, py = lever4_pivot_xy()
+    bb = holder4.bounding_box()
+    near = holder4 & Pos(px, py, bb.min.Z - 1) * Cylinder(4.5, bb.size.Z + 2, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    z0 = near.bounding_box().min.Z
+    out["lever4_nut"] = Pos(px, py, z0 - W) * nut
+    for k, v in out.items():
+        c = v.bounding_box().center()
+        print(f"{k}: centre {np.round([c.X, c.Y, c.Z], 3).tolist()}, volume {v.volume:.3f}, valid {v.is_valid}")
+    print(f"lever 4 holder axis ({px:.3f}, {py:.3f}), -Z end z {z0:.3f}")
+    return out
 
 
 SHOW_ROTORS123 = True  # 第 1〜3 のローターまわり(2026-12-18 ユーザー指示「1-3ローターを入れる。V1-3にvalve-capを足す。…ストッパと回転子」)
@@ -1253,6 +1319,7 @@ def _b_f3_centerline():
 
 
 FBR_T_SEAT_KEY = 0.7  # キャッシュの鍵(座の厚さ f_slide_braces.T_SEAT)
+SHOW_FINGER_HOOKS = True  # F・B♭ 第 2 抜差の引手環(指掛け座・棒・リング、model202611 と共通)
 SHOW_VALVE_BRACES = True  # 植込まわりの支柱(2026-12-19 ユーザー指示「植込周りに支柱。外管同士や1−3抜差組立の支柱は202611と同じ」)
 SHOW_BRANCH2_BELL_BRACE = True
 SHOW_MORE_BRACES = True  # 吹込管とベル・1番管と B♭ 第 3 の外管・吹込管と B♭ 第 1 の外管の支柱(2026-12-19)  # 2番管とベルの支柱(2026-12-19 ユーザー指示「2番管とベルの近接位置にも支柱。座の回転はない方が良い。つまり平面対称」)
@@ -1268,6 +1335,60 @@ def _fbr():
     import f_slide_braces as FBR
 
     return FBR
+
+
+BOW_BOTTOM_BRACES = ("brace_f3_bow",)  # 頭管の内側 R の底に置く支柱(2026-12-19 ユーザー指示「F第3抜差の頭の形状と支柱について、2本が並走する内側Rの中心に支柱位置を合わせられるように…」)
+
+
+def bow_bottom_brace(name, w):
+    """頭管の芯線 w の、内側 R の底(接線が X 方向)の支柱。202611 の bow_self_brace と同じ座・芯で、位置だけ底に固定する:
+    芯線に沿って BOW_SEP より離れた 2 点が一番近づく所の 2 本の枝のうち、曲率の大きい方(内側 R)の上で接線の Y 成分が 0 の点 A、
+    相手の枝の上で A に一番近い点 B(B での接線に直交)。"""
+    import numpy as np
+    from scipy.optimize import brentq, minimize_scalar
+
+    FBR = _fbr()
+    from brace_core import L_MIN, brace_core
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane
+
+    r, t = FBR.BOW_R, FBR.T_SEAT
+    L = w.length
+    s = np.linspace(0.0, 1.0, 1601)
+    P = np.array([tuple(w @ q) for q in s])
+    D = np.linalg.norm(P[:, None, :] - P[None, :, :], axis=2)
+    D[np.abs(s[:, None] - s[None, :]) * L < FBR.BOW_SEP] = np.inf
+    i, k = np.unravel_index(int(np.argmin(D)), D.shape)
+    h = 25.0 / L  # 底を探す範囲(芯線に沿って ±25)
+    curv = lambda q: float(np.linalg.norm(np.cross(np.array(tuple(w % (q + 1e-4))), np.array(tuple(w % (q - 1e-4))))) / (2e-4 * L))  # noqa: E731
+    ia, ib = (s[i], s[k]) if curv(s[i]) > curv(s[k]) else (s[k], s[i])
+    ty = lambda q: float(np.array(tuple(w % q))[1])  # noqa: E731
+    qs = np.linspace(max(0.0, ia - h), min(1.0, ia + h), 401)
+    v = [ty(q) for q in qs]
+    roots = [brentq(ty, qs[j], qs[j + 1], xtol=1e-14) for j in range(len(qs) - 1) if v[j] * v[j + 1] < 0]
+    assert roots, f"{name}: 内側の枝で接線が X 方向の点がない"
+    sa = min(roots, key=lambda q: abs(q - ia))
+    A = np.array(tuple(w @ sa))
+    sb = minimize_scalar(lambda q: float(np.linalg.norm(np.array(tuple(w @ q)) - A)), bounds=(max(0.0, ib - h), min(1.0, ib + h)),
+                         method="bounded", options=dict(xatol=1e-12)).x
+    B_ = np.array(tuple(w @ sb))
+    Ta, Tb = (np.array(tuple(w % q)) for q in (sa, sb))
+    Ta, Tb = Ta / np.linalg.norm(Ta), Tb / np.linalg.norm(Tb)
+    n = (B_ - A) / np.linalg.norm(B_ - A)
+    gap = float(np.linalg.norm(B_ - A) - 2 * r)
+    if gap - 2 * t < L_MIN:
+        assert gap - 2 * t > L_MIN - 0.01, f"{name}: 外面の間 {gap:.4f} で芯が最小 {L_MIN} に足りない"
+        t = (gap - L_MIN) / 2
+    seats = []
+    for C, T, d in ((A, Ta, n), (B_, Tb, -n)):
+        x = d - (d @ T) * T
+        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seats.append(Location(Plane(origin=tuple(C), x_dir=tuple(x / np.linalg.norm(x)), z_dir=tuple(T))) * seat)
+    core = Location(Plane(origin=tuple(A + (r + t) * n), x_dir=tuple(Ta), z_dir=tuple(n))) * brace_core(gap - 2 * t)
+    print(f"{name}: inner-R bottom A {np.round(A, 3).tolist()} (curvature R {1 / curv(sa):.2f}, tangent {np.round(Ta, 5).tolist()}), "
+          f"B {np.round(B_, 3).tolist()} (R {1 / max(curv(sb), 1e-9):.2f}), gap {gap:.3f} (closest elsewhere {D[i, k] - 2 * r:.3f}), core {gap - 2 * t:.3f}, "
+          f"axis to tangents {np.degrees(np.arccos(abs(n @ Ta))):.3f} / {np.degrees(np.arccos(abs(n @ Tb))):.3f} deg")
+    return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1]), (f"{name}_core", core)]
 
 
 def _b_valve_braces(shapes):
@@ -1297,6 +1418,9 @@ def _b_valve_braces(shapes):
         dv = sh(bow).bounding_box().center() - w.bounding_box().center()
         if dv.length > 1e-3:
             w = Wire((Pos(dv.X, dv.Y, dv.Z) * w).edges())
+        if name in BOW_BOTTOM_BRACES:
+            out += bow_bottom_brace(name, w)
+            continue
         ps, info = FBR.bow_self_brace(name, w)
         out += ps
         print(f"{name}: bow centreline shifted {np.round([dv.X, dv.Y, dv.Z], 3).tolist()}; " + ", ".join(f"{k} {v:.3f}" for k, v in info.items() if k in ("gap", "core_len")))
@@ -1626,6 +1750,11 @@ def build(rot_pos: float | None = None):
                                                            LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_BEARING_FLAT_W]).items())
     if SHOW_LEVER4_HOLDER:
         parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
+    if SHOW_LEVER_NUTS:
+        h4 = dict(parts)["lever4_holder"]
+        hb = h4.bounding_box()
+        parts += list(_cached("lever_nuts", partial(_b_lever_nuts, h4), [LEVER_NUT, LEVER_NUT_HOLE, LEVER_ARM, LEVER_ON, LEVER_BASE_BAR_L,
+                                                                       [round(v, 3) for v in (*tuple(hb.min), *tuple(hb.max))]]).items())
     parts += bell_parts()
     if SHOW_BRANCH2 == "ends":  # 芯線の両端の直線だけ(2026-12-17 ユーザー指示)
         import tubes
@@ -1689,12 +1818,22 @@ def build(rot_pos: float | None = None):
         rim = _cached("bell_rim", lambda: _b_bell_rim(bell_matrix()), [np.round(bell_matrix(), 9).tolist()])
         parts = [(k, rim["bell03_bell_wall"] if k == "bell03_bell_wall" else v) for k, v in parts]
         parts += [(k, v) for k, v in rim.items() if k != "bell03_bell_wall"]
+    if SHOW_FINGER_HOOKS:  # F・B♭ 第 2 抜差の引手環(2026-12-19 ユーザー指示「F,Bbの第2抜差に引手環をつける。202611共通」): model202611 の bb2_finger_hook.finger_parts
+        sys.path.insert(0, str(ROOT / "cad/model202611/valve_assy/f2_slide/ocp"))
+        sys.path.insert(0, str(ROOT / "cad/model202611/valve_assy/bb2_slide/ocp"))
+        import bb2_finger_hook as BFH
+
+        d0 = dict(parts)
+        fh = BFH.finger_parts({"F2_bow": d0["F2_bow"], "Bb2_bow": d0["Bb2_bow"]})
+        for n, x in fh:
+            print(f"{n}: valid {x.is_valid}, volume {x.volume:.3f}")
+        parts += fh
     if SHOW_VALVE_BRACES or SHOW_BRANCH2_BELL_BRACE:
         d = dict(parts)
         bbk = lambda ns: [[round(v, 3) for v in (*tuple(d[n].bounding_box().min), *tuple(d[n].bounding_box().max))] for n in ns]  # noqa: E731
     if SHOW_VALVE_BRACES:
         ns = sorted(n for n in d if re.search(r"(outer_tube_[LR]|ferrule_[LR]|_bow)$", n) and re.match(r"(Bb|F)\d_|v3_bb_slide_", n))
-        parts += list(_cached("valve_braces", partial(_b_valve_braces, {n: d[n] for n in ns}), [bbk(ns)]).items())
+        parts += list(_cached("valve_braces", partial(_b_valve_braces, {n: d[n] for n in ns}), [bbk(ns), BOW_BOTTOM_BRACES]).items())
     if SHOW_BRANCH2_BELL_BRACE:
         parts += list(_cached("branch2_bell_brace", partial(_b_branch2_bell_brace, d["branch2"], d["bell03_bell_wall"]),
                               [bbk(["branch2", "bell03_bell_wall"]), FBR_T_SEAT_KEY, BRACE_CORE_MIN]).items())

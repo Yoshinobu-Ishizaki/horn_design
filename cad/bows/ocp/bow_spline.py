@@ -28,7 +28,9 @@ N = 2000  # 積分の分割数
 # 2 本の管がいちばん近づく位置を、内側の円弧(最後の区間、曲率が負)の底(-Y、芯線の接線が X 方向の所)にする頭管
 # (2026-12-17 ユーザー指示・採用「outer mod」)。内側の円弧は変えず、外側の曲線を動かす。そのため外側の最初の円弧の前に、
 # 長さが自由な直線の区間を 1 つ足す(入口の直線はそのまま。足さないと解がない)。表面最近接距離 gap はそのまま。
-BOTTOM_CLOSEST = {"b3bow"}
+# BOTTOM_CLOSEST の解の初期値 (先頭の直線の長さ, 外側の最初の円弧の半径) の候補。b3bow は 2026-12-17 の 1 つだけ(形を変えない)
+BOTTOM_INIT = {"b3bow": [(7.0, 37.0)], "f3bow": [(l0, r0) for l0 in (3.0, 7.0, 12.0, 18.0) for r0 in (37.0, 42.0, 48.0, 55.0)]}
+BOTTOM_CLOSEST = {"b3bow", "f3bow"}  # f3bow: 2026-12-19 ユーザー指示「F第3抜差の頭の形状と支柱について、2本が並走する内側Rの中心に支柱位置を合わせられるように、外側Rの形状を修正してRの底を合わせる」
 
 
 def smooth(x):
@@ -167,7 +169,7 @@ def solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None
     import hashlib
     from pathlib import Path
 
-    key = hashlib.sha1(repr((cfg.name, cfg.L0.tolist(), cfg.K0.tolist(), cfg.start.tolist(), cfg.th0, cfg.cap, w, wshape, gap, cfg.bottom, "v1")).encode()).hexdigest()[:16]
+    key = hashlib.sha1(repr((cfg.name, cfg.L0.tolist(), cfg.K0.tolist(), cfg.start.tolist(), cfg.th0, cfg.cap, w, wshape, gap, cfg.bottom, "v1") + (() if cfg.name == "b3bow" else (repr(BOTTOM_INIT.get(cfg.name)),))).encode()).hexdigest()[:16]
     f = Path(__file__).resolve().parents[3] / "output" / "cache" / f"bow_solve_{cfg.name}_{key}.npy"
     if f.exists():
         return np.load(f), reference_points(cfg)
@@ -258,11 +260,15 @@ def _solve_bottom(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: floa
     K0a = cfg.K0[cfg.arc]
     lo = np.concatenate([lo_L, np.where(K0a > 0, 0.2 * K0a, -cfg.cap)])
     hi = np.concatenate([hi_L, np.where(K0a > 0, cfg.cap, 0.2 * K0a)])
-    v0 = v_cur.copy()
-    v0[0] = 7.0  # 先頭の直線
-    v0[n] = 1 / 37.0  # 外側の最初の円弧(中心を底の真上へ寄せる)
-    r = least_squares(resid, np.clip(v0, lo + 1e-9, hi - 1e-9), bounds=(lo, hi), x_scale=scale, max_nfev=800, xtol=1e-12, ftol=1e-12)
-    return r.x, ref
+    best = None
+    for l0, r0 in BOTTOM_INIT.get(cfg.name, BOTTOM_INIT["b3bow"]):  # 初期値を何通りか試し、残差の一番小さい解
+        v0 = v_cur.copy()
+        v0[0] = l0  # 先頭の直線
+        v0[n] = 1 / r0  # 外側の最初の円弧(中心を底の真上へ寄せる)
+        r = least_squares(resid, np.clip(v0, lo + 1e-9, hi - 1e-9), bounds=(lo, hi), x_scale=scale, max_nfev=800, xtol=1e-12, ftol=1e-12)
+        if best is None or r.cost < best.cost:
+            best = r
+    return best.x, ref
 
 
 def analyze(cfg: Cfg, v, ref, w):
