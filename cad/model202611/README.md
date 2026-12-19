@@ -1,17 +1,17 @@
 # model202611
 
-Last updated: 2026-12-12
+Last updated: 2026-12-19
 
-![model202611 top view spin](render/model202611_top_spin.gif)
+![model202611 top view spin](render/model202611_top_spin.webp)
 
 2026 年 11 月から設計したホルン(F/B♭ フルダブル)の 3D モデル。管・植込・抜差・支柱・レバーまで、すべての部品を Python のコード([build123d](https://github.com/gumyr/build123d))で作り、上流の寸法を変えれば下流の形も作り直される。
-2026-12-12 に完成とした(タグ `model202611-completed`)。
+2026-12-12 に完成とした(タグ `model202611-completed`)。2026-12-19 に、[model_a103](../model_a103/README.md) で作り直した第 1〜3 のレバーまわり・第 3 抜差を差し替え、水抜きを足した([9. model_a103 からの差し替え](#9-model_a103-からの差し替え))。
 
-上の GIF は top view(+X が左・+Y が上、−Z 側から見る)から始めて、縦軸(Y 軸)まわりに 1 回転させたもの。銀色は外管・桂・支柱・レバー部品など、真鍮色は管と植込管。
+上のアニメーションは top view(+X が左・+Y が上、−Z 側から見る)から始めて、縦軸(Y 軸)まわりに 1 回転させたもの。銀色は外管・桂・支柱・レバー部品など、真鍮色は管と植込管。
 
 設計中に見ている OCP CAD Viewer の画面(部品ごとに色分けしたもの):
 
-![model202611 in OCP CAD Viewer](render/model202611_ocp_viewer.png)
+![model202611 in OCP CAD Viewer](render/model202611_ocp_viewer.webp)
 
 ## 全長と入力インピーダンス
 
@@ -59,10 +59,10 @@ uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole
 - 表示した部品は `output/viewer_registry/` に記録される(部品ごとの BREP)。ビューアのホバーで出る部品名で、`uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` のように面を引ける。
 - 確認用の計算(隙間・断面の途切れなど)は `--check` を付けたときだけ走る。
 
-### 回転する GIF を作る
+### 回転するアニメーションを作る
 
 ```bash
-uv run python cad/model202611/render/top_spin_gif.py --remesh   # 最後に表示した組立から render/model202611_top_spin.gif
+uv run python cad/model202611/render/top_spin_gif.py --remesh   # 最後に表示した組立から render/model202611_top_spin.webp
 ```
 
 写実的なレンダリング(Blender)は [render/README.md](render/README.md)。
@@ -76,7 +76,7 @@ uv run python cad/model202611/render/top_spin_gif.py --remesh   # 最後に表�
 | `valve_assy/` | 植込組立: `bb34/`(B♭ 第 3 → 第 4)、`bb_return/`(B♭ 戻り)、`ferrules/`(桂)、`bb2_slide/`・`f2_slide/`(第 2 抜差の指掛け) |
 | `body_assy/` | 管体組立: `branch2/`(1番管・2番管)、`main_aux_tube/`(主管補助管)、`main_slide/`(主管抜差)、`mouthpipe/`(吹込管)、`mouthpiece/`、`f_slide/`(F 管周りと支柱) |
 | `bell_assy/` | 朝顔 1番管組立: ベルスクリューの支柱座、ベル胴の補強板、リムのフチ巻き |
-| `render/` | 回転する GIF |
+| `render/` | 回転するアニメーション(WebP) |
 
 共通の部品は `cad/` の直下にある: `bell03`(ベル + 1番管)、`valves`(ロータリーバルブと抜差)、`tubes`(桂など)、`bows`(頭管)、`braces`(支柱)、`bellscrew`、`lever`・`lever_base`・`lever_holder`・`lever_bearing`、`mouthpiece`、`rotor`、`basic_parts`(指掛け)。
 作業の記録は各フォルダの `worklog.md`。
@@ -143,3 +143,12 @@ uv run python cad/model202611/render/top_spin_gif.py --remesh   # 最後に表�
 ### 8. 指掛け
 
 - 左手の指掛けを付けて、楽器全体が完成する(`cad/basic_parts/ocp/finger_hook_on_assy.py`)。
+
+### 9. model_a103 からの差し替え
+
+2026-12-19 に、model_a103 で作り直した部品に差し替え、水抜きを足した(`valve_assy/a103_parts/`)。全体の組立の最後で、同じ名前の部品を置き換える。第 4 の植込と第 4 レバーは 202611 のまま。
+
+- 第 1〜3 のレバーまわり: レバー支持台は 202611 のまま(板 9。a103 の 33.5 とは共通にしない)、レバーホルダ以下を a103 のものに(足の先の突き出しは 202611 の 10、連絡棒は 202611 と同じ位置)。レバーの足は円弧 R11.5・直線・円弧 R15 でつなぐ。回転子を 2.5 高くして先端の面にザグリ(⌀8 × 2.5)、レバー側の突起も 2.5 上げる。レバーの軸の両端にナット(幅 6、中央 2 が ⌀8、両側 ⌀6)。
+- 第 1〜3 の枝管: 植込の内面より内側へ飛び出した分を、ローターの範囲の内面の円錐で切り取る。
+- 第 3 抜差: F・B♭ の頭管は、自分自身との表面最近接距離を 3.52・3.55 にして、内側 R の底に支柱を立てる(座の幅の両端が管に接する)。B♭ 第 3 は中管を 10 短くし、その長さのムダ管を外管の奥に入れる。差し込んだ姿(抜き量 0)。
+- 水抜き: 吹込管には a103 と同じ作り・決め方で、B♭ 第 3 → 第 4 の U 字管(`bb34`)には一番低い所に付ける。下の向きは、吹込管の入口の直線がマウスピースへ向かって 20° 上がる構えでのベルの側。レバーと台の高さは 2 つで共通。レバーは長さ 40(a103 は 50。幅 3 の腕の先で短くする)、レバー管(孔)は臼から 12(a103 は 20)。台の高さ(レバー管の軸から管の外面まで)は 7.32 で、違いはゴムの厚さで合わせる(U は 4、吹込管は 4.99。皿はゴムの厚さの分だけ下げる)。
