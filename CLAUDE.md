@@ -22,6 +22,11 @@
 - 計算・表示を速くする工夫(形のキャッシュ・常駐プロセス・距離は芯線の点で近い所だけ)は `.claude/skills/claude_cad_general/references/speedup.md`。新しいモデルは最初からこの形で書く。
 - 寸法・注記を重ねるときは `claude_cad.annotation`(詳細は `.claude/skills/claude_cad_general/references/annotation.md`)。
 - 生成物(STEP/STL/DXF)は `output/` に出力する(git管理外)。
+- リポジトリを分けずに続けるため、大きいバイナリを履歴に積まない(PDF・画像・動画は1版ごとに丸ごと増える)。
+  1. 再生成できる生成物(文書の PDF、レンダリングの GIF・動画・画像)は、作り直すたびにはコミットしない。git に入れるのは元(`.typ`・`.md`・スクリプト)。完成版は GitHub の Releases に添付するか、ユーザーが言った節目のときだけコミットする。生成物をステージしそうになったら、コミットの前にユーザーに確かめる。
+  2. 入れる画像・動画は小さくする。アニメーションは GIF でなく animated WebP(README に `![](...)` で埋め込める。mp4 は相対パスでは埋め込めない)。静止画は必要な解像度まで落とす。
+  3. それでも大きいバイナリ(目安 1 MB 超)を履歴に入れる必要があるときは、Git LFS(`git lfs track`、`.gitattributes` に記録)を使う。無料枠は容量 1 GB・転送 1 GB/月。
+  - Claude の hook `.claude/hooks/generated_commit_guard.py` が、Claude の `git commit` で PDF・GIF・WebP・動画と 1 MB を超えるファイルが入るときに止める(ユーザーが手でするコミットは止めない)。ユーザーがそのファイルのコミットを指示したときだけ、コマンドに `# GENERATED_COMMIT_REQUESTED` を付けて通す。勝手に付けない。
 
 ## 作業の置き場所
 
