@@ -29,6 +29,8 @@ sys.path.append(str(ROOT / "cad/model202611/body_assy/mouthpipe/ocp"))  # mouthp
 
 RISE_DEG = 20.0  # 構えた姿勢: 吹込管の入口の直線がマウスピースへ向かって 20° 上がる(2026-12-19 ユーザー指示)
 U_KEY_SHIFT = 0.0  # bb34 の U の臼: 一番低い所から曲がりの中央へ寄せる芯線の長さ(2026-12-19 ユーザー指示「Bb34の臼の位置をもう少し中央に寄せて見ては?」)
+LEVER_BASE_BAR_L = 9.0  # 第 1〜3 のレバー支持台の板の長さ(cad/lever_base の 9 = model202611。a103 は 33.5)
+LEVER_ARM_SHIFT = 10.0  # 第 1〜3 レバーの足の先の突き出し(cad/lever の lever2.ARM_SHIFT = 202611。a103 は −5)
 LEVER_TUBE_DX = 12.0  # 水抜きの臼(V)からレバー管(孔)まで(a103 は 20)。2 つの水抜きで共通(2026-12-19 ユーザー指示「臼から孔まで12にします。Uの臼位置は今のママかえない。」)
 LEVER_LEN = 40.0  # 水抜きレバーの長さ(軸の円弧、a103 は 50)。幅 3 の腕の先だけを短くする(2026-12-19 ユーザー指示「水抜きレバーの長さを概ね40mmにする」「レバー長さは幅3mmのところで調整するのよ」)
 CORK_T = 4.0  # 水抜きのゴム(コルク)の厚さ: a103 の 3 から +1、皿もその分下げる(2026-12-19 ユーザー指示「水抜きゴムの厚さを1mm増やして高さを稼ぐ」)
@@ -95,7 +97,7 @@ def mouthpipe_water_key(wall, cl, cork_t=None):
 
 
 def lever_parts():
-    """第 1〜3 のレバー支持台(板 33.5、桂の形で切る)・レバーホルダ・レバー 1〜3(腕は a103 の円弧と直線)・ベアリングと連絡棒・
+    """第 1〜3 の(レバー支持台は 202611 のまま。その孔(板 LEVER_BASE_BAR_L = 9)に合わせて置く)レバーホルダ・レバー 1〜3(腕は a103 の円弧と直線)・ベアリングと連絡棒・
     回転子(+2.5、ザグリ)・レバーの軸のナット 2 つ。a103 の第 1〜3 植込は 202611 と同じ位置なので、a103 の形をそのまま使う。"""
     from build123d import Location, Plane
 
@@ -103,8 +105,15 @@ def lever_parts():
     import lever_holder as LH
 
     out = {}
-    vf = VL._cached("valve_ferrules", VL._b_valve_ferrules)
-    out.update({k: v for k, v in vf.items() if k.startswith(("lever_base_", "lever_holder", "lever1", "lever2", "lever3"))})
+    # レバー支持台の板の長さは 202611 の 9(a103 の 33.5 はベルが +Y へ 25 動いた分を伸ばしたもの。2026-12-20 ユーザー指示
+    # 「おや、レバー支持台のY方向の長さがおかしくなっているよ。」)。a103 のキャッシュと分けるため、長さをキーに入れる
+    VL.LEVER_BASE_BAR_L = LEVER_BASE_BAR_L
+    # 支持台が 9 だとレバーの軸が a103 より 24.5 バルブ側なので、足の先(突起の軸の y)の突き出し ARM_SHIFT を 202611 の 10 に戻す(a103 は −5)。
+    # 連絡棒は 202611 と同じ位置(2026-12-20 ユーザー指示「連絡棒を 202611 と同じに」)
+    VL.LEVER_ARM = {**VL.LEVER_ARM, "ARM_SHIFT": LEVER_ARM_SHIFT}
+    vf = VL._cached("valve_ferrules_m611", VL._b_valve_ferrules, [LEVER_BASE_BAR_L, VL.LEVER_ARM])
+    # レバー支持台そのものは差し替えない(202611 の部品のまま。2026-12-20 ユーザー指示「レバーベース(支持台)はa103とは共通ではありません。」)
+    out.update({k: v for k, v in vf.items() if k.startswith(("lever_holder", "lever1", "lever2", "lever3"))})
     rv = VL._cached("rotors123", VL._b_rotors123, [VL.REVOLVER123_EXTRA, VL.REVOLVER123_CBORE])
     out.update({k: v for k, v in rv.items() if k.endswith("_revolver")})
     out.update(VL._cached("lever123_links", VL._b_lever123_links, [VL.LEVER_ARM, VL.LEVER_ON, VL.LEVER_BASE_BAR_L, VL.REVOLVER123_EXTRA]))
