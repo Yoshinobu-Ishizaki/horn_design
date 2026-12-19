@@ -41,10 +41,10 @@ def gravity(mp_centerline):
     return min(gs, key=lambda g: g[1])
 
 
-def bb34_water_key(u_wall, u_cl, g, x_end, od, target_h):
+def bb34_water_key(u_wall, u_cl, g, x_end, od):
     """bb34 の U に、吹込管と同じ水抜きを付ける。
-    位置: 一番低い所(重力 g の向きに一番進んだ芯線の点)。水抜き台の高さ(垂線 H)は、レバー管を臼に近づけて吹込管の水抜きと同じ target_h にする
-    (中央へ寄せても 9.30 → 8.60 までしか下がらなかった。2026-12-19)。
+    位置: 一番低い所(重力 g の向きに一番進んだ芯線の点)。レバーは吹込管の水抜きと共通(レバー管の位置も a103 と同じ)、
+    台の高さ(垂線 H)の違いは吹込管のゴムの厚さで合わせる(2026-12-19)。返り値: (台の高さ, 部品)。
     単独の姿勢: 原点 = その点、+X = 芯線の向き(レバーは −X、U の曲がりを枝管の側へ。XY で見て吹込管の水抜きと同じ側、2026-12-19 ユーザー指示「向きが逆」)、
     +Y = U の面の中で曲がりの内側(一番低い所では上)、水抜きの孔は −Y(曲がりの外側)。芯線は U の後に、x = X_END まで続く直管をつなぐ。
     台座は U の曲がりの外面に巻く。"""
@@ -71,33 +71,23 @@ def bb34_water_key(u_wall, u_cl, g, x_end, od, target_h):
         y = sgn * np.cross(nrm, x)  # 曲がりの内側
         return Location(Plane(origin=Vector(*pos(s)), x_dir=Vector(*x), z_dir=Vector(*np.cross(x, y)))).inverse()
 
-    def height(dx):
-        return MA.base_height(w, u_wall, outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)[0]
-
-    # 臼は一番低い所のまま、レバー管の位置(臼からの距離 dx)を詰めて、台の高さを吹込管の水抜きにそろえる
-    # (2026-12-19 ユーザー指示: 「水抜きゴムの厚さを1mm増やして高さを稼ぐことと1(レバー管を臼に近づける)の方向性を試す」)
-    lo, hi = 6.0, 20.0
-    hl, hh = height(lo), height(hi)
-    print(f"bb34 water key: base height {hl:.3f} at dx {lo:g}, {hh:.3f} at dx {hi:g} (target {target_h:.3f})")
-    if not (hl - target_h) * (hh - target_h) <= 0:
-        raise ValueError("the target base height is out of reach by moving the lever tube")
-    for _ in range(40):
-        m = 0.5 * (lo + hi)
-        hm = height(m)
-        lo, hi, hl = (m, hi, hm) if (hl - target_h) * (hm - target_h) > 0 else (lo, m, hl)
-    dx = 0.5 * (lo + hi)
+    # 臼は一番低い所のまま。レバー(レバー管の位置 dx = a103 の LEVER_TUBE_DX)は吹込管の水抜きと共通、台の高さの違いはゴムの厚さで合わせる
+    # (2026-12-19 ユーザー指示「B34と吹込み管で水抜きのレバーの孔位置が共通でないのでは?」「レバー共通、ゴムであわせる。」。
+    # 共通の dx では、どの dx でも U の台が高い: dx 6 で +0.25、dx 20 で +2.44)。U のゴムは CORK_T、吹込管のゴムを厚くしてそろえる(main)
+    dx = MA.LEVER_TUBE_DX
+    h = MA.base_height(w, u_wall, outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)[0]
     yk = sgn * np.cross(nrm, tan(sL))
     print(f"bb34 water key: gravity {np.round(g, 4).tolist()}, lowest point {np.round(pos(sL), 3).tolist()} at {sL:.3f} along the U (bend {s0:.3f}..{s1:.3f}); "
-          f"lever tube dx {dx:.3f} (mouthpipe {MA.LEVER_TUBE_DX:g}), base height {height(dx):.3f} (target {target_h:.3f}), "
+          f"lever tube dx {dx:g}, cork {CORK_T:g}, base height {h:.3f}, "
           f"nipple direction {np.round(-yk, 4).tolist()} ({math.degrees(math.acos(max(-1.0, min(1.0, float(-yk @ g))))):.2f} deg from gravity)")
-    return MA.assembly_on(w, u_wall, prefix="bb34_", outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)
+    return h, MA.assembly_on(w, u_wall, prefix="bb34_", outer_d=lambda _: od, key_s=sL, pose=pose(sL), lever_tube_dx=dx, cork_t=CORK_T)
 
 
-def mouthpipe_water_key(wall, cl):
+def mouthpipe_water_key(wall, cl, cork_t=None):
     """吹込管の水抜き: a103 と同じ作り・同じ決め方(芯線の平面を z = 0、入口の直線を +X から 10° にした姿勢で、太い端の側で接線が水平になる所)。"""
     import mouthpipe_assy as MA
 
-    return MA.assembly_on(cl, wall, cork_t=CORK_T)
+    return MA.assembly_on(cl, wall, cork_t=CORK_T if cork_t is None else cork_t)
 
 
 def lever_parts():
@@ -155,16 +145,28 @@ def main(folder: Path) -> None:
     out.update(lever_parts())
     out.update(slide3_parts())
     mp_cl = wire("mouthpipe_centerline")
-    mk = mouthpipe_water_key(ld("mouthpipe_wall"), mp_cl)
-    out["mouthpipe_wall"] = mk.pop("wall")
-    out.update(mk)
-    prm = json.loads((folder / "params.json").read_text())
+    mp_wall = ld("mouthpipe_wall")
     import mouthpipe_assy as MA
 
-    th, _ = MA.base_height(mp_cl, ld("mouthpipe_wall"), cork_t=CORK_T)
-    bk = bb34_water_key(ld("bb34_U_wall"), wire("bb34_U_centerline"), gravity(mp_cl), prm["x_end"], prm["od"], th)
+    prm = json.loads((folder / "params.json").read_text())
+    th, bk = bb34_water_key(ld("bb34_U_wall"), wire("bb34_U_centerline"), gravity(mp_cl), prm["x_end"], prm["od"])
     out["bb34_U_wall"] = bk.pop("wall")
     out.update(bk)
+    # 吹込管のゴムの厚さ: 台の高さが U と等しくなる厚さ(レバー・台は共通)
+    hm = lambda c: MA.base_height(mp_cl, mp_wall, cork_t=c)[0] - th  # noqa: E731
+    lo, hi = CORK_T, CORK_T + 6.0
+    fl, fh = hm(lo), hm(hi)
+    if fl * fh > 0:
+        raise ValueError(f"no mouthpipe cork thickness in {lo:g}..{hi:g} gives the base height {th:.3f}")
+    for _ in range(40):
+        m = 0.5 * (lo + hi)
+        fm = hm(m)
+        lo, hi, fl = (m, hi, fm) if fl * fm > 0 else (lo, m, fl)
+    ck = round(0.5 * (lo + hi), 2)
+    print(f"mouthpipe water key: cork {ck:g} (bb34 U {CORK_T:g}) for the common base height {th:.3f} (mouthpipe {hm(ck) + th:.3f})")
+    mk = mouthpipe_water_key(mp_wall, mp_cl, ck)
+    out["mouthpipe_wall"] = mk.pop("wall")
+    out.update(mk)
     od = folder / "out"
     od.mkdir(exist_ok=True)
     for k, v in out.items():
