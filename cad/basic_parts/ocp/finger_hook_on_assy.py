@@ -184,7 +184,13 @@ def hook_whole(M, branch, others):
     import bell_rim as BR
 
     rim = BR.placed_parts(M)
-    return branch, p0 + p1 + [s for _, s, _ in rim], n0 + n1 + [n for n, _, _ in rim], c0 + c1 + [c for _, _, c in rim]
+    p0, n0, c0 = p0 + p1 + [s for _, s, _ in rim], n0 + n1 + [n for n, _, _ in rim], c0 + c1 + [c for _, _, c in rim]
+    # model_a103 の部品への差し替え(2026-12-19、cad/model202611/valve_assy/a103_parts/ocp/a103_parts.py)。同じ名前の部品は表示のときに差し替わる
+    sys.path.insert(0, str(ROOT / "cad/model202611/valve_assy/a103_parts/ocp"))
+    import a103_parts as AP
+
+    ap = AP.parts(list(others) + list(zip(n0, p0)))
+    return branch, p0 + [s for _, s, _ in ap], n0 + [n for n, _, _ in ap], c0 + [c for _, _, c in ap]
 
 
 def hook(M, branch, others, plate=True):

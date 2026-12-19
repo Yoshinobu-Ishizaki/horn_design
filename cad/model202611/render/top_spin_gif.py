@@ -26,11 +26,11 @@ import model_paths  # noqa: E402
 ROOT = model_paths.ROOT
 REG = ROOT / "output/viewer_registry"
 MESH = ROOT / "output/render/model202611/top_spin_mesh.npz"
-OUT = HERE / "model202611_top_spin.gif"
+OUT = HERE / "model202611_top_spin.webp"  # animated WebP(2026-12-19、GIF 1.3 MB から。CLAUDE.md: アニメーションは WebP)
 TOL, ANG_TOL = 0.15, 0.35  # 三角形に分けるときの弦の誤差 (mm) と角度の誤差 (rad)。軽さ優先
 # 材料の色(2026-12-12 ユーザー指定): 銀色 = 外管・桂(止め輪を含む)・マウスピース・ベルスクリュー・レバー部品・バルブキャップ(植込底)・
 # 支柱(座・芯・ステー)・指掛け(第 2 抜差の引手環とレバーの指当てを含む)・補強板・吹込管の補強管(sleeve)。光沢のある真鍮色 = 管と植込管(それ以外)。ゴムは黒
-SILVER = re.compile(r"(outer_tube|ferrule|_stopper_[LR]$|^mp_|bellscrew|lever|revolver|valve\d_stopper$|valve_cap|brace|stay|finger|_plate$|mouthpipe_sleeve)")
+SILVER = re.compile(r"(outer_tube|ferrule|_stopper_[LR]$|^mp_|bellscrew|lever|revolver|valve\d_stopper$|valve_cap|brace|stay|finger|_plate$|mouthpipe_sleeve|water_key)")
 RUBBER = re.compile(r"stopper_rubber")
 COLORS = np.array([[226, 178, 76], [200, 202, 206], [18, 18, 20]])  # 真鍮・銀・ゴム(黒)
 SPEC = np.array([0.55, 0.45, 0.08])  # 照り返しの強さ(真鍮は光沢を強めに)
@@ -135,7 +135,6 @@ def frame(v, t, m, theta, size, center, scale):
 
 
 def main() -> None:
-    from PIL import Image
 
     nfr, size = arg("--frames", 60), arg("--size", 400)
     v, t, m = meshes()
@@ -145,9 +144,7 @@ def main() -> None:
     scale = size / 2 * 0.96 / radius
     print(f"{len(t)} triangles, {len(v)} vertices; bbox {lo.round(1).tolist()} .. {hi.round(1).tolist()}")
     frames = [frame(v, t, m, 2 * math.pi * k / nfr, size, center, scale) for k in range(nfr)]
-    pal = frames[0].quantize(colors=96, method=Image.Quantize.MEDIANCUT)
-    q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
-    q[0].save(OUT, save_all=True, append_images=q[1:], duration=int(6000 / nfr), loop=0, optimize=True, disposal=1)
+    frames[0].save(OUT, format="WEBP", save_all=True, append_images=frames[1:], duration=int(6000 / nfr), loop=0, quality=80, method=6)
     print(f"{OUT} {OUT.stat().st_size / 1e6:.2f} MB, {nfr} frames, {size} px")
 
 

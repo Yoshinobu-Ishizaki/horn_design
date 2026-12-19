@@ -57,6 +57,19 @@ def main(hook=None) -> None:
         parts += circles
         names += cnames
         colors += ["#00c0ff"] * len(circles)
+    # 同じ名前の部品は、後に出たもので差し替える(位置は先のまま。色は後のものが None なら先のまま。2026-12-19、a103 の部品への差し替え)
+    first, drop = {}, set()
+    for i, n in enumerate(names):
+        if n in first:
+            j = first[n]
+            parts[j] = parts[i]
+            colors[j] = colors[i] if colors[i] is not None else colors[j]
+            drop.add(i)
+        else:
+            first[n] = i
+    if drop:
+        print(f"replaced {len(drop)} parts by name")
+        parts, names, colors = ([x for i, x in enumerate(a) if i not in drop] for a in (parts, names, colors))
     phase("before show")
     show(*parts, names=names, colors=colors, reset_camera=Camera.KEEP)
 

@@ -17,6 +17,7 @@
         ferrules/           植込みどうしの継ぎ目の桂
         f2_slide/           F第2抜差組立(頭の指掛け座・指掛けリング)
         bb2_slide/          Bb第2抜差組立(頭の指掛け座・棒・指掛けリング)
+        a103_parts/         model_a103 の部品への差し替え(第 1〜3 のレバーまわり・第 3 抜差・水抜き。2026-12-19)
     body_assy/              管体組立: ベルに沿う管
         branch2/            1番管の L 字管・(外した)2番管
         main_aux_tube/      主管補助管 1・2
@@ -50,6 +51,7 @@ PARTS = {
     "ferrules": MODEL / "valve_assy/ferrules",
     "f2_slide": MODEL / "valve_assy/f2_slide",
     "bb2_slide": MODEL / "valve_assy/bb2_slide",
+    "a103_parts": MODEL / "valve_assy/a103_parts",
 }
 COMMON = ["cad/rotor/ocp", "cad/lever_base/ocp", "cad/lever_holder/ocp", "cad/lever/ocp", "cad/mouthpiece/ocp", "cad/bellscrew/ocp", "cad/valves/ocp", "cad/bows/ocp", "cad/bell03/ocp", "cad/bell03/tools", "cad/tubes/ocp", "src"]
 

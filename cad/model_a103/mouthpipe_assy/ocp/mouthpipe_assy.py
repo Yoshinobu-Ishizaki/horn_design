@@ -37,13 +37,27 @@ def to_plane_xy(w):
     return Location((T0[0], T0[1], 0.0)) * rot * Location(tuple(-T0)), n, ang, T0
 
 
+# ほかの管に同じ水抜きを付けるとき(2026-12-19、model202611 の吹込管・bb34 の U): assembly_on() が設定する。
+# w・t: 組立の芯線と壁、outer_d(s): 芯線の始めから s での外径、key_s: 水抜きの位置(芯線の長さ)、seat_surface: 台座を巻く面、
+# pose: 組立 → 単独の姿勢(None なら吹込管と同じ決め方)、lever_tube_dx: LEVER_TUBE_DX の代わり
+_SRC = None
+
+
 def build():
     """[(部品名, 形)]。z = 0 の姿勢。"""
-    src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
-    key = [(f.name, f.stat().st_mtime_ns) for f in src]
-    w = VL._cached("mouthpipe_centerline", VL._b_mouthpipe_centerline, key)
-    t = VL._cached("mouthpipe_wall", VL._b_mouthpipe_tube, key)
     from build123d import Location
+
+    if _SRC is not None:
+        w, t = _SRC["w"], _SRC["t"]
+    else:
+        src = [f for f in (mouthpipe.SRC / "mouthpipe_a103_centerline.brep", mouthpipe.SRC / "mouthpipe202611_centerline.brep") if f.exists()]
+        key = [(f.name, f.stat().st_mtime_ns) for f in src]
+        w = VL._cached("mouthpipe_centerline", VL._b_mouthpipe_centerline, key)
+        t = VL._cached("mouthpipe_wall", VL._b_mouthpipe_tube, key)
+    global POSE
+    if _SRC is not None and _SRC.get("pose") is not None:
+        POSE = _SRC["pose"]
+        return [("mouthpipe_wall", POSE * t), ("mouthpipe_centerline", POSE * w)]
 
     L, n, ang, T0 = to_plane_xy(w)
     e = (L * w).edges()[-1]
@@ -52,7 +66,6 @@ def build():
     L = Location((T0[0], T0[1], 0.0)) * Location((0, 0, 0), (0, 0, 1), rz) * Location((-T0[0], -T0[1], 0.0)) * L
     print(f"centerline plane normal {n.round(5).tolist()}, tilt {ang:.3f} deg; thick end {T0.round(3).tolist()} -> z 0; centerline {w.length:.3f}")
     print(f"thin-end straight {e.length:.3f}: {ENTRY_TILT - rz:.3f} -> {ENTRY_TILT:g} deg from +X (rotated {rz:+.3f} deg about Z at the thick end)")
-    global POSE
     POSE = L  # 組立 → この姿勢(z = 0)の Location。組立へ戻すのは POSE.inverse()(2026-12-17)
     return [("mouthpipe_wall", L * t), ("mouthpipe_centerline", L * w)]
 
@@ -65,6 +78,11 @@ def point_p(w):
     太い端から順に辺を見て、接線の Y が最初に符号を変える所。V は P を通る垂直線(x = P.X、Y に平行)。
     返り値: (P, 太い端からの芯線の長さ)。作図用なので表示しない。"""
     from scipy.optimize import brentq
+
+    if _SRC is not None and _SRC.get("key_s") is not None:
+        from build123d import PositionMode
+
+        return w.position_at(_SRC["key_s"], position_mode=PositionMode.LENGTH), _SRC["key_s"]
 
     s0 = 0.0
     for e in w.edges():
@@ -85,14 +103,22 @@ V_HOLE_D = 4.0  # V を軸とする孔(段の下端から吹込管の芯線 = P.
 V_BOSS_D, V_BOSS_H = 6.0, 1.0  # 円筒の底面から V に沿ってさらに下へ出す段(2026-12-15 ユーザー指示)。高さ 0.5 → 1(同日)
 
 
+def outer_d(w, s):
+    """芯線の始め(吹込管は太い端)から s での管の外径。"""
+    if _SRC is not None and _SRC.get("outer_d") is not None:
+        return float(_SRC["outer_d"](s))
+    import mouthpipe_try as MT
+
+    return float(MT.bore(w.length - s)) + 2 * MT.WALL_MP
+
+
 def water_key_nipple(w, tube):
     """水抜き臼(water key nipple、2026-12-15 ユーザー命名): V を軸とする直径 V_CYL_D の円筒(2026-12-15 ユーザー指示)。底面は P の所の吹込管の下の表面(P.Y − 外径/2)から V_CYL_DROP 下、
     上は吹込管の外面で切る(P.Y までの円筒から管を引き、底面を含む塊を残す)。返り値: (形, 底面の y, P の所の外径)。"""
-    import mouthpipe_try as MT  # mouthpipe.tube() が model202611 のパスを足してある
     from build123d import Cylinder, Location
 
     P, sp = point_p(w)
-    d_out = float(MT.bore(w.length - sp)) + 2 * MT.WALL_MP
+    d_out = outer_d(w, sp)
     yb = P.Y - d_out / 2 - V_CYL_DROP
     h = P.Y - yb
     c = Location((P.X, yb + h / 2, 0.0)) * Cylinder(V_CYL_D / 2, h, rotation=(-90, 0, 0))
@@ -114,7 +140,17 @@ def water_key_cork(w, y_top):
     from build123d import Cylinder, Location
 
     P, _ = point_p(w)
-    return Location((P.X, y_top - CORK_T / 2, 0.0)) * Cylinder(CORK_D / 2, CORK_T, rotation=(-90, 0, 0))
+    return Location((P.X, y_top - cork_t() / 2, 0.0)) * Cylinder(CORK_D / 2, cork_t(), rotation=(-90, 0, 0))
+
+
+def cork_t():
+    """コルクの厚さ。_SRC の cork_t で変えられる(2026-12-19、model202611 の水抜き: 1 mm 厚くして台の高さを稼ぐ)。"""
+    return CORK_T if _SRC is None or _SRC.get("cork_t") is None else float(_SRC["cork_t"])
+
+
+def cup_gap():
+    """臼の下端と皿の上面の間。コルクを厚くした分だけ広げ、皿を下げる(コルクの入る深さ CORK_T − CUP_GAP は同じ)。"""
+    return CUP_GAP + cork_t() - CORK_T
 
 
 CUP_D, CUP_T, CUP_GAP = 10.0, 2.0, 1.0  # 水抜きレバーのコルクの皿(2026-12-15 ユーザー指示): 臼の下面(⌀6 の下端)から CUP_GAP 離して厚み CUP_T。厚み 3 → 2(同日)
@@ -130,7 +166,7 @@ def water_key_cup(w, y_nipple, cork):
     P, _ = point_p(w)
     from build123d import Cone
 
-    y0 = y_nipple - CUP_GAP
+    y0 = y_nipple - cup_gap()
     cup = Location((P.X, y0 - CUP_T / 2, 0.0)) * Cylinder(CUP_D / 2, CUP_T, rotation=(-90, 0, 0))
     hc = CUP_D / 2 / np.tan(np.radians(CUP_CONE_ANGLE / 2))  # 円錐の高さ
     cone = Location((P.X, y0 - CUP_T - hc / 2, 0.0)) * Cone(0.0, CUP_D / 2, hc, rotation=(-90, 0, 0))  # 底面を皿の底面に、頂点は −Y
@@ -184,7 +220,7 @@ def lever_tube(w, cu, ru):
     from build123d import Cylinder, Location
 
     P, _ = point_p(w)
-    x = P.X - LEVER_TUBE_DX
+    x = P.X - (LEVER_TUBE_DX if _SRC is None or _SRC.get("lever_tube_dx") is None else _SRC["lever_tube_dx"])
     y = cu[1] - np.sqrt(ru**2 - (x - cu[0]) ** 2)  # 円弧は中心の下側
     if LEVER_TUBE_LIFT:  # 吹込管から垂線 H の向きに離す(台が背高になる。腕の外形・皿はそのまま、2026-12-18 ユーザー指示)
         _, F, _, _ = perp_h(w, (x, y))
@@ -286,7 +322,6 @@ def perp_h(w, q):
     """垂線 H(2026-12-15 ユーザー指示): レバー管の軸(点 q を通る Z 向き)から吹込管の外面へ下ろした垂線。
     芯線と軸はどちらも z = 0 の平面に直交・含まれるので、z = 0 の平面の中で、q に最も近い芯線の点 C を求め、
     外面の点 F = C + (外径/2)·(q − C)/|q − C|。返り値: (H の線, F, C, 太い端からの芯線の長さ)。"""
-    import mouthpipe_try as MT
     from build123d import Line, PositionMode, Vector
     from scipy.optimize import minimize_scalar
 
@@ -297,7 +332,7 @@ def perp_h(w, q):
     r = minimize_scalar(lambda s: (w.position_at(s, position_mode=PositionMode.LENGTH) - q).length,
                         bounds=(ss[max(k - 1, 0)], ss[min(k + 1, len(ss) - 1)]), method="bounded", options={"xatol": 1e-10})
     C = w.position_at(r.x, position_mode=PositionMode.LENGTH)
-    ro = (float(MT.bore(w.length - r.x)) + 2 * MT.WALL_MP) / 2
+    ro = outer_d(w, r.x) / 2
     F = C + (q - C).normalized() * ro
     return Line(q, F).edge(), F, C, float(r.x)
 
@@ -323,23 +358,24 @@ BASE_H, BASE_T = 12.0, 2.0  # 水抜き台: Z の幅、肉厚
 
 def tube_outer_local(w, s_mid, half, extra_d=0.0):
     """芯線の太い端から s_mid の前後 half の区間の、吹込管の外面(+ extra_d)の中身の詰まった形(可変断面の掃引)。"""
-    import mouthpipe_try as MT
     from build123d import PositionMode, Wire
 
     from claude_cad.vss import variable_pipe_law
 
     s0 = 0.0
     for e in w.edges():
-        if s0 <= s_mid - half and s_mid + half <= s0 + e.length:
+        if s0 <= s_mid <= s0 + e.length:
             break
         s0 += e.length
-    else:
-        raise ValueError("the range crosses an edge joint")
+    # 区間は s_mid を含む辺の中に収める(辺の継ぎ目をまたぐ掃引はしない)。台座の幅(SEAT_W)より短くなるときは止める(2026-12-19、model202611 の吹込管)
+    half = min(half, s_mid - s0, s0 + e.length - s_mid)
+    if half < SEAT_W / 2 + 1.0:
+        raise ValueError(f"the seat range crosses an edge joint (half {half:.3f})")
     pa = w.position_at(s_mid - half, position_mode=PositionMode.LENGTH)
     pb = w.position_at(s_mid + half, position_mode=PositionMode.LENGTH)
     seg = e.trim(pa, pb)
     ss = np.linspace(0.0, seg.length, 21)
-    dd = MT.bore(w.length - (s_mid - half + ss)) + 2 * MT.WALL_MP + extra_d
+    dd = np.array([outer_d(w, s_mid - half + x) for x in ss]) + extra_d
     sol, _ = variable_pipe_law(Wire([seg]), ss, dd, solid=True, binormal=(0.0, 0.0, 1.0))
     return sol
 
@@ -393,7 +429,10 @@ def water_key_seat(w, F, sH):
 
     from claude_cad.surface_map import SeatParams, make_seat
 
-    surf = max(tube_outer_local(w, sH, 20.0).faces(), key=lambda f: f.area)  # 側面(端の円板を除く)
+    if _SRC is not None and _SRC.get("seat_surface") is not None:
+        surf = _SRC["seat_surface"](w, F, sH)
+    else:
+        surf = max(tube_outer_local(w, sH, 20.0).faces(), key=lambda f: f.area)  # 側面(端の円板を除く)
     outline = Ellipse(SEAT_LEN / 2, SEAT_W / 2).face()
     prm = SeatParams(point=(F.X, F.Y, F.Z), x_dir=(0.0, 0.0, 1.0), thickness=SEAT_T, mode="wrap", outward=True)
     return make_seat(surf, outline, prm)
@@ -449,7 +488,7 @@ def assembly(open_=False):
     parts.append(("water_key_nipple", cyl))
     cork = water_key_cork(d["mouthpipe_centerline"], bb.min.Y)
     cb = cork.bounding_box()
-    print(f"water key cork: d {CORK_D:g} x {CORK_T:g}, y {cb.min.Y:.3f}..{cb.max.Y:.3f}")
+    print(f"water key cork: d {CORK_D:g} x {cork_t():g}, y {cb.min.Y:.3f}..{cb.max.Y:.3f}")
     parts.append(("water_key_cork", cork))
     cup = water_key_cup(d["mouthpipe_centerline"], bb.min.Y, cork)
     ub = cup.bounding_box()
@@ -533,6 +572,47 @@ def assembly(open_=False):
     parts = [(k, v) for k, v in parts if k not in construction]
     col = {"water_key_seat": "#c0c0c8", "water_key_seat_blank": "#ff4040", "water_key_base": "#d8b860", "water_key_base_u": "#ff4040", "water_key_h": "#ff4040", "water_key_lever_pad_ellipse": "#ff4040", "water_key_lever_arm": "#d8b860", "water_key_lever_tube": "#d8b860", "water_key_lever_upper_arc": "#ff4040", "water_key_lever_axis": "#ff4040", "water_key_cup": "#d8b860", "water_key_cork": "#b08050", "mouthpipe_wall": "#e0a020", "mouthpipe_centerline": "#00c0ff", "water_key_nipple": "#c0c0c8"}
     return parts, col
+
+
+def base_height(w=None, t=None, **src):
+    """水抜き台の高さ = 垂線 H の長さ(レバー管の軸から管の外面まで)。形の演算なしで、assembly と同じ寸法の決め方で求める。
+    w・t を渡せば assembly_on と同じく、その管について(2026-12-19、台の高さを吹込管とそろえるため)。"""
+    global _SRC
+    if w is not None:
+        _SRC = dict(w=w, t=t, **src)
+    try:
+        d = dict(build())
+        wl = d["mouthpipe_centerline"]
+        P, sp = point_p(wl)
+        y_nip = P.Y - outer_d(wl, sp) / 2 - V_CYL_DROP - V_BOSS_H  # 臼の ⌀6 の下端
+        y0 = y_nip - cup_gap()  # 皿の上面
+        hc = CUP_D / 2 / np.tan(np.radians(CUP_CONE_ANGLE / 2))
+        ax = lever_axis(wl, y0 - CUP_T - hc)
+        _, ru, cu = lever_upper_arc(wl, ax, y0)
+        _, q = lever_tube(wl, cu, ru)
+        H, _, _, sH = perp_h(wl, q)
+        return H.length, sH
+    finally:
+        _SRC = None
+
+
+def assembly_on(w, t, prefix="", **src):
+    """吹込管と同じ水抜きを、ほかの管(組立の芯線 w・壁 t)に付ける(2026-12-19 ユーザー指示: model202611 の吹込管、bb34 の U)。
+    src: _SRC のほかの項目(outer_d・key_s・seat_surface・pose・lever_tube_dx)。返り値: {部品名: 組立の形}(壁は穴をあけたもの、
+    名前は "wall"、水抜きの部品は prefix + 名前)。"""
+    global _SRC
+    _SRC = dict(w=w, t=t, **src)
+    try:
+        parts, _ = assembly()
+        back = POSE.inverse()
+    finally:
+        _SRC = None
+    out = {}
+    for k, v in parts:
+        if k == "mouthpipe_centerline":
+            continue
+        out["wall" if k == "mouthpipe_wall" else prefix + k] = back * v
+    return out
 
 
 if __name__ == "__main__":
