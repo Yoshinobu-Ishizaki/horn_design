@@ -190,7 +190,7 @@ def variable_pipe_law(
     ``binormal`` の既定は None で、補正フレネル(SetMode(False))。平面でも3次元でも使える
     (断面が円なので、断面のねじれは形に影響しない)。方向ベクトルを渡すと、その向きに
     副法線を固定する(SetMode(gp_Dir))が、芯線が1つの平面にないと破綻する
-    (直線+別平面の2円弧で、体積比0.60・直径誤差14mm)。``binormal="frenet"`` はフレネ(SetMode(True))。
+    (直線+別平面の2円弧で、体積比0.60・直径誤差14mm)。``binormal="frenet"`` はフレネ(SetMode(True))。``binormal="discrete"`` は離散的なフレーム(SetDiscreteMode。芯線の端で曲率が 0 のときに使う)。
     補正フレネで落ちる 3 次元の曲線(2番管の 5 次ベジエ)で使った。曲率 0 の点(直線)を含む芯線では使えない。
     """
     prof = fit_profile(lengths, diameters, centerline.length)
@@ -226,6 +226,8 @@ def variable_pipe_law(
         ps.SetMode(False)
     elif binormal == "frenet":
         ps.SetMode(True)
+    elif binormal == "discrete":  # 離散的なフレーム。芯線の端で曲率が 0(直線と G2)だと補正フレネは向きが決まらず失敗する(2026-12-13)
+        ps.SetDiscreteMode()
     else:
         ps.SetMode(gp_Dir(*binormal))
     ps.SetLaw(profile.wrapped, law, False, False)

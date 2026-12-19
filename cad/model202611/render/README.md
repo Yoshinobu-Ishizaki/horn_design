@@ -14,11 +14,12 @@
 ```
 uv run python cad/model202611/render/export_meshes.py      # 部品ごとの STL と parts.json(output/render/model202611、git 管理外)
 nice -n 19 blender -b -t 3 -P cad/model202611/render/render_turntable.py -- --frames 72 --size 640 --samples 32   # 連番画像(1 コマ約 2 分半、3 スレッド・優先度を下げて背後で。途中で止めたら --skip 1 で続きから)
-uv run python cad/model202611/render/make_gif.py --fps 5 --size 640  # model202611_turntable.gif
+uv run python cad/model202611/render/make_gif.py --fps 5 --size 640  # model202611_turntable.webp(animated WebP。同じ 72 コマで GIF 6.6 MB → 約 1.0 MB)
 ```
 
 - Blender は 5.3(`~/opt/blender-5.3.0-linux-x64/blender`、公式の tarball を展開したもの)。
 - 1 コマだけ試すときは `--only 0`。
+- 上の画像は 2026-12-12 の GIF のまま。次に描き直したら、WebP に差し替えて GIF を消す(作り直すたびにはコミットしない)。
 - 形を変えたら、ビューアに組立全体を出し直してから(viewer_registry が更新される)`export_meshes.py` からやり直す。
 
 ## 軽い回転 GIF(Blender なし)

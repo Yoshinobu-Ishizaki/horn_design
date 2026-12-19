@@ -1,6 +1,9 @@
-"""render_turntable.py の連番画像(背景は透明、床の影つき)を明るい背景に重ねて、ループする GIF にする。
+"""render_turntable.py の連番画像(背景は透明、床の影つき)を明るい背景に重ねて、ループする animated WebP にする。
 
-    uv run python cad/model202611/render/make_gif.py [--fps 15] [--size 480]
+    uv run python cad/model202611/render/make_gif.py [--fps 15] [--size 480] [--quality 80] [--out PATH]
+
+GIF でなく WebP にするのは、同じ見た目で数分の 1 の大きさになり、README に ![](...) で埋め込めるから
+(リポジトリに大きいバイナリを積まない。CLAUDE.md の「開発ルール」)。
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 FRAMES = ROOT / "output/render/model202611/frames"
-OUT = HERE / "model202611_turntable.gif"
+OUT = HERE / "model202611_turntable.webp"
 BG_TOP, BG_BOTTOM = (246, 246, 244), (214, 214, 210)  # 背景の上下の色(縦のグラデーション)
 
 
@@ -30,7 +33,8 @@ def background(w: int, h: int) -> Image.Image:
 
 
 def main() -> None:
-    fps, size = arg("--fps", 15), arg("--size", 480)
+    fps, size, quality = arg("--fps", 15), arg("--size", 480), arg("--quality", 80)
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
     files = sorted(FRAMES.glob("f*.png"))
     if not files:
         raise SystemExit(f"no frames in {FRAMES}")
@@ -42,11 +46,12 @@ def main() -> None:
         rgba = Image.open(f).convert("RGBA")
         im.paste(rgba, (0, 0), rgba)
         frames.append(im.resize((size, size), Image.LANCZOS) if size != im.width else im)
-    # 全コマで同じパレット(ちらつきを抑える)
-    pal = frames[len(frames) // 4].quantize(colors=255, method=Image.Quantize.MEDIANCUT)
-    q = [im.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG) for im in frames]
-    q[0].save(OUT, save_all=True, append_images=q[1:], duration=round(1000 / fps), loop=0, optimize=False, disposal=1)
-    print(f"{len(q)} frames, {fps} fps -> {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
+    # 非可逆(lossy)。method=6 は遅いが最も小さくなる
+    frames[0].save(
+        out, format="WEBP", save_all=True, append_images=frames[1:],
+        duration=round(1000 / fps), loop=0, quality=quality, method=6,
+    )
+    print(f"{len(frames)} frames, {fps} fps -> {out} ({out.stat().st_size / 1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 - パッケージ管理は uv のみ(`uv add` / `uv sync` / `uv run`)。pip は使わない。
 - 実行は `uv run python ...`、テストは `uv run pytest`、静的解析は `uv run ruff check`。バイトコードを作らないよう `PYTHONDONTWRITEBYTECODE=1` を付ける。
 - 3Dモデルは build123d で作る。寸法はmm単位。
+- 隙間・距離・重なりの計算は、ユーザーの指示があるときだけ行う(形を足した・動かした後の念のためのチェックもしない)。hook `.claude/hooks/gap_check_guard.py` が、指示の印 `# GAP_CHECK_REQUESTED` のない距離の計算のコマンドを止める。
 - 共通の実装は `src/claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
 - OCP Viewer への表示は、修正のたびに視点を戻さない(`show(..., reset_camera=Camera.KEEP)`)。`Camera.RESET` は使わない。
 - `show` は `from claude_cad.viewer import show` を使う(`ocp_vscode.show` と引数は同じ)。表示した形を `output/viewer_registry/` に記録し、ホバーの `[部品名 faces_6]` の部品名と ID だけで `uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` と引ける。部品名は必ず `names=[...]` で付ける。
@@ -18,8 +19,14 @@
   3. 起動後に `show(..., reset_camera=Camera.KEEP)` でモデルを送る。順番が逆だと計測で `KeyError` を出して止まる。「backend is not connected」と出たら、バックエンドが動いていない。
   4. ビューアの距離ツールで測りたい2か所を選ぶ。結果は3Dビューの線と数値、サイドバーの Distance に出る。
   - ビューアを再起動するとバックエンドも止まるので、手順2からやり直す。
+- 計算・表示を速くする工夫(形のキャッシュ・常駐プロセス・距離は芯線の点で近い所だけ)は `.claude/skills/claude_cad_general/references/speedup.md`。新しいモデルは最初からこの形で書く。
 - 寸法・注記を重ねるときは `claude_cad.annotation`(詳細は `.claude/skills/claude_cad_general/references/annotation.md`)。
 - 生成物(STEP/STL/DXF)は `output/` に出力する(git管理外)。
+- リポジトリを分けずに続けるため、大きいバイナリを履歴に積まない(PDF・画像・動画は1版ごとに丸ごと増える)。
+  1. 再生成できる生成物(文書の PDF、レンダリングの GIF・動画・画像)は、作り直すたびにはコミットしない。git に入れるのは元(`.typ`・`.md`・スクリプト)。完成版は GitHub の Releases に添付するか、ユーザーが言った節目のときだけコミットする。生成物をステージしそうになったら、コミットの前にユーザーに確かめる。
+  2. 入れる画像・動画は小さくする。アニメーションは GIF でなく animated WebP(README に `![](...)` で埋め込める。mp4 は相対パスでは埋め込めない)。静止画は必要な解像度まで落とす。
+  3. それでも大きいバイナリ(目安 1 MB 超)を履歴に入れる必要があるときは、Git LFS(`git lfs track`、`.gitattributes` に記録)を使う。無料枠は容量 1 GB・転送 1 GB/月。
+  - Claude の hook `.claude/hooks/generated_commit_guard.py` が、Claude の `git commit` で PDF・GIF・WebP・動画と 1 MB を超えるファイルが入るときに止める(ユーザーが手でするコミットは止めない)。ユーザーがそのファイルのコミットを指示したときだけ、コマンドに `# GENERATED_COMMIT_REQUESTED` を付けて通す。勝手に付けない。
 
 ## 作業の置き場所
 

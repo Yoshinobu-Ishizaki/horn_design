@@ -25,6 +25,12 @@ import bows
 
 W_DEFAULT = 6.0
 N = 2000  # 積分の分割数
+# 2 本の管がいちばん近づく位置を、内側の円弧(最後の区間、曲率が負)の底(-Y、芯線の接線が X 方向の所)にする頭管
+# (2026-12-17 ユーザー指示・採用「outer mod」)。内側の円弧は変えず、外側の曲線を動かす。そのため外側の最初の円弧の前に、
+# 長さが自由な直線の区間を 1 つ足す(入口の直線はそのまま。足さないと解がない)。表面最近接距離 gap はそのまま。
+# BOTTOM_CLOSEST の解の初期値 (先頭の直線の長さ, 外側の最初の円弧の半径) の候補。b3bow は 2026-12-17 の 1 つだけ(形を変えない)
+BOTTOM_INIT = {"b3bow": [(7.0, 37.0)], "f3bow": [(l0, r0) for l0 in (3.0, 7.0, 12.0, 18.0) for r0 in (37.0, 42.0, 48.0, 55.0)]}
+BOTTOM_CLOSEST = {"b3bow", "f3bow"}  # f3bow: 2026-12-19 ユーザー指示「F第3抜差の頭の形状と支柱について、2本が並走する内側Rの中心に支柱位置を合わせられるように、外側Rの形状を修正してRの底を合わせる」
 
 
 def smooth(x):
@@ -48,6 +54,7 @@ class Cfg:
     total: float
     l_in: float
     l_out: float
+    bottom: bool = False  # BOTTOM_CLOSEST の形(先頭に直線の区間を足してある)
 
     @property
     def n(self):
@@ -67,8 +74,9 @@ class Cfg:
         return float(np.abs(self.K0).max())
 
 
-def config(name: str) -> Cfg:
-    """入口の直線 + 任意個の(円弧 / 直線)+ 出口の直線、の並びの頭管。"""
+def config(name: str, plain: bool = False) -> Cfg:
+    """入口の直線 + 任意個の(円弧 / 直線)+ 出口の直線、の並びの頭管。
+    name が BOTTOM_CLOSEST にあれば(plain=False のとき)、先頭に長さ 0 の直線の区間を足す。"""
     d = bows.BOWS[name]
     segs = d["segs"]
     assert segs[0][0] == "L" and segs[-1][0] == "L"
@@ -86,8 +94,13 @@ def config(name: str) -> Cfg:
             _, r, a = m
             L0.append(r * math.radians(abs(a))); K0.append((1.0 if a > 0 else -1.0) / r); turn += a
     th0 = math.radians(d["heading"])
-    return Cfg(name, np.array(d["start"]), th0, np.array([q0.X, q0.Y]), np.array([q1.X, q1.Y]), th0 + math.radians(turn),
-               np.array([qe.X, qe.Y]), np.array(L0), np.array(K0), wire, total, l_in, l_out)
+    cfg = Cfg(name, np.array(d["start"]), th0, np.array([q0.X, q0.Y]), np.array([q1.X, q1.Y]), th0 + math.radians(turn),
+              np.array([qe.X, qe.Y]), np.array(L0), np.array(K0), wire, total, l_in, l_out)
+    if name in BOTTOM_CLOSEST and not plain:
+        cfg.L0 = np.concatenate([[0.0], cfg.L0])
+        cfg.K0 = np.concatenate([[0.0], cfg.K0])
+        cfg.bottom = True
+    return cfg
 
 
 def unpack(cfg: Cfg, v):
@@ -156,11 +169,11 @@ def solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None
     import hashlib
     from pathlib import Path
 
-    key = hashlib.sha1(repr((cfg.name, cfg.L0.tolist(), cfg.K0.tolist(), cfg.start.tolist(), cfg.th0, cfg.cap, w, wshape, gap, "v1")).encode()).hexdigest()[:16]
+    key = hashlib.sha1(repr((cfg.name, cfg.L0.tolist(), cfg.K0.tolist(), cfg.start.tolist(), cfg.th0, cfg.cap, w, wshape, gap, cfg.bottom, "v1") + (() if cfg.name == "b3bow" else (repr(BOTTOM_INIT.get(cfg.name)),))).encode()).hexdigest()[:16]
     f = Path(__file__).resolve().parents[3] / "output" / "cache" / f"bow_solve_{cfg.name}_{key}.npy"
     if f.exists():
         return np.load(f), reference_points(cfg)
-    v, ref = _solve(cfg, w, wshape, gap)
+    v, ref = _solve_bottom(cfg, w, wshape, gap) if cfg.bottom else _solve(cfg, w, wshape, gap)
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
         np.save(f, v)
@@ -197,6 +210,65 @@ def _solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | Non
     r = least_squares(resid, v0, bounds=(np.concatenate([lo_L, lo_K]), np.concatenate([hi_L, hi_K])), x_scale=scale,
                       max_nfev=400, xtol=1e-12, ftol=1e-12)
     return r.x, ref
+
+
+def inner_arc_separation(cfg: Cfg, v, w, n_pts=120, step=4):
+    """内側の円弧(最後の区間)の点ごとに、弧長で 25 以上離れた点(入口の直線 + スプライン)までの最小間隔。
+    戻り値: (間隔の列, 底(内側の円弧で y が最小の点)での間隔, 底の点)。"""
+    s, k, th, xy = integrate(cfg, v, w)
+    L, K = unpack(cfg, v)
+    b = np.cumsum(L)
+    ii0 = np.where(s > b[-2])[0]
+    ib = ii0[np.argmin(xy[ii0, 1])]
+    ii = np.append(ii0[np.linspace(0, len(ii0) - 1, n_pts).astype(int)], ib)
+    t = np.linspace(0, 1, 40)[:, None]
+    P = np.vstack([cfg.start + (cfg.p0 - cfg.start) * t, xy[::step]])
+    SL = np.concatenate([np.linspace(-cfg.l_in, 0, 40), s[::step]])
+    D = np.array([np.hypot(*(P[np.abs(SL - s[i]) > 25] - xy[i]).T).min() for i in ii])
+    return D[:-1], D[-1], xy[ib]
+
+
+def _solve_bottom(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None = None):
+    """BOTTOM_CLOSEST の形: いつもの解(先頭の直線なし)から出発し、内側の円弧(最後の区間)は変えずに、
+    底での間隔 = 下限(gap)、内側の円弧のほかの点の間隔 ≥ 下限、になるよう外側を動かす(2026-12-17)。"""
+    assert gap is not None, "BOTTOM_CLOSEST の頭管は gap(表面最近接距離)を指定する"
+    plain = config(cfg.name, plain=True)
+    v_plain, _ = solve(plain, w, wshape, gap)
+    ref = reference_points(cfg)
+    tree = cKDTree(ref)
+    nL = plain.n
+    v_cur = np.concatenate([[0.0], v_plain[:nL], v_plain[nL:]])
+    n = cfg.n
+    target = bows.OD + gap + 0.01
+    scale = np.concatenate([np.maximum(cfg.L0, 10.0), np.abs(cfg.K0[cfg.arc])])
+    fixed = [n - 1, len(v_cur) - 1]  # 内側の円弧の長さ・曲率
+
+    def resid(v):
+        s, k, th, xy = integrate(cfg, v, w)
+        c = np.concatenate([[(th[-1] - cfg.th1) * 1e5], (xy[-1] - cfg.p1) * 1e5])
+        dv = (v - v_cur) / scale
+        fx = np.zeros_like(dv)
+        fx[fixed] = dv[fixed] * 1e4
+        d1 = tree.query(xy[::8])[0] * 0.05
+        D, db, _ = inner_arc_separation(cfg, v, w)
+        sep = separation(cfg, xy[::8], s[::8], n_leg=8)
+        return np.concatenate([c, dv * 0.5, fx, d1, [(db - target) * 300.0], np.maximum(0.0, target - D) * 300.0,
+                               [max(0.0, target - sep) * 300.0]])
+
+    lo_L = np.where(cfg.arc, 0.3 * cfg.L0, 0.0)
+    hi_L = np.where(cfg.arc, 3.0 * cfg.L0, np.maximum(3.0 * cfg.L0, 30.0))
+    K0a = cfg.K0[cfg.arc]
+    lo = np.concatenate([lo_L, np.where(K0a > 0, 0.2 * K0a, -cfg.cap)])
+    hi = np.concatenate([hi_L, np.where(K0a > 0, cfg.cap, 0.2 * K0a)])
+    best = None
+    for l0, r0 in BOTTOM_INIT.get(cfg.name, BOTTOM_INIT["b3bow"]):  # 初期値を何通りか試し、残差の一番小さい解
+        v0 = v_cur.copy()
+        v0[0] = l0  # 先頭の直線
+        v0[n] = 1 / r0  # 外側の最初の円弧(中心を底の真上へ寄せる)
+        r = least_squares(resid, np.clip(v0, lo + 1e-9, hi - 1e-9), bounds=(lo, hi), x_scale=scale, max_nfev=800, xtol=1e-12, ftol=1e-12)
+        if best is None or r.cost < best.cost:
+            best = r
+    return best.x, ref
 
 
 def analyze(cfg: Cfg, v, ref, w):
@@ -319,6 +391,9 @@ def report(name: str, w: float = W_DEFAULT, show_viewer: bool = True, gap: float
     print("外形 新 x[%.1f,%.1f] y[%.1f,%.1f] / 旧 x[%.1f,%.1f] y[%.1f,%.1f]" % (bb.min.X, bb.max.X, bb.min.Y, bb.max.Y, bo.min.X, bo.max.X, bo.min.Y, bo.max.Y))
     print("弧長で離れた中心線間隔の最小: 新 %.3f / 旧 %.3f(外径 12.8 以上なら管が重ならない。2 本の直線のピッチ 20 が上限)" % (a["sep"], reference_separation(cfg)))
     print("自分自身との表面最近接距離(= 間隔 - 12.8): 新 %.3f / 旧 %.3f" % (a["sep"] - bows.OD, reference_separation(cfg) - bows.OD))
+    if cfg.bottom:
+        D, db, pb = inner_arc_separation(cfg, v, w, n_pts=2000, step=1)
+        print("内側の円弧の底 (%.3f, %.3f) での間隔 %.3f / 内側の円弧のほかの点の最小 %.3f" % (pb[0], pb[1], db, D.min()))
     return solid, cfg, v
 
 
