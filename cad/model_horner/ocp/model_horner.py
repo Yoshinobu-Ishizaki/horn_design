@@ -2,7 +2,7 @@
 
 総組立のレベルの部品:
 - 第 1〜3 のレバーホルダ(2026-12-20。cad/lever_holder、置き方は model_a103 と同じ: レバー支持台の孔に合わせる)。第 4 用はまだない。
-- 第 1 レバー・指板・鍵管(2026-12-20。cad/lever の lever_assy の置き方、腕の形は model_a103 の最終の LEVER_ARM)。
+- 第 1 レバー・指板・鍵管(2026-12-20。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
 
     uv run python cad/model_horner/ocp/model_horner.py
     uv run python cad/model_horner/ocp/model_horner.py --press    # 第 1〜3 レバーを押し切った姿勢
@@ -36,6 +36,12 @@ LEVER_ARM.update({"ARM_ARCS": (21.5, 10.0), "ARM_MID_LINE": None, "ARM_STRAIGHT"
 # 1番管との距離 2 以上、付け根の直線から先端までの上の輪郭の K2 が小さい組。K2 3.499 → 2.497。最小は直線 0・R2 50 の 2.467、直線を残すと 2 の
 # R2 44 で 2.495 だが R2 は 40 に丸めた)。中間の直線 22.5、R2 の円弧 17°。フィレットは鍵管の軸から 19.3 のまま
 LEVER_ARM.update({"ARM_ARCS": (22.0, 40.0), "ARM_TOP_STRAIGHT": 2.0})
+# 2026-12-20 ユーザー指示: 同じ腕を a103 に置くと第 3 レバーが F 管 1 と重なるので、先端から直線で下ろし、付け根の直線までの間を 1 本のスプラインに
+# (cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。ARM_BUMP(足を −Y へずらす山)は「ぐにゃぐにゃすぎる」で使わない
+sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+import lever2 as _LV2  # noqa: E402
+
+LEVER_ARM = dict(_LV2.ARM_COMMON_123)
 # 指板の長さ(cad/lever の finger_plate.PLATE_L 50)を 2 短く(2026-12-20 ユーザー指示「y 方向への長さが長い。2mm 短く」)
 FINGER_PLATE_L = 48.0
 LEVERS = ("lever1",)  # 置くレバー(lever_assy.LEVERS の名前)

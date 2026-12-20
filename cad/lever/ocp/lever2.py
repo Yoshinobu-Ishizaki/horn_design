@@ -49,8 +49,22 @@ ARM_NARROW = 0.0  # 腕の幅を減らす量(2026-12-20、model202611 は 1 → 
 # U の上の辺の直線(指板と平行)とオフセットした直線の両方に接する同じ半径の円弧につなぎ直す。先端の円弧 r TIP_R は中心も半径も変えない
 # (オフセットした直線とは交わる所で角になる)。0 = なし。ARM_ARCS のときだけ
 ROOT_SUPPORT_FILLET = 0.0  # 支え部の上の面と腕の内側(組立の +Y 側)の円弧の間のへこんだ角の R。0 = なし。model202611 は 1(2026-12-20、2 → 1)
+ARM_SPLINE7 = None  # (a, b, P3, P4, ye): 腕の上の輪郭(組立の −Y 側)の、付け根の直線の終わり a1(ARM_NARROW の付け根の円弧の始まり)から
+# 先端の直線の始まり (x_e, ye) までを 7 次ベジェ 1 本にする(2026-12-20、model_horner・model_a103 共通)。制御点は a1, a1 + a·t0, a1 + 2a·t0, P3, P4,
+# e − 2b·(0,1), e − b·(0,1), e(両端 G2)。x_e = 先端の突起の中心の x − 帯の幅の半分(帯は先端の中心に対して左右対称)。P3・P4・ye は単品の XY。
+# 内側(組立の +Y 側)は幅 ARM_W − ARM_NARROW のオフセット。ARM_NARROW と ARM_ARCS(a1 を決める)が要る。None = なし
 TIP_R = 3.0  # 腕の先端の半円
 BOSS_D, BOSS_H = 5.0, 3.5  # 先端の R の中心の突起(+Z 側、2026-12-03)。高さ 2 → 3.5710678 → 3.5(2026-12-06、第 1〜3 のレバーで統一)
+
+
+# model_horner と model_a103 の第 1〜3 レバーの腕(2026-12-20 ユーザー指示「これで 1-3 レバーは共通化できたでしょう?」)。各モデルの LEVER_ARM に当てる。
+# 付け根の直線 1・付け根の円弧 R22(a1 を決める)、腕の幅 5、支え部、先端の突起は ARM_SHIFT 10・ARM_DROP 63.32。2 本の直線の間は 7 次ベジェ(ARM_SPLINE7):
+# 先端の突起の中心から −Z へ下ろした直線(帯は中心に対して左右対称)と付け根の直線を、両端 G2 で、K2 最小(3.303)、
+# a103 の第 3 レバーと F 管 1・horner の第 1 レバーと 1番管がどちらも押していない〜押し切りで 1.3 以上(概算 1.29・1.31)の条件で決めた
+# (cad/model_horner/worklog.md #55、scratch spline_arm.py)。−Y 側の曲率半径は z 13〜25 で 18〜22、z 31〜34 で 9、その上は逆向き 13〜15
+ARM_COMMON_123 = {"ARM_SHIFT": 10.0, "ARM_DROP": 60.8188799 + 2.5, "ARM_STRAIGHT": 1.0, "ARM_TOP_STRAIGHT": 2.0, "ARM_ARCS": (22.0, 40.0), "ARM_MID_LINE": None,
+                  "ARM_NARROW": 1.0, "ROOT_SUPPORT": (1.5, 25.0, 1.0), "ROOT_SUPPORT_FILLET": 1.0,
+                  "ARM_SPLINE7": (12.1459, 1.8067, (33.4222, 52.8804), (18.2572, 16.1139), 43.8541)}
 
 
 def section():
@@ -232,8 +246,12 @@ def lever_face():
     upper = [Line(tl, a), *top.edges(), tip]
     foot = []
     if ARM_NARROW:  # 内側(組立の +Y 側)も、新しい上の輪郭を幅 ARM_W − ARM_NARROW だけオフセットした線(2026-12-20)
-        upper, src = narrowed_upper(tl, m, pb)
-        inner = src.offset_2d(ARM_W - ARM_NARROW, side=Side.RIGHT, closed=False)
+        if ARM_SPLINE7 is not None:
+            upper, src = spline_upper(tl, m)
+            inner = spline_inner(src, ARM_W - ARM_NARROW)
+        else:
+            upper, src = narrowed_upper(tl, m, pb)
+            inner = src.offset_2d(ARM_W - ARM_NARROW, side=Side.RIGHT, closed=False)
         pa = inner.position_at(0)
         t0v = Vector(math.cos(th), math.sin(th))
         pf = Vector(*q0) + t0v * ((pa - Vector(*q0)).dot(t0v))  # pa から指板に接する線(q0 から t0)へ下ろした足
@@ -305,6 +323,46 @@ def narrowed_upper(tl, m, pb):
     mid = [ThreePointArc(P(a1), P(mid1), P(b1)), Line(P(b1), P(q2d)), ThreePointArc(P(q2d), P(mid2), P(ped))]
     src = Wire(mid + [Line(P(ped), (float(ped[0]), my))])  # 内側のオフセットの元(先端の直線は円弧の中心の高さまで)
     return [Line(tl, P(a1)), *mid, Line(P(ped), P(pt)), ThreePointArc(P(pt), tipm, (float(pb.X), float(pb.Y)))], src
+
+
+def spline_upper(tl, m):
+    """ARM_SPLINE7 のときの (上の輪郭の edge の並び(tl から先端の円弧の内側の端まで), 内側の輪郭のオフセットの元の Wire)。m: 先端の円弧の中心。"""
+    import math
+
+    import numpy as np
+    from build123d import Bezier, Line, ThreePointArc, Wire
+
+    a, b, p3, p4, ye = ARM_SPLINE7
+    a1 = np.array(tuple(narrowed_upper(tl, m, m)[0][0].position_at(1))[:2])  # 付け根の直線の終わり
+    th = math.radians(TILT)
+    t0 = np.array([math.cos(th), math.sin(th)])
+    h = (ARM_W - ARM_NARROW) / 2
+    mx, my = float(m.X), float(m.Y)
+    e, y = np.array([mx - h, ye]), np.array([0.0, 1.0])
+    P = [a1, a1 + a * t0, a1 + 2 * a * t0, np.array(p3), np.array(p4), e - 2 * b * y, e - b * y, e]
+    yt = my - math.sqrt(TIP_R**2 - h**2)  # 帯の両側の直線が先端の円弧と交わる高さ
+    T = lambda v: (float(v[0]), float(v[1]))  # noqa: E731
+    bz = Bezier(*[T(q) for q in P])
+    top = Line(T(e), (mx - h, yt))
+    tip = ThreePointArc((mx - h, yt), (mx, my + TIP_R), (mx + h, yt))
+    return [Line(tl, T(a1)), bz, top, tip], Wire([bz, top])
+
+
+def spline_inner(src, w, n=120):
+    """ARM_SPLINE7 の内側の輪郭: src(ベジェ + 先端の直線)を進む向きの右へ w ずらした点を通るスプライン 1 本 + 直線。
+    OCC のオフセットはベジェの所で辺が細かく分かれ、支え部の角の R が付かなかった(2026-12-20)ので、1 本にする。"""
+    from build123d import Line, Spline, Vector, Wire
+
+    bz, top = src.edges()
+    pts, ts = [], []
+    for k in range(n + 1):
+        t = k / n
+        p, d = bz.position_at(t), bz.tangent_at(t)
+        pts.append(p + Vector(d.Y, -d.X) * w)
+        ts.append(d)
+    sp = Spline(*pts, tangents=(ts[0], ts[-1]))
+    e1 = top.position_at(1) + Vector(w, 0)
+    return Wire([sp, Line(pts[-1], e1)])
 
 
 def lever2(boss_h=BOSS_H, boss_side=1):

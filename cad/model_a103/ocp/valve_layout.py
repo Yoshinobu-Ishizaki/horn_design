@@ -928,7 +928,7 @@ def levers123_holder_location():
     import lever_base as LB
     import lever_holder as LH
 
-    for k, v in LEVER_ARM.items():  # 第 1〜3 レバーの腕(cad/lever の lever2 を a103 だけ上書き)
+    for k, v in LEVER_ARM.items():  # 第 1〜3 レバーの腕(cad/lever の lever2 を上書き)
         setattr(LV, k, v)
     LB.BAR_L = LEVER_BASE_BAR_L
     js = valve_joints()
@@ -1076,6 +1076,12 @@ LEVER_ARM.update({"ROOT_SUPPORT": (1.5, 25.0, 1.0), "ROOT_SUPPORT_FILLET": 1.0, 
 # 今の側面の形なら +10 でもレバー 3 と F 管 1 は 2.104 離れる(#117 で −10 にしたのは前の S 字の張り出しで当たったため)。突起の軸 y 52.514 → 67.514、
 # 連絡棒は 15 長くなる。これで第 1〜3 レバーの形は model202611 と同じ(違いは支持台の板の長さによる位置と連絡棒の長さ)
 LEVER_ARM["ARM_SHIFT"] = 10.0
+# 第 1〜3 レバーの腕を model_horner と共通に(2026-12-20 ユーザー指示「これで 1-3 レバーは共通化できたでしょう?」): cad/lever の lever2.ARM_COMMON_123
+# (先端から下ろした直線と付け根の直線の間を 7 次ベジェ。第 3 レバーと F 管 1 は概算 1.29、cad/model_horner/worklog.md #55)。上の値はそれまでの経緯
+sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+import lever2 as _LV2  # noqa: E402
+
+LEVER_ARM = dict(_LV2.ARM_COMMON_123)
 SHOW_LEVERS = True  # レバーホルダと第 1〜3 レバー(2026-12-17 ユーザー指示「レバーホルダーをセット。第1〜3レバーもセット」)。レバー支持台(LEVER_ON)の孔に合わせる
 
 
