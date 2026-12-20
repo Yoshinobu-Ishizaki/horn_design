@@ -373,7 +373,9 @@ def main():
     from claude_cad.viewer import show
 
     parts, names = VL.build()
-    for n, s in bell_parts():
+    import slides as SL
+
+    for n, s in bell_parts() + SL.inner_tubes():
         parts.append(s)
         names.append(n)
     show(*parts, names=names, reset_camera=Camera.KEEP)

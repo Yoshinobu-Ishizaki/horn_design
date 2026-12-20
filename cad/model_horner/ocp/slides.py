@@ -1,0 +1,117 @@
+"""model_horner の主管抜差・F 管抜差の中管(2026-12-20)。
+
+中管は主管頭平面(bow_plane.py、z = A·y + B)の上に X 方向に置く。頭の側の端の x・頭の向き・中管の長さは model_a103 と同じ
+(cad/model_a103/ocp/slides.py の SLIDES・INNER_EXTRA の最終の値)。y はピッチから決める(SLIDES の上の説明。2026-12-20 ユーザー指示):
+主管のピッチ 72(写真の推定は約 82 で、80・70 を経て F管抜差 2 とそろえた)、F 管のピッチ 60(Woodhead Horns の Kruspe Double Horner の写真から推定した約 82・63)、主管の中管 2 と F 管の中管 1 の間 17。
+桂・外管・頭の U 字管はまだ出さない。
+
+    uv run python cad/model_horner/ocp/body_layout.py   # 植込・ベルと一緒に表示
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE))
+
+import bow_plane as BPL  # noqa: E402
+
+INNER_LEN = 40.0  # 中管の基本の長さ(a103 と同じ)
+MAIN_PITCH = 72.0  # 主管抜差の 2 本の中管の芯の距離。40(a103)→ 80(2026-12-20 ユーザー指示。Woodhead Horns の写真で約 82)→ 70 → 72(同日ユーザー指示。F管抜差 2 とそろえる)
+F_PITCH = 60.0  # F 管抜差の 2 本の中管の芯の距離。50(a103)→ 60(同、写真で約 63)
+MAIN2_F1 = 17.0  # 主管の中管 2 から F 管の中管 1 までの芯の距離(同。それまでは a103 と同じ y −92 に F の中管 1)
+MAIN1_Y = 0.0  # 主管の中管 1 の y(a103 と同じ)
+_K = 1.0 / math.sqrt(1.0 + BPL.A**2)  # 主管頭平面の中で、芯の距離 → y の差
+# 名前 → (脚の y の組、頭の側の端の x、頭の向き +1 = +X / −1 = −X)。x・頭の向きは a103 と同じ。
+# y は主管の中管 1 から −Y へ順に、芯の距離(主管頭平面の中で軸に垂直に測る)で決める: 主管 2 は MAIN_PITCH、F 1 はそこから 17、F 2 はさらに 60
+_M2 = MAIN1_Y - MAIN_PITCH * _K
+_F1 = _M2 - MAIN2_F1 * _K
+SLIDES = {
+    "main_slide": ((MAIN1_Y, _M2), 108.0, +1),
+    "f_slide": ((_F1, _F1 - F_PITCH * _K), -15.0, -1),
+}
+INNER_EXTRA = {("f_slide", 1): 15.0, ("main_slide", 1): -10.0, ("main_slide", 2): 5.0}  # 中管を頭と反対の側へ伸ばす量(a103 と同じ)
+
+
+def inner_len(name: str, i: int) -> float:
+    """抜差 name の i 本目(1 から)の中管の長さ。"""
+    return INNER_LEN + INNER_EXTRA.get((name, i), 0.0)
+
+
+def open_x(name: str, i: int) -> float:
+    """抜差 name の i 本目の中管の、頭と反対の端(管がつながる側)の x。"""
+    _, x_head, sgn = SLIDES[name]
+    return x_head - sgn * inner_len(name, i)
+
+
+# F管抜差 2(2026-12-20 ユーザー指示): 第 4 の 1 階右上の枝管(+X 向き)の先に置く 2 本目の F 管の抜差。頭は +X 側。
+F2_GAP = 1.0  # 枝管の出口の端面から中管 1 の開いた端まで
+F2_LEN = (30.0, 40.0)  # 中管 1・2 の長さ
+F2_PITCH = 72.0  # 中管 1 から中管 2 までの芯の距離(−Y 側)。50 → 70 → 72(2026-12-20 ユーザー指示)
+
+
+def f2_plane_normal():
+    """F管抜差 2 の中管がのる平面の法線(ワールド): 主管頭平面の法線を、ベルの芯線の平面(設計の z = 0 の平面を bell_matrix で写したもの)
+    に対して鏡映した向き。ベルの傾きは X 軸まわりだけなので、鏡映した平面も X 方向を含む。"""
+    import numpy as np
+
+    import body_layout as BL
+
+    n = np.array([0.0, -BPL.A, 1.0])
+    n /= np.linalg.norm(n)
+    nb = BL.bell_matrix()[:3, :3] @ np.array([0.0, 0.0, 1.0])
+    m = n - 2.0 * (n @ nb) * nb
+    return m / np.linalg.norm(m)
+
+
+def f2_axes():
+    """F管抜差 2 の中管 1・2 の、開いた端(−X 側)の中心と長さ: [(点, 長さ), (点, 長さ)]。軸はどちらも +X。
+    中管 1 は第 4 の 1 階右上の枝管の出口の端面から F2_GAP 離す。中管 2 は、法線 f2_plane_normal の平面(中管 1 の芯線を含む)の中で
+    −Y 側へ F2_PITCH、+X 側の端面を中管 1 にそろえる。"""
+    import numpy as np
+
+    import valve_layout as VL
+
+    e = np.array(VL.plusx_knuckle_exit(VL.V4_X, VL.V4_Y, 17.0 + VL.V4_DZ, upper=True))
+    p1 = e + np.array([F2_GAP, 0.0, 0.0])
+    m = f2_plane_normal()
+    d = np.cross(m, [1.0, 0.0, 0.0])  # 平面の中で X に垂直
+    d /= np.linalg.norm(d)
+    if d[1] > 0:
+        d = -d  # −Y 側
+    x_head = p1[0] + F2_LEN[0]
+    p2 = p1 + F2_PITCH * d
+    p2[0] = x_head - F2_LEN[1]
+    return [(p1, F2_LEN[0]), (p2, F2_LEN[1])]
+
+
+def inner_tubes() -> list[tuple[str, object]]:
+    from build123d import Plane
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from inner_tube import inner_tube
+
+    out = []
+    for name, (ys, _, sgn) in SLIDES.items():
+        for i, y in enumerate(ys, start=1):
+            z = BPL.A * y + BPL.B
+            pl = Plane(origin=(open_x(name, i), y, z), z_dir=(sgn, 0.0, 0.0))  # inner_tube の軸は局所 Z、片端が原点
+            out.append((f"{name}_inner_tube_{i}", pl * inner_tube(inner_len(name, i))))
+    for i, (p, ln) in enumerate(f2_axes(), start=1):
+        out.append((f"f2_slide_inner_tube_{i}", Plane(origin=tuple(p), z_dir=(1.0, 0.0, 0.0)) * inner_tube(ln)))
+    return out
+
+
+if __name__ == "__main__":
+    import numpy as np
+
+    print("F2 plane normal", np.round(f2_plane_normal(), 6), "slope dz/dy", -f2_plane_normal()[1] / f2_plane_normal()[2])
+    for i, (p, ln) in enumerate(f2_axes(), start=1):
+        print(f"f2_slide {i}: open end {np.round(p, 3)} → x {p[0] + ln:.1f} (len {ln:.0f})")
+    for name, (ys, xh, sgn) in SLIDES.items():
+        for i, y in enumerate(ys, start=1):
+            print(f"{name} {i}: y {y:.3f} z {BPL.A * y + BPL.B:.3f} x {open_x(name, i):.1f} → {xh:.1f} (len {inner_len(name, i):.0f})")
