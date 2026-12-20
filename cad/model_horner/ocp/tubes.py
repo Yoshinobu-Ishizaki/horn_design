@@ -172,8 +172,77 @@ def main_aux_tube():
     return Compound([_sweep_tube(x) for x in edges]), Wire(edges)
 
 
+# F 管 4(2026-12-20 ユーザー指示「F 管 4 を設計。V4 の 2 階左上の C 字の枝管から出て F 管抜差中管 2 へつながる。中管の先端とは 1 の隙間。a103 と似た感じで、
+# 中間部はベル内円をオフセットしたライン」「V4 側の直線を通ってベル平面に平行な平面内にベルに沿ったカーブを収める」「両端は少なくとも 5mm の直線」「まず芯線だけ描く」):
+#   直線 F4_STRAIGHT(第 4 の C 字の出口から +X)→ つなぎ 1(7 次ベジェ、両端 G2)→ 円弧(ベル内円を内側へ F4_OFFSET ずらした円を、V4 側の直線を通り
+#   ベル芯線平面に平行な平面へ移したもの、+X 側をワールドの y F4_ARC_Y[0] → [1] へ時計回り)→ つなぎ 2(同)→ 直線 F4_STRAIGHT(−X 向き、中管 2 の先端から F4_GAP)。
+#   つなぎは K2 最小(scratch f4.py)。F4_J = (a, a2, b, b2, P3, P4): 始点側 P1 = S + a·d、P2 = S + (a + a2)·d + h·n(h は曲率から)、終点側も同じ。
+#   円弧 y 20 → −100: つなぎ 1 K2 1.277・最小 R 30.88(平面からのずれ 0.0001)、つなぎ 2 K2 1.260・最小 R 51.76、芯線 308.11。ベル芯線平面からの平面のずれ −1.453
+F4_STRAIGHT, F4_GAP, F4_OFFSET = 5.0, 1.0, 6.4 + 3.4
+F4_ARC_Y = (20.0, -100.0)
+F4_J1 = (0.5, 9.7887, 0.5112, 22.423, (99.7376, 63.0935, 51.062), (112.5857, 46.7539, 52.3483))
+F4_J2 = (0.5, 15.3969, 0.6162, 18.3795, (98.375, -134.3204, 66.9185), (69.5466, -136.4021, 85.7471))
+
+
+def f4_circle():
+    """(中心, 円の面の 2 軸 ex・ey, 半径, 法線): F 管 4 の円弧の円。"""
+    import body_layout as BL
+    import valve_layout as VL
+    from make_centerline import RI, geometry
+
+    M = BL.bell_matrix()
+    R3, T3 = M[:3, :3], M[:3, 3]
+    c3 = R3 @ np.r_[np.array(geometry(rot_z=BL.BELL_ROT_Z)["c"]), 0.0] + T3
+    ex, ey = R3 @ np.array([1.0, 0, 0]), R3 @ np.array([0, 1.0, 0])
+    n3 = np.cross(ex, ey)
+    a0 = np.array(VL.c_knuckle_exit(VL.V4_X, VL.V4_Y, 34.0 + VL.V4_DZ))
+    return c3 - ((c3 - a0) @ n3) * n3, ex, ey, RI - F4_OFFSET, n3
+
+
+def f4_centerline():
+    """F 管 4 の芯線(第 4 の出口 → F 管抜差の中管 2 の手前)。"""
+    from build123d import Bezier, Line, ThreePointArc, Wire
+
+    import bow_plane as BPL
+    import slides as SL
+    import valve_layout as VL
+
+    c, ex, ey, r, _ = f4_circle()
+    circ = lambda th: c + r * (np.cos(th) * ex + np.sin(th) * ey)  # noqa: E731
+    tan_cw = lambda th: np.sin(th) * ex - np.cos(th) * ey  # noqa: E731
+    th = np.linspace(-np.pi / 2, np.pi / 2, 200001)
+    yy = c[1] + r * (np.cos(th) * ex[1] + np.sin(th) * ey[1])
+    t0, t1 = (th[np.argmin(abs(yy - y))] for y in F4_ARC_Y)
+    X = np.array([1.0, 0, 0])
+    a0 = np.array(VL.c_knuckle_exit(VL.V4_X, VL.V4_Y, 34.0 + VL.V4_DZ))
+    s1 = a0 + F4_STRAIGHT * X
+    (_, y2), _, _ = SL.SLIDES["f_slide"]
+    e0 = np.array([SL.open_x("f_slide", 2) + F4_GAP, y2, BPL.A * y2 + BPL.B])
+    s2 = e0 + F4_STRAIGHT * X
+
+    def join(S, dS, kS, nS, E, dE, kE, nE, x):
+        a, a2, b, b2, p3, p4 = x
+        hS, hE = kS * 7 * a * a / 6, kE * 7 * b * b / 6
+        return [S, S + a * dS, S + (a + a2) * dS + hS * nS, np.array(p3), np.array(p4), E - (b + b2) * dE + hE * nE, E - b * dE, E]
+
+    p0, p1 = circ(t0), circ(t1)
+    z = np.zeros(3)
+    q1 = join(s1, X, 0.0, z, p0, tan_cw(t0), 1 / r, (c - p0) / r, F4_J1)
+    q2 = join(p1, tan_cw(t1), 1 / r, (c - p1) / r, s2, -X, 0.0, z, F4_J2)
+    T = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    return Wire([Line(T(a0), T(s1)), Bezier(*[T(q) for q in q1]), ThreePointArc(T(p0), T(circ((t0 + t1) / 2)), T(p1)),
+                 Bezier(*[T(q) for q in q2]), Line(T(s2), T(e0))])
+
+
 def body_tubes() -> list[tuple[str, object]]:
-    return [("main_aux_tube", main_aux_tube()[0])]
+    return [("main_aux_tube", main_aux_tube()[0]), ("f_tube_4", f4_tube())]
+
+
+def f4_tube():
+    """F 管 4 の管(外径 12.8 / 内径 12.0、芯線の区間ごとに掃引。2026-12-20 ユーザー指示「F 管 4 を管にする」)。"""
+    from build123d import Compound
+
+    return Compound([_sweep_tube(e) for e in f4_centerline().edges()])
 
 
 if __name__ == "__main__":

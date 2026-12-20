@@ -1,0 +1,17 @@
+id,name,length_mm,cumulative_mm,note
+bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wire
+branch1,1番管(1番管補助管の端まで),608.953,1449.588,body_layout.branch1_wire
+he_tube,1番管補助管(への字),29.635,1479.223,直線 5 + R 25・45° + 直線 5
+v4_1f,第 4 1 階: 左上のまっすぐな管 + ポート + 左下の 45° 枝管,33.840,1513.064,17.5・K 21.642
+v3_v4_straight,第 4 1 階左下 → 第 3 の C 字の直管,85.299,1598.363,valve_layout.v3_v4_straight
+valves321,第 3 → 第 2 → 第 1 ローター通過(B♭ の階),134.825,1733.188,第 3 の C 字 42.520(1 本目 13.958 + R 10・135° + 5)、ほか K
+j_tube,J 字の管(第 1 2 階右上 → 第 4 2 階右下),100.099,1833.287,直線 13.7 + 半円 R 12 + 直線
+v4_2f,第 4 2 階: 右下の 45° 枝管 + ポート + 左下のねじった枝管,39.932,1873.219,K 21.642・Kt 23.592
+main_aux,主管補助管(直線 + G2 + 直線),43.793,1917.012,tubes.main_aux_tube
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,1918.012,tubes.MAIN_AUX_GAP
+main_slide_inner,主管抜差: 中管 1,30.000,1948.012,slides.inner_len
+main_bow,主管頭 U(直管 5×2 込み),107.764,2055.777,u_bow(60)
+main_slide_inner2,主管抜差: 中管 2,45.000,2100.777,slides.inner_len
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,2101.777,mouthpipe.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),594.110,2695.887,mouthpipe.centerline
+mouthpiece_out,マウスピースの飛び出し,46.000,2741.887,model202611 と同じ
