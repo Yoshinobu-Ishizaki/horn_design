@@ -37,6 +37,11 @@ SLIDES = {
 INNER_EXTRA = {("f_slide", 1): 15.0, ("main_slide", 1): -10.0, ("main_slide", 2): 5.0}  # 中管を頭と反対の側へ伸ばす量(a103 と同じ)
 
 
+# 中管を X 方向にずらす量(長さは変えない)。主管の中管 1 は +11(2026-12-20 ユーザー指示「主管中1のX位置を右に動かすことで最小Rを10、直線長さ5を確保」:
+# 主管補助管が輪を描かずに直線 5・最小曲げ半径 10 以上でつながる、1 刻みの最小。+10 以下では輪を描く形しかない)
+X_SHIFT = {("main_slide", 1): 11.0}
+
+
 def inner_len(name: str, i: int) -> float:
     """抜差 name の i 本目(1 から)の中管の長さ。"""
     return INNER_LEN + INNER_EXTRA.get((name, i), 0.0)
@@ -45,7 +50,7 @@ def inner_len(name: str, i: int) -> float:
 def open_x(name: str, i: int) -> float:
     """抜差 name の i 本目の中管の、頭と反対の端(管がつながる側)の x。"""
     _, x_head, sgn = SLIDES[name]
-    return x_head - sgn * inner_len(name, i)
+    return x_head - sgn * inner_len(name, i) + X_SHIFT.get((name, i), 0.0)
 
 
 # F管抜差 2(2026-12-20 ユーザー指示): 第 4 の 1 階右上の枝管(+X 向き)の先に置く 2 本目の F 管の抜差。頭は +X 側。
@@ -114,4 +119,4 @@ if __name__ == "__main__":
         print(f"f2_slide {i}: open end {np.round(p, 3)} → x {p[0] + ln:.1f} (len {ln:.0f})")
     for name, (ys, xh, sgn) in SLIDES.items():
         for i, y in enumerate(ys, start=1):
-            print(f"{name} {i}: y {y:.3f} z {BPL.A * y + BPL.B:.3f} x {open_x(name, i):.1f} → {xh:.1f} (len {inner_len(name, i):.0f})")
+            print(f"{name} {i}: y {y:.3f} z {BPL.A * y + BPL.B:.3f} x {open_x(name, i):.1f} → {open_x(name, i) + sgn * inner_len(name, i):.1f} (len {inner_len(name, i):.0f})")

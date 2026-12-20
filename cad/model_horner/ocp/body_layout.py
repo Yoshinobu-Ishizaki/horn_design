@@ -374,8 +374,9 @@ def main():
 
     parts, names = VL.build()
     import slides as SL
+    import tubes as TB
 
-    for n, s in bell_parts() + SL.inner_tubes():
+    for n, s in bell_parts() + SL.inner_tubes() + TB.body_tubes():
         parts.append(s)
         names.append(n)
     show(*parts, names=names, reset_camera=Camera.KEEP)
