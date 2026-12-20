@@ -256,12 +256,22 @@ F3_V1_EXIT = (52.5, 10.0, 17.0)
 # (6.4 + 6.4 + 0.2)、主管中管 2・F 抜差 2 中管 2 ≥ 13.4(6.4 + 6.8 + 0.2)、x 最大 ≤ 90、最小曲げ半径 ≥ 25 で K2 最小(scratch f3f.py):
 # K2 3.748、最小曲げ半径 25.00、余裕 吹込管 1.32・主管中管 2 1.58・F 抜差 2 中管 2 0.00・J 字管 3.90。X から見て z は 82 → 17 へ下がる一方(W は要らない)、
 # 中管 2 の下を通る。前(中管 2 の上を越える案)は (4.3751, 19.9335, 5.3776, 55.462, (58.373, 18.4631, -1.6537), (32.0965, 45.2098, 40.7125))(平面の座標)
-F3_U_WORLD = True  # P3・P4 はワールドの座標
-F3_U = (5.7435, 55.8824, 5.0326, 42.4659, (87.629, -43.3994, 17.6924), (87.9831, -42.8745, 22.7123))
+F3_U_WORLD = True  # 中の制御点はワールドの座標
+# 道の切り替え(2026-12-21 ユーザー指示「次数を上げて(上を越える)形を求めるが、最終的には Z の低い方で回避したほうが曲げが素直になってオリジナルの
+# Horner よりも良いという結論に持っていくので、今の形は必ず再現できるようにする」): "low" = 中管 2 の下を通る今の形(7 次、採用)、"high" = 実物の Horner と同じく
+# F 抜差 2 中管 2 の上を越える比較用の形。F3_ROUTES[道] = (a, a2, b, b2, (中の制御点, ...))。中の点の数で次数が決まる(2 点で 7 次)
+F3_ROUTE = "low"
+F3_ROUTES = {
+    "low": (5.7435, 55.8824, 5.0326, 42.4659, ((87.629, -43.3994, 17.6924), (87.9831, -42.8745, 22.7123))),
+    # 上を越える形(9 次、2026-12-21、scratch f3i.py): 同じ条件で K2 4.360、最小曲げ半径 25.00(下限)、主管中管 2・F 抜差 2 中管 2・J 字管で余裕 0、吹込管 0.49。
+    # 7 次では解けない(J 字管と −1.9〜−2.9、最小 R 13〜16)
+    "high": (7.151, 36.0382, 5.5982, 32.5379, ((106.6764, -74.7972, 17.958), (73.1091, 8.6368, 99.535), (101.6366, -3.2475, 56.3421), (86.811, -28.6078, 29.1485))),
+}
+F3_U = F3_ROUTES[F3_ROUTE][:4] + F3_ROUTES[F3_ROUTE][4]  # 前の書き方(P3, P4 が 2 つ)との互換
 
 
-def f3_centerline():
-    """F 管 3 の芯線(F 管抜差の中管 1 の手前 → 第 1 の 1 階右上の出口)。"""
+def f3_centerline(route=None):
+    """F 管 3 の芯線(F 管抜差の中管 1 の手前 → 第 1 の 1 階右上の出口)。route: F3_ROUTES の道(既定は F3_ROUTE)。"""
     from build123d import Bezier, Line, Wire
 
     import bow_plane as BPL
@@ -277,15 +287,22 @@ def f3_centerline():
     v /= np.linalg.norm(v)
     nrm = np.cross(X, v)
     nrm = nrm if nrm[2] >= 0 else -nrm
-    a, a2, b, b2, p3, p4 = F3_U
+    a, a2, b, b2, mid = F3_ROUTES[route or F3_ROUTE]
     P = (lambda c: np.array(c, dtype=float)) if F3_U_WORLD else (lambda c: s + c[0] * X + c[1] * v + (c[2] if len(c) > 2 else 0.0) * nrm)  # noqa: E731
-    q = [s, s + a * X, s + (a + a2) * X, P(p3), P(p4), e + (b + b2) * X, e + b * X, e]
+    q = [s, s + a * X, s + (a + a2) * X, *[P(c) for c in mid], e + (b + b2) * X, e + b * X, e]
     T = lambda u: tuple(float(x) for x in u)  # noqa: E731
     return Wire([Line(T(a0), T(s)), Bezier(*[T(c) for c in q]), Line(T(e), T(bx))])
 
 
 def body_tubes() -> list[tuple[str, object]]:
-    return [("main_aux_tube", main_aux_tube()[0]), ("f_tube_4", f4_tube()), ("f_tube_3_centerline", f3_centerline())]
+    return [("main_aux_tube", main_aux_tube()[0]), ("f_tube_4", f4_tube()), ("f_tube_3", f3_tube())]
+
+
+def f3_tube(route=None):
+    """F 管 3 の管(外径 12.8 / 内径 12.0、芯線の区間ごとに掃引。2026-12-21 ユーザー指示「管にしたものを viewer に出す」)。"""
+    from build123d import Compound
+
+    return Compound([_sweep_tube(e) for e in f3_centerline(route).edges()])
 
 
 def f4_tube():

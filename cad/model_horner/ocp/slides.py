@@ -58,7 +58,7 @@ def open_x(name: str, i: int) -> float:
 
 # F管抜差 2(2026-12-20 ユーザー指示): 第 4 の 1 階右上の枝管(+X 向き)の先に置く 2 本目の F 管の抜差。頭は +X 側。
 F2_GAP = 1.0  # 枝管の出口の端面から中管 1 の開いた端まで
-F2_LEN = (30.0, 40.0)  # 中管 1・2 の長さ
+F2_LEN = (25.0, 35.0)  # 中管 1・2 の長さ。30・40 → 25・35(2026-12-21 ユーザー指示「F 抜差 2 の U 頭がベルの外形のほぼ円からはみ出すのが嫌なので、U 字の張り出し量を抑えて少し角ばった形に。中管 1・2 の長さを 5mm 減らしてみる」)
 F2_PITCH = 72.0  # 中管 1 から中管 2 までの芯の距離(−Y 側)。50 → 70 → 72(2026-12-20 ユーザー指示)。主管の MAIN_PITCH とは独立(同日、主管は 60)
 
 
@@ -147,6 +147,47 @@ def bows() -> list[tuple[str, object]]:
         bow, _ = u_bow(pitch)
         pl = Plane(origin=tuple((p1 + p2) / 2), x_dir=tuple(w), z_dir=tuple(np.cross(w, yl)))
         out.append((f"{name}_bow", Location(pl) * bow))
+    # F 管抜差 2 の頭(2026-12-21 ユーザー指示「F 抜差 2 には U 字の頭と外管をつけましょう」): 主管頭と同じ置き方。2 本の中管の頭の側(+X)の端面に脚の端を合わせ、
+    # 2 本の芯を含む平面(f2_plane_normal)の上に +X へ。ピッチは 2 本の芯の距離(F2_PITCH)
+    (q1, l1), (q2, l2) = f2_axes()
+    h1, h2 = q1 + np.array([l1, 0.0, 0.0]), q2 + np.array([l2, 0.0, 0.0])
+    assert abs(h1[0] - h2[0]) < 1e-9
+    pitch = float(np.linalg.norm(h2 - h1))
+    w = (h2 - h1) / pitch
+    yl = np.array([1.0, 0.0, 0.0])
+    bow, _ = u_bow(pitch, h=F2_BOW_H, rmin=F2_BOW_RMIN)
+    pl = Plane(origin=tuple((h1 + h2) / 2), x_dir=tuple(w), z_dir=tuple(np.cross(w, yl)))
+    out.append(("f2_slide_bow", Location(pl) * bow))
+    return out
+
+
+# F 管抜差 2 の頭の高さ(直線の端から頂点まで)と最小曲げ半径の下限(2026-12-21 ユーザー指示「U 字の張り出し量を抑えて少し角ばった形に」→「最小 R 14.3 で良い」):
+# 既定(高さ 38、最小 R 31.3、曲線 117.7)→ 高さ 26、最小 R 14.25、曲線 98.67(u_bow は高さを下げるには最小 R の下限も下げる必要がある)
+F2_BOW_H, F2_BOW_RMIN = 26.0, 14.0
+
+
+# 外管と桂(2026-12-21 ユーザー指示「F 抜差 2 には U 字の頭と外管をつけましょう」): model_a103 の slides.outer_ferrules と同じ組み方。桂は中管と頭管の継ぎ目に、
+# 頭管側 FERRULE_ON_BOW・中管側 FERRULE_L − FERRULE_ON_BOW。外管(外径 13.6)は管体の端(中管の開いた端から OUTER_GAP 先)に OUTER_INSERT 差し込み、
+# つばを頭の側に向けて、つばが桂の中管側の端に当たる: 外管の長さ = 中管の長さ + OUTER_GAP + OUTER_INSERT − (FERRULE_L − FERRULE_ON_BOW)
+OUTER_INSERT, OUTER_GAP, FERRULE_L, FERRULE_ON_BOW = 4.0, 1.0, 10, 4.0
+
+
+def f2_outer_ferrules() -> list[tuple[str, object]]:
+    """F 管抜差 2 の桂と外管(頭は +X)。"""
+    from build123d import Plane
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from ferrule import ferrule
+    from outer_tube import outer_tube
+
+    out = []
+    on_inner = FERRULE_L - FERRULE_ON_BOW
+    for i, (p, ln_in) in enumerate(f2_axes(), start=1):
+        x_head = float(p[0]) + ln_in
+        y, z = float(p[1]), float(p[2])
+        ln = ln_in + OUTER_GAP + OUTER_INSERT - on_inner
+        out.append((f"f2_slide_ferrule_{i}", Plane(origin=(x_head + FERRULE_ON_BOW, y, z), z_dir=(-1.0, 0.0, 0.0)) * ferrule(FERRULE_L)))
+        out.append((f"f2_slide_outer_tube_{i}", Plane(origin=(x_head - on_inner, y, z), z_dir=(-1.0, 0.0, 0.0)) * outer_tube(ln)))
     return out
 
 
