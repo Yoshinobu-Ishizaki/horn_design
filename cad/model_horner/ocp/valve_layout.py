@@ -224,6 +224,120 @@ LEVER_FERRULE_OVER = 4.0  # 桂が継ぎ目から上流の側にかぶる長さ(
 LEVER_BASE_BAR_L = 33.5
 
 
+# F 管の迂回路(2026-12-20 ユーザー指示「植込周りレベルにします。F 管の迂回路を設計。まず、F 抜差 2 中管 2 の芯と同じ Y で z は 34 + 15 の位置
+# x = −10 の位置に L8 桂を配置」): 桂の軸は X(F 抜差 2 の中管と平行)、x = −10 は桂の長さの中央、y は slides.f2_axes の中管 2 の芯
+F_DETOUR_FERRULE_L = 8
+F_DETOUR_FERRULE_X, F_DETOUR_FERRULE_Z = -10.0, 34.0 + 15.0
+# 桂と同じ軸で、左右に F 管 1・2 の直線部(2026-12-20 ユーザー指示「軸をそろえて左右に F 管 1,2 のそれぞれのストレート部を作ります。−X 側は −52.5 まで、
+# + 側は 45 まで」): 外径 12.8・内径 12.0(tubes.OD・ID)。どちらも桂の中央(x −10)まで差し込む
+F_DETOUR_STRAIGHT_X = (-52.5, 44.5)  # F 管 1(−X 側)の左端、F 管 2(+X 側)の右端。45 → 44.5(2026-12-20 ユーザー指示「Bb 第 1 外管の右側との距離が 1.5 程度に
+# なるように左側の直線長さを短くする」: S 字の下りと Bb1_outer_tube_R(外面 R 6.8)の距離 1.65 → 1.49、scratch f2_gap.py)
+# F 管 1 の曲がり(2026-12-20 ユーザー指示「F 管 1、V3 の 1 階の左斜め上の出口に 5mm の直線をもうけ、そこから x = −52.5 の位置まで C 字型で Z を上げながら
+# G2 連続曲線。R25 相当ぐらいで」): 第 3 の 1 階左上(135°、z 17)のまっすぐな管の出口(中心から 17.5)から 135° へ直線 F1_V3_STRAIGHT、その先から
+# 直線部の左端(+X 向き)まで 7 次ベジェ(両端 G2: 両端の 2 点ずつは直線の延長、間隔 a・b)、中の 2 点は自由。K2 最小・最小の曲げ半径 25 以上
+# (scratch f1_curve.py): K2 3.944、最小 R 24.98、芯線 115.44、x −91.4〜−50.9、z 17 → 49(終わりの手前で 0.03 上に出て戻る)
+F1_V3_STRAIGHT = 5.0
+# F 管 2 の F 抜差 2 側の直線(2026-12-20 ユーザー指示「F 管 2、F 管抜差 2 中管 2 の先端と 1mm 隙間を設けて −X 方向に 10mm の直管」): 中管 2 と同じ軸(X)
+F2_SLIDE_GAP, F2_SLIDE_STRAIGHT = 1.0, 5.0  # 直管 10 → 5(2026-12-20 ユーザー指示「右側の直線長さを 5mm に」)
+# 間の S 字(2026-12-20 ユーザー指示「軸同士の中間を S 字状に G2 連続で結ぶ。Y に直交する面内のカーブにする」): F 管 2 の直線部の +X 端から
+# F 抜差 2 側の直管の −X 端まで(どちらも +X 向き、y は同じ)の 5 次ベジェ、両端 G2(両端の 2 点ずつは直線の延長、間隔 F2_S_A、左右対称)。
+# F2_S_A はベジェの K2 最小(scratch f2_s.py): 直線の右端 45 のとき 3.3584(K2 1.333、最小 R 9.76)、44.5 で 3.4206(K2 1.306、最小 R 10.16、芯線 24.88)、
+# 右の直管を 5 にして(S 字の終わり x 67.5 → 72.5)4.0526(K2 1.086、最小 R 14.57、芯線 29.56)。
+# 2026-12-20 ユーザー指示「中間部、K2 を最小化。X 範囲は変更しない」: 7 次ベジェ(両端 G2: 両端の 2 点ずつは直線の延長、間隔 a・b、中の 2 点 P3・P4 は
+# y 一定の面内で自由)、x は 44.5〜72.5 の中で単調(scratch f2_s7.py): K2 1.041、最小 R 13.73、芯線 29.55(左右対称の解 a = b)
+F2_S_CTRL7 = (1.0637, 1.0637, (61.2278, 48.6627), (55.7722, 40.7803))  # (a, b, P3 (x, z), P4 (x, z))
+F1_CURVE = (6.2726, 8.1946, (-97.1495, 58.4821, 19.1031), (-131.593, -18.5841, 53.8018))  # (a, b, P3, P4)
+
+
+def v3_f1_135_exit():
+    """第 3 の 1 階左上(135°、z 17)のまっすぐな管の出口の端面の中心と外向きの軸(第 3 の中心から 17.5)。"""
+    a = math.radians(135.0)
+    return (-PITCH + 17.5 * math.cos(a), 17.5 * math.sin(a), 17.0), (math.cos(a), math.sin(a), 0.0)
+
+
+def f_tube_1_curve(y_end) -> dict:
+    """{名前: 形}: F 管 1 の、第 3 の出口からの直線と C 字の曲がり(直線部の左端 (F_DETOUR_STRAIGHT_X[0], y_end, F_DETOUR_FERRULE_Z) まで)。"""
+    import numpy as np
+    from build123d import Bezier, Line
+
+    import tubes as TB
+
+    p, d = (np.array(v) for v in v3_f1_135_exit())
+    s0 = p + F1_V3_STRAIGHT * d
+    e, de = np.array([F_DETOUR_STRAIGHT_X[0], y_end, F_DETOUR_FERRULE_Z]), np.array([1.0, 0.0, 0.0])
+    a, b, p3, p4 = F1_CURVE
+    T = lambda v: tuple(float(x) for x in v)  # noqa: E731
+    Q = [s0, s0 + a * d, s0 + 2 * a * d, np.array(p3), np.array(p4), e - 2 * b * de, e - b * de, e]
+    return {"f_tube_1_v3_straight": TB._sweep_tube(Line(T(p), T(s0))), "f_tube_1_curve": TB._sweep_tube(Bezier(*[T(q) for q in Q]))}
+
+
+def f_detour_parts() -> dict:
+    """{名前: 形}: F 管の迂回路の部品(今は桂 1 つ)。"""
+    from build123d import Location, Plane
+
+    import slides as SL
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+
+    from build123d import Align, Cylinder
+
+    import tubes as TB
+
+    y = float(SL.f2_axes()[1][0][1])
+    L = F_DETOUR_FERRULE_L
+    f = FE.ferrule(L)
+    o = (F_DETOUR_FERRULE_X - L / 2, y, F_DETOUR_FERRULE_Z)
+    out = {"f_detour_ferrule_1": Location(Plane(origin=o, z_dir=(1.0, 0.0, 0.0))) * f}
+
+    def straight(x0, x1):
+        a = (Align.CENTER, Align.CENTER, Align.MIN)
+        t = Cylinder(TB.OD / 2, x1 - x0, align=a) - Cylinder(TB.ID / 2, x1 - x0, align=a)
+        return Location(Plane(origin=(x0, y, F_DETOUR_FERRULE_Z), z_dir=(1.0, 0.0, 0.0))) * t
+
+    xl, xr = F_DETOUR_STRAIGHT_X
+    out.update(f_tube_1_curve(y))
+    out["f_tube_1_straight"] = straight(xl, F_DETOUR_FERRULE_X)
+    out["f_tube_2_straight"] = straight(F_DETOUR_FERRULE_X, xr)
+    p2, _ = SL.f2_axes()[1]  # F 抜差 2 の中管 2 の開いた端(−X の端)の中心
+    x1 = float(p2[0]) - F2_SLIDE_GAP
+    a = (Align.CENTER, Align.CENTER, Align.MIN)
+    t = Cylinder(TB.OD / 2, F2_SLIDE_STRAIGHT, align=a) - Cylinder(TB.ID / 2, F2_SLIDE_STRAIGHT, align=a)
+    out["f_tube_2_slide_straight"] = Location(Plane(origin=(x1 - F2_SLIDE_STRAIGHT, float(p2[1]), float(p2[2])), z_dir=(1.0, 0.0, 0.0))) * t
+    from build123d import Bezier
+
+    pa, pb = (xr, y, F_DETOUR_FERRULE_Z), (x1 - F2_SLIDE_STRAIGHT, float(p2[1]), float(p2[2]))
+    assert abs(pa[1] - pb[1]) < 1e-9, "S 字の両端の y が違う"
+    a_, b_, (p3x, p3z), (p4x, p4z) = F2_S_CTRL7
+    Q = [pa, (pa[0] + a_, pa[1], pa[2]), (pa[0] + 2 * a_, pa[1], pa[2]), (p3x, pa[1], p3z), (p4x, pa[1], p4z),
+         (pb[0] - 2 * b_, pb[1], pb[2]), (pb[0] - b_, pb[1], pb[2]), pb]
+    out["f_tube_2_s"] = TB._sweep_tube(Bezier(*Q))
+    return out
+
+
+# 第 1〜3 の F・B♭ 抜差の外管(2026-12-20 ユーザー指示「F,Bb の第 1-3 抜差外管を配置」): model202611 共通の cad/valves の各抜差(build() の部品のうち
+# outer_tube で始まるもの)。第 1〜3 植込の並び・座標は model202611 と同じ(model_a103 の _b_valve_slide_outers と同じ。a103 は B♭ 第 3 だけ別に作る)
+VALVE_SLIDE_MODULES = {"Bb1": "valve1_bb1_slide", "Bb2": "valve2_bb2_slide", "Bb3": "valve3_bb3_slide",
+                       "F1": "valve1_f1_slide", "F2": "valve2_f2_slide", "F3": "valve3_f3_slide"}
+
+
+def _valve_slide_outers() -> dict:
+    import importlib
+
+    out = {}
+    for tag, mod in VALVE_SLIDE_MODULES.items():
+        parts = importlib.import_module(mod).build()[0]
+        out.update({f"{tag}_{k}": v for k, v in parts.items() if k.startswith("outer_tube")})
+    return out
+
+
+def valve_slide_outers() -> dict:
+    """{名前: 形}: 第 1〜3 の F・B♭ 抜差の外管(shape_cache)。"""
+    from shape_cache import cached
+
+    return cached("horner_valve_slide_outers", [VALVE_SLIDE_MODULES], __file__, _valve_slide_outers)
+
+
 def lever_bases() -> dict:
     """{名前: 形}: 桂 2 つとレバー支持台 2 つ。"""
     from build123d import Location, Plane, Vector
@@ -316,6 +430,12 @@ def build():
     names += nms4
     parts += [j_tube(), v3_v4_straight(), he_tube()]
     names += ["j_tube_v4f2_v1f2", "straight_v3c_v4f1", "he_tube_v4f1_135"]
+    for n, sh in f_detour_parts().items():
+        parts.append(sh)
+        names.append(n)
+    for n, sh in valve_slide_outers().items():
+        parts.append(sh)
+        names.append(n)
     for n, sh in lever_bases().items():
         parts.append(sh)
         names.append(n)

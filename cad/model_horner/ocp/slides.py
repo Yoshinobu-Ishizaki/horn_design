@@ -39,7 +39,8 @@ INNER_EXTRA = {("f_slide", 1): 15.0, ("main_slide", 1): -10.0, ("main_slide", 2)
 
 # 中管を X 方向にずらす量(長さは変えない)。主管の中管 1 は +11(2026-12-20 ユーザー指示「主管中1のX位置を右に動かすことで最小Rを10、直線長さ5を確保」:
 # 主管補助管が輪を描かずに直線 5・最小曲げ半径 10 以上でつながる、1 刻みの最小。+10 以下では輪を描く形しかない)
-X_SHIFT = {("main_slide", 1): 4.0}  # 11 → 4(2026-12-20 ユーザー指示。7 次・K2 最小の主管補助管なら 0 でも半径 10 は取れる。4 で最小曲げ半径 12.18)
+X_SHIFT = {("main_slide", 1): 4.0,  # 11 → 4(2026-12-20 ユーザー指示。7 次・K2 最小の主管補助管なら 0 でも半径 10 は取れる。4 で最小曲げ半径 12.18)
+           ("main_slide", 2): 4.0}  # 主管の中管 2 の右(+X、頭の側)の端面を中管 1 にそろえる(2026-12-20 ユーザー指示): 108 → 112、開いた端 63 → 67
 
 
 def inner_len(name: str, i: int) -> float:
@@ -108,6 +109,42 @@ def inner_tubes() -> list[tuple[str, object]]:
             out.append((f"{name}_inner_tube_{i}", pl * inner_tube(inner_len(name, i))))
     for i, (p, ln) in enumerate(f2_axes(), start=1):
         out.append((f"f2_slide_inner_tube_{i}", Plane(origin=tuple(p), z_dir=(1.0, 0.0, 0.0)) * inner_tube(ln)))
+    return out
+
+
+BOW_LEG = 5.0  # 主管頭の直線の長さ(2026-12-20 ユーザー指示「主管頭を配置。ピッチ 60 の U 字。直線長さ 5」。cad/bows の ubows.LEG と同じ)
+
+
+def head_x(name: str, i: int) -> float:
+    """抜差 name の i 本目の中管の、頭の側の端の x。"""
+    _, _, sgn = SLIDES[name]
+    return open_x(name, i) + sgn * inner_len(name, i)
+
+
+def bows() -> list[tuple[str, object]]:
+    """主管頭(2026-12-20 ユーザー指示): cad/bows の u_bow(芯の距離 = 中管のピッチ、直線 BOW_LEG)を、2 本の中管の頭の側の端面に脚の端を合わせ、
+    2 本の芯を含む平面(主管頭平面)の上に頭の向き(+X)へ置く(model_a103 の slides.bows と同じ置き方)。"""
+    import numpy as np
+    from build123d import Location, Plane
+
+    sys.path.insert(0, str(ROOT / "cad/bows/ocp"))
+    import ubows
+    from ubows import u_bow
+
+    assert ubows.LEG == BOW_LEG, f"ubows.LEG {ubows.LEG} != BOW_LEG {BOW_LEG}"
+    out = []
+    for name in ("main_slide",):
+        (y1, y2), _, sgn = SLIDES[name]
+        x1, x2 = head_x(name, 1), head_x(name, 2)
+        assert abs(x1 - x2) < 1e-9, f"{name}: 頭の側の端面がそろっていない ({x1}, {x2})"
+        p1 = np.array([x1, y1, BPL.A * y1 + BPL.B])
+        p2 = np.array([x2, y2, BPL.A * y2 + BPL.B])
+        pitch = float(np.linalg.norm(p2 - p1))
+        w = (p2 - p1) / pitch  # 局所 +X(1 本目 → 2 本目)
+        yl = np.array([float(sgn), 0.0, 0.0])  # 局所 +Y = 脚の伸びる向き(頭の向き)
+        bow, _ = u_bow(pitch)
+        pl = Plane(origin=tuple((p1 + p2) / 2), x_dir=tuple(w), z_dir=tuple(np.cross(w, yl)))
+        out.append((f"{name}_bow", Location(pl) * bow))
     return out
 
 

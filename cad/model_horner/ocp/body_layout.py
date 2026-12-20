@@ -377,7 +377,7 @@ def build():
     import valve_layout as VL
 
     parts, names = VL.build()
-    for n, s in bell_parts() + SL.inner_tubes() + TB.body_tubes() + MP.parts():
+    for n, s in bell_parts() + SL.inner_tubes() + SL.bows() + TB.body_tubes() + MP.parts():
         parts.append(s)
         names.append(n)
     return parts, names
