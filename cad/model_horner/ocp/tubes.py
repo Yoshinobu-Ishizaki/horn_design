@@ -236,8 +236,43 @@ def f4_centerline():
                  Bezier(*[T(q) for q in q2]), Line(T(s2), T(e0))])
 
 
+# F 管 3(2026-12-21 ユーザー指示「F 管抜差 1 の右側に例によって 1mm の隙間を空け直線を 5mm。V1 の 1 階右上枝管出口につなげる直線 5。芯線だけ書く」):
+#   F 管抜差の中管 1 の開いた端(+X、x 40)から F3_GAP 離れて直線 F3_STRAIGHT(+X)→ U(7 次ベジェ、両端 G2)→ 直線 F3_STRAIGHT(−X)→ 第 1 の 1 階右上の枝管
+#   (valve1_knuckle_L2_135)の出口 (52.5, 10, 17)(+X 向き)。2 本の直線はどちらも X に平行なので、U はそれらを含む平面(法線 (0, 0.6017, 0.7987))の中。
+#   F3_U = (a, a2, b, b2, P3 の (X, v), P4 の (X, v)): P1 = S + a·X、P2 = S + (a + a2)·X、P5 = E + (b + b2)·X、P6 = E + b·X(端の曲率 0)、
+#   P3・P4 = S + 平面の座標(X と、平面の中で X に直交する v)。直線も含めた芯線の K2 最小(scratch f3.py): K2 3.247、最小曲げ半径 46.44、U 173.147、x 最大 107.49
+F3_GAP, F3_STRAIGHT = 1.0, 5.0
+F3_V1_EXIT = (52.5, 10.0, 17.0)
+# 2026-12-21 ユーザー指示「U の形が XY に投影したとき F 管 4 の芯線の XY 投影のオフセットに見えるように」→「+X 方向の張り出し量を規制して見栄えを判断」:
+# x の最大の上限ごとに K2 最小(最小曲げ半径 25 以上、scratch f3d.py)。上限 100 / 95 / 90 / 85 で K2 3.285 / 3.364 / 3.504 / 3.754、
+# F 管 4 との XY の距離 37〜58 / 42〜59 / 47〜60 / 50〜62。ユーザー指示「90 を採用」: K2 3.504、最小曲げ半径 25.00、U 147.422。
+# 前は制限なし (0.6635, 28.9885, 0.5, 25.8979, (91.0595, 0.6257), (90.0139, 108.0704))(x 最大 107.49)
+F3_U = (0.645, 24.4506, 0.5, 22.9614, (59.4792, 3.1068), (61.5992, 106.1471))
+
+
+def f3_centerline():
+    """F 管 3 の芯線(F 管抜差の中管 1 の手前 → 第 1 の 1 階右上の出口)。"""
+    from build123d import Bezier, Line, Wire
+
+    import bow_plane as BPL
+    import slides as SL
+
+    (y1, _), _, _ = SL.SLIDES["f_slide"]
+    X = np.array([1.0, 0, 0])
+    a0 = np.array([SL.open_x("f_slide", 1) + F3_GAP, y1, BPL.A * y1 + BPL.B])
+    s = a0 + F3_STRAIGHT * X
+    bx = np.array(F3_V1_EXIT)
+    e = bx + F3_STRAIGHT * X
+    v = (e - s) - ((e - s) @ X) * X
+    v /= np.linalg.norm(v)
+    a, a2, b, b2, p3, p4 = F3_U
+    q = [s, s + a * X, s + (a + a2) * X, s + p3[0] * X + p3[1] * v, s + p4[0] * X + p4[1] * v, e + (b + b2) * X, e + b * X, e]
+    T = lambda u: tuple(float(x) for x in u)  # noqa: E731
+    return Wire([Line(T(a0), T(s)), Bezier(*[T(c) for c in q]), Line(T(e), T(bx))])
+
+
 def body_tubes() -> list[tuple[str, object]]:
-    return [("main_aux_tube", main_aux_tube()[0]), ("f_tube_4", f4_tube())]
+    return [("main_aux_tube", main_aux_tube()[0]), ("f_tube_4", f4_tube()), ("f_tube_3_centerline", f3_centerline())]
 
 
 def f4_tube():
