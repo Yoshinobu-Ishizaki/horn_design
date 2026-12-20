@@ -11,6 +11,7 @@
   1 階の右下(315°)の孔はやめて右上(45°)に明け、枝管は +X を向く 45° 枝管にする(2026-12-20)。
 第 1 の 2 階右上(45°)のまっすぐな管は、+X を向く 45° 枝管にする(2026-12-20)。
 第 4 の 2 階右下と第 1 の 2 階右上の枝管の出口を、J 字の曲管(R 12、第 4 側の直線 5)でつなぐ(2026-12-20)。
+第 3 の C 字の出口と第 4 の 1 階左下の出口を、まっすぐな管でつなぐ(2026-12-20)。
 第 3 の 2 階左上(135°)の枝管も、第 4 と同じ形の C 字の枝管にする(2026-12-20)。
   model202611 の第 4(x = 70、y = 0、階は Z 17 / 34)を平行移動して置く:
   - Z: +17。第 4 の 1 階(Z 17 → 34)を第 1〜3 の B♭ の階(Z 34)にそろえる。
@@ -141,6 +142,36 @@ def j_tube(r=J_R, short=J_SHORT):
     return sweep(pl * (Circle(OD / 2) - Circle(ID / 2)), path)
 
 
+def c_knuckle_exit(x0, y0, z):
+    """C 字の枝管(植込の軸 (x0, y0)、1 本目 135°)の出口の端面の中心(ワールド)。+X を向く。"""
+    sq = math.sqrt(0.5)
+    return (x0 - sq * C_D1 + sq * C_ARC_R + C_TAIL, y0 + sq * C_D1 + sq * C_ARC_R + C_ARC_R, z)
+
+
+def minusx_knuckle_exit(x0, y0, z):
+    """-X を向く 45° 枝管(1 本目 225°)の出口の端面の中心(ワールド)。"""
+    from knuckle import D1, L2
+
+    c = D1 * math.sqrt(0.5)
+    return (x0 - c - L2, y0 - c, z)
+
+
+def v3_v4_straight():
+    """第 3 の 2 階左上の C 字の出口(+X 向き)から第 4 の 1 階左下の出口(-X 向き)へのまっすぐな管(2026-12-20)。
+    2 つの出口は Y・Z が同じ(C_D1 でそろえてある)。外径 12.8 / 内径 12.0。"""
+    from build123d import Align, Cylinder, Plane
+
+    from knuckle import ID, OD
+
+    a = c_knuckle_exit(-PITCH, 0.0, 34.0)
+    b = minusx_knuckle_exit(V4_X, V4_Y, 17.0 + V4_DZ)
+    assert abs(a[1] - b[1]) < 1e-6 and abs(a[2] - b[2]) < 1e-6, (a, b)
+    pl = Plane(origin=a, z_dir=(1, 0, 0))
+    length = b[0] - a[0]
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    return pl * (Cylinder(OD / 2, length, align=al) - Cylinder(ID / 2, length, align=al))
+
+
 def build():
     """(形のリスト, 名前のリスト)。"""
     from all_slides import V4_NAMES, valve4_knuckles
@@ -191,8 +222,8 @@ def build():
     nms4[i] = "valve4_knuckle_F2_135_c_plusx"
     parts += [T * k for k in ks4]
     names += nms4
-    parts.append(j_tube())
-    names.append("j_tube_v4f2_v1f2")
+    parts += [j_tube(), v3_v4_straight()]
+    names += ["j_tube_v4f2_v1f2", "straight_v3c_v4f1"]
     return parts, names
 
 
