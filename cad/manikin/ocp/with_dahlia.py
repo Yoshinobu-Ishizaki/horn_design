@@ -49,6 +49,9 @@ HORN_PARTS = {
     "bell": ["bell03_bell_wall", "bell03_branch1_wall"],
 }
 BRASS, NICKEL = "#d4a94f", "#c8c8c8"
+# ベルと一緒に動く形(植込に対するベルの回転角を変えるとき。吹込管もベルと一緒に回す: model_horner と同じ考え方)
+BELL_SIDE = ("mp_D176L28T45", "mouthpipe_wall", "bell03_bell_wall", "bell03_branch1_wall", "bell_rim_wire")
+BELL_ROT_DAHLIA = 15.0  # Dahlia(model202611)の植込に対するベルの回転角(make_centerline.ASSEMBLY_ROT_Z)
 
 # 吹込管(マウスピース)の軸は +Y の向きで、X 方向から見て 25° 下がる(楽器が口から下へ。2026-12-20 ユーザー指示: 20° → さらに 5° 下げる)。
 # ROLL は軸まわりの回転
@@ -95,6 +98,42 @@ def _stl(name: str):
     return import_stl(str(path))
 
 
+def bell_matrix(deg: float) -> np.ndarray:
+    """Dahlia のベル - 1番管の、設計の座標 → 組立の 4×4 行列(bell_place.placed_manual と同じ作り方 + 4.5° の傾け)。
+    deg: 植込に対するベルの回転角(リム中心まわりに Z 軸、+Z から見て反時計回り)。Dahlia は 15°、a103 は 5°、horner は 30°。"""
+    import math
+
+    for d in ("cad/valves/ocp", "cad/bell03/tools", "cad/bell03/ocp"):
+        if str(ROOT / d) not in sys.path:
+            sys.path.insert(0, str(ROOT / d))
+    import bell_place as BP
+    from make_centerline import geometry
+
+    a = math.radians(deg)
+    c = geometry()["c"]
+    cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
+    m = np.array([[math.cos(a), -math.sin(a), 0, BP.BELL_X - cx], [math.sin(a), math.cos(a), 0, BP.BELL_B - cy], [0, 0, 1, BP.BELL_C], [0, 0, 0, 1]])
+    m, _, _ = BP.tilt_about_top_tangent(m, BP.TILT_DEG)
+    return np.asarray(m, float)
+
+
+def load_shapes(bell_rot: float = BELL_ROT_DAHLIA) -> dict:
+    """使う形(名前 → 形、組立の座標)。bell_rot が Dahlia の 15° と違うときは、ベルと一緒に動く形(BELL_SIDE)を
+    D = bell_matrix(bell_rot) · bell_matrix(15)⁻¹ で動かす。植込・レバーは動かさない。"""
+    names = [f for fs in HORN_PARTS.values() for f in fs] + ["bell_rim_wire", "lever4_finger_plate"]
+    shapes = {n: _stl(n) for n in names}
+    if abs(bell_rot - BELL_ROT_DAHLIA) > 1e-9:
+        from build123d import Location
+        from OCP.gp import gp_Trsf
+
+        D = bell_matrix(bell_rot) @ np.linalg.inv(bell_matrix(BELL_ROT_DAHLIA))
+        tr = gp_Trsf()
+        tr.SetValues(*[float(D[i, j]) for i in range(3) for j in range(4)])
+        for n in BELL_SIDE:
+            shapes[n] = shapes[n].moved(Location(tr))
+    return shapes
+
+
 def _verts(shape) -> np.ndarray:
     v, _ = shape.tessellate(1.0)
     return np.array([[p.X, p.Y, p.Z] for p in v])
@@ -111,13 +150,13 @@ def horn_features(shapes: dict) -> dict:
     if radial[lo].max() < radial[hi].max():  # リム(太い端)を t の小さい側に
         ax, t = -ax, -t
     rim = c + ax * t.min()
-    rimw = _verts(_stl("bell_rim_wire"))
+    rimw = _verts(shapes["bell_rim_wire"])
     bc = rimw.mean(0)
     bn = np.linalg.svd(rimw - bc)[2][2]
     tube = _verts(shapes["bell03_branch1_wall"]).mean(0)
     if (tube - bc) @ bn < 0:  # 奥(1番管の側)向きに
         bn = -bn
-    plates = {i: _verts(_stl(f"lever{i}_finger_plate")) for i in (1, 2, 3, 4)}
+    plates = {i: _verts(shapes[f"lever{i}_finger_plate"]) for i in (1, 2, 3, 4)}
     # 指を乗せる面: 板は y の向きに傾いているので、y ごとの z の最小(PAD_SIDE = -1)か最大を直線 z = a + b·y で当てはめる
     pv = plates[1]
     ys, zs = [], []
@@ -490,26 +529,27 @@ def _cache_path(body) -> Path:
     return ROOT / "output" / "manikin" / f"with_dahlia_{body.sex}.pkl"
 
 
-def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tuple = ()) -> tuple[dict, dict]:
+def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tuple = (), bell_rot: float = BELL_ROT_DAHLIA,
+                twist: float = 0.0, side_bend: float = 0.0) -> tuple[dict, dict]:
     """(マネキンの部位, ホルンの部品)。どちらも 名前 → 形。
 
     solve: 解き直す側("left", "right")。それ以外の側は前に解いた結果(output/manikin/ の pickle)を使う。
-    前の結果がないとき、または楽器の置き方(YAW・PITCH・ROLL)が違うときは、その側も解く。"""
+    前の結果がないとき、または楽器の置き方(YAW・PITCH・ROLL・ベルの回転角)や胴の回し・横の曲げが違うときは、その側も解く。"""
     import pickle
     import manikin as MK
     from build123d import Compound
 
-    files = {f: _stl(f) for fs in HORN_PARTS.values() for f in fs}
+    files = load_shapes(bell_rot)
     feat = horn_features(files)
     body = body or MK.MALE
-    pose = MK.HORN_SEATED
+    pose = replace(MK.HORN_SEATED, twist=twist, side_bend=side_bend)
     lips = _v(MK.lips_point(pose, body))
     M, T = horn_transform(feat, lips, roll=roll)
 
     def w(p):
         return M @ p + T
 
-    key = (YAW, PITCH, roll)
+    key = (YAW, PITCH, roll, bell_rot, twist, side_bend)
     cp = _cache_path(body)
     cache = pickle.loads(cp.read_bytes()) if cp.is_file() else {}
     if cache.get("key") != key:

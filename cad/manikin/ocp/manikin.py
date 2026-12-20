@@ -235,8 +235,10 @@ class Leg:
 
 @dataclass(frozen=True)
 class Pose:
-    seat_h: float | None = None  # 座面の高さ。None: 立ち姿勢で足の裏が z=0。骨盤は x = y = 0
+    seat_h: float | str | None = None  # 座面の高さ。None: 立ち姿勢で足の裏が z=0。SEAT_KNEE: 膝から下を真っ直ぐ下ろして足の裏が床に着く高さ。骨盤は x = y = 0
     lean: float = 0.0
+    twist: float = 0.0  # 胴(腰から上)の回し。+ は上(+Z)から見て時計回り = 左肩が前(+Y)、右肩が後ろ(2026-12-20)
+    side_bend: float = 0.0  # 胴の横への曲げ。+ は右肩が下がる向き(2026-12-20)
     neck: float = 0.0
     head: float = 0.0
     arm_r: Arm = Arm()
@@ -252,6 +254,7 @@ def curled(mcp: float, pip: float, dip: float, spread: float = 0.0) -> Finger:
 STANDING = Pose()
 
 SEAT_H = 430.0  # 座面の高さ
+SEAT_KNEE = "knee"  # 座面の高さ: 膝から下を真っ直ぐ床へ下ろせる高さ(seat_height。2026-12-20 ユーザー指示)
 SEATED = Pose(
     seat_h=SEAT_H,
     leg_r=Leg(flex=90.0, abd=8.0, knee=90.0),
@@ -266,8 +269,11 @@ HORN_SEATED = replace(
     lean=3.0,
     neck=-3.0,
     head=5.0,
-    leg_r=Leg(flex=85.0, abd=15.0, rot=5.0, knee=85.0),
-    leg_l=Leg(flex=90.0, abd=10.0, knee=95.0),
+    # 座面を膝裏の高さにして、膝から下を床へ真っ直ぐ下ろす(2026-12-20 ユーザー指示)。flex・rot・knee は legs_down が
+    # 体格ごとに解き直す(すねが鉛直、足の裏が床)。ここの値は初めの値
+    seat_h=SEAT_KNEE,
+    leg_r=Leg(flex=90.0, abd=15.0, rot=-15.0, knee=90.0),
+    leg_l=Leg(flex=90.0, abd=10.0, rot=-10.0, knee=90.0),
     # 左手: 胸の前、左寄り。指を軽く曲げてレバーに掛け、親指は下の親指レバー。
     arm_l=Arm(
         flex=30.0,
@@ -492,17 +498,49 @@ def _leg(b: Body, side: int, g: Leg, pelvis: Location) -> list[Solid]:
     return out
 
 
+def seat_height(pose: Pose, b: Body = MALE) -> float | None:
+    """座面の高さ。SEAT_KNEE なら、太ももが水平・すねが鉛直のとき足の裏が床(z = 0)に着く高さ(体格で変わる)。"""
+    if pose.seat_h == SEAT_KNEE:
+        return b.shank[0] + b.ankle_h - 5.0 * b.stature / 1714.0  # 膝裏の高さ(AIST B25。膝の関節は B25 + 5 に置いている)
+    return pose.seat_h
+
+
+def legs_down(pose: Pose, b: Body = MALE) -> Pose:
+    """座面が SEAT_KNEE のとき、すねを鉛直にして足の裏を床に着ける脚の角度(flex・rot・knee。abd はそのまま)に置き換える。"""
+    if pose.seat_h != SEAT_KNEE:
+        return pose
+    from scipy.optimize import least_squares
+
+    pl = _loc_np(pelvis_location(pose, b))
+
+    def solve(side, g):
+        def res(x):
+            fl, ro, kn = x
+            hip = pl @ _tm(side * b.hip_half, 0, 0) @ _rm(1, -side * g.abd) @ _rm(0, fl) @ _rm(2, side * ro)
+            knee = hip @ _tm(0, 0, -b.thigh[0]) @ _rm(0, -kn)
+            ank = knee @ _tm(0, 0, -b.shank[0])
+            return [ank[0, 3] - knee[0, 3], ank[1, 3] - knee[1, 3], ank[2, 3] - b.ankle_h]
+        x = least_squares(res, [g.flex, g.rot, g.knee]).x
+        return replace(g, flex=float(x[0]), rot=float(x[1]), knee=float(x[2]))
+
+    return replace(pose, leg_r=solve(1, pose.leg_r), leg_l=solve(-1, pose.leg_l))
+
+
 def pelvis_location(pose: Pose, b: Body = MALE) -> Location:
-    z = b.hip_z if pose.seat_h is None else pose.seat_h + b.seat_dz
+    sh = seat_height(pose, b)
+    z = b.hip_z if sh is None else sh + b.seat_dz
     return Location((0.0, 0.0, z))
 
 
 def chest_location(pose: Pose = HORN_SEATED, b: Body = MALE) -> Location:
-    return pelvis_location(pose, b) * Pos(0, 0, b.lumbar_z) * Rot(X=-pose.lean)
+    """胸の枠。腰(lumbar)で 回し(Z)→ 横の曲げ(Y)→ 前傾(X)の順。"""
+    return pelvis_location(pose, b) * Pos(0, 0, b.lumbar_z) * Rot(Z=-pose.twist) * Rot(Y=pose.side_bend) * Rot(X=-pose.lean)
 
 
 def neck_location(pose: Pose = HORN_SEATED, b: Body = MALE) -> Location:
-    return chest_location(pose, b) * Pos(*b.neck_base) * Rot(X=-pose.neck)
+    """首の枠。胴の回しと横の曲げは首で打ち消す(頭は前を向き、傾かない。2026-12-20)。"""
+    undo = Rot(X=pose.lean) * Rot(Y=-pose.side_bend) * Rot(Z=pose.twist) * Rot(X=-pose.lean)
+    return chest_location(pose, b) * Pos(*b.neck_base) * undo * Rot(X=-pose.neck)
 
 
 def head_location(pose: Pose = HORN_SEATED, b: Body = MALE) -> Location:
@@ -524,6 +562,7 @@ def build_manikin(pose: Pose = HORN_SEATED, b: Body = MALE) -> dict[str, Compoun
         "neck": [capsule(b.neck_l, b.neck_r, b.neck_r * 0.9).moved(neck * Rot(X=180))],
         "head": [ellipsoid(b.head_c, b.head_r).moved(head)],
     }
+    pose = legs_down(pose, b)
     for side, tag, arm, leg in ((1, "r", pose.arm_r, pose.leg_r), (-1, "l", pose.arm_l, pose.leg_l)):
         for name, solids in _arm(b, side, arm, chest).items():
             parts[f"{name}_{tag}"] = solids
@@ -602,6 +641,7 @@ def arm_marks_np(pose: Pose, side: int, b: Body = MALE) -> dict[str, np.ndarray]
     out = {n: (wrist @ m)[:3, 3] for n, m in hand_marks_np(b, side, a.hand).items()}
     out["wrist"] = wrist[:3, 3]
     out["elbow"] = el[:3, 3]
+    out["shoulder"] = sh[:3, 3]
     return out
 
 
