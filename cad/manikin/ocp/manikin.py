@@ -15,7 +15,8 @@
 - 肘 flex: 曲げる。前腕 pro: 回内(手のひらが下・後ろを向く向き)。
 - 手首 flex: 手のひら側へ曲げる。dev: 小指側へ曲げる(尺屈)。
 - 指 flex: 手のひら側へ曲げる(MCP・PIP・DIP)。spread: 開く。
-- 親指 abd: 手のひらから前へ離す。opp: 手のひらの前へ回す(対立)。flex: 曲げる。
+- 親指 abd: 手のひらの面の中で人差し指から離す。palmar: 手のひらの前へ離す。rot: 長軸まわりに回す(対立の向き)。
+  flex: 曲げる(手のひらを横切って小指の付け根の方へ)。
 
 使い方::
 
@@ -36,6 +37,7 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 from build123d import (
     Axis,
     Plane,
@@ -172,7 +174,7 @@ FINGERS = {
     "ring": (-9.5, -92.0, (41.0, 24.0, 17.0), 9.5),
     "little": (-28.0, -86.0, (32.0, 19.0, 16.0), 8.5),
 }
-THUMB_BASE = (-6.0, 31.0, -18.0)  # CMC(X は手のひら側を正として side で反転)
+THUMB_BASE = (8.0, 24.0, -12.0)  # CMC(X は手のひら側を正とした量。side で向きを決める)
 THUMB = ((45.0, 31.0, 25.0), (13.0, 11.0, 10.0, 9.0))  # 中手骨, 基節, 末節 / 半径
 
 SKIN = "#e8c4a0"
@@ -187,9 +189,14 @@ class Finger:
 
 @dataclass(frozen=True)
 class Thumb:
-    abd: float = 35.0
-    opp: float = 20.0
-    flex: tuple[float, float, float] = (0.0, 0.0, 0.0)  # CMC, MCP, IP
+    """親指(2026-12-20 作り直し: 人の親指の付き方に合わせる)。付け根(CMC)は手首寄りの手のひら側で、中手骨は
+    abd(手のひらの面の中で親指側へ開く)・palmar(手のひらの前へ開く)・rot(長軸まわりの回転。爪が横を向く向き)で向ける。
+    flex は CMC・MCP・IP の曲げで、rot があるので手のひらを横切って小指の付け根の方へ曲がる。"""
+
+    abd: float = 25.0
+    palmar: float = 25.0
+    rot: float = 70.0
+    flex: tuple[float, float, float] = (0.0, 10.0, 10.0)  # CMC, MCP, IP
 
 
 @dataclass(frozen=True)
@@ -277,7 +284,7 @@ HORN_SEATED = replace(
                 "ring": curled(45.0, 45.0, 15.0, -3.0),
                 "little": curled(55.0, 50.0, 20.0, -6.0),
             },
-            thumb=Thumb(abd=40.0, opp=35.0, flex=(5.0, 15.0, 10.0)),
+            thumb=Thumb(abd=30.0, palmar=40.0, rot=80.0, flex=(5.0, 15.0, 10.0)),
         ),
     ),
     # 右手: 指をそろえて軽く丸め(カップ)、ベルの中。
@@ -296,9 +303,27 @@ HORN_SEATED = replace(
                 "ring": curled(15.0, 15.0, 5.0),
                 "little": curled(15.0, 15.0, 5.0, 0.0),
             },
-            thumb=Thumb(abd=10.0, opp=10.0, flex=(0.0, 0.0, 0.0)),
+            thumb=Thumb(abd=10.0, palmar=5.0, rot=70.0, flex=(0.0, 0.0, 0.0)),
         ),
     ),
+)
+
+# ホルンを構えるときの手の基本姿勢(2026-12-20 ユーザー承認。Dahlia を持たせて逆算した指の形)。手首の角度は含まない。
+# 左手: 1〜3 指は先(指の腹)をレバーの指板の表に乗せ、付け根近くの手のひらでベルの管を受ける。小指は付け根で曲げて管に添える。
+#       親指はパーから少し曲げた形: 付け根(CMC)を開いて人差し指より手前(-Y)へ出し、第 2 関節は楽な角度、第 1 関節を少し曲げて管の内側に立てる。
+# 右手: 指 4 本はほぼ真っ直ぐで閉じ、親指は人差し指にそろえる(ベルの内面の上側を内側から支える)。
+HORN_HAND_L = Hand(
+    fingers={
+        "index": curled(31.3, 35.0, 15.3, 2.3),
+        "middle": curled(25.0, 45.1, 37.8, 0.3),
+        "ring": curled(29.4, 35.0, 26.4, -2.3),
+        "little": curled(35.5, 30.0, 18.0, -4.0),
+    },
+    thumb=Thumb(abd=0.0, palmar=26.2, rot=110.0, flex=(-26.9, 10.0, 35.6)),
+)
+HORN_HAND_R = Hand(
+    fingers={f: curled(5.0, 5.0, 2.0, 0.0) for f in ("index", "middle", "ring", "little")},
+    thumb=Thumb(abd=5.0, palmar=5.0, rot=70.0, flex=(0.0, 5.0, 0.0)),
 )
 
 POSES = {"horn": HORN_SEATED, "seated": SEATED, "standing": STANDING}
@@ -415,7 +440,8 @@ def _hand(b: Body, side: int, h: Hand, marks: dict | None = None, make: bool = T
     bx, by, bz = THUMB_BASE
     lens, rads = THUMB
     th = h.thumb
-    loc = Pos(-side * bx * kw, by * kw, bz * kl) * Rot(X=th.abd) * Rot(Z=side * th.opp) * flex(th.flex[0])
+    # 手のひら側は -side·X。abd は手のひらの面の中で +Y(親指側)へ、palmar は手のひら側へ、rot は長軸まわり
+    loc = Pos(-side * bx * kw, by * kw, bz * kl) * Rot(X=th.abd) * flex(th.palmar) * Rot(Z=side * th.rot) * flex(th.flex[0])
     if marks is not None:
         marks["thumb_cmc"] = loc
     for i, seg in enumerate(lens):
@@ -503,6 +529,80 @@ def build_manikin(pose: Pose = HORN_SEATED, b: Body = MALE) -> dict[str, Compoun
             parts[f"{name}_{tag}"] = solids
         parts[f"leg_{tag}"] = _leg(b, side, leg, pelvis)
     return {n: Compound(s) for n, s in parts.items()}
+
+
+# ---- 目印だけの速い計算(NumPy の 4×4 行列)。形は作らない。腕・指の角度の逆算に使う(2026-12-20) ----
+# build123d の Location の掛け算は 1 回ごとに OCP のオブジェクトを作るので遅い。中身は同じ変換を行列で計算する。
+
+
+def _tm(x: float, y: float, z: float) -> np.ndarray:
+    m = np.eye(4)
+    m[:3, 3] = (x, y, z)
+    return m
+
+
+def _rm(axis: int, deg: float) -> np.ndarray:
+    a = math.radians(deg)
+    c, s_ = math.cos(a), math.sin(a)
+    m = np.eye(4)
+    i, j = [(1, 2), (2, 0), (0, 1)][axis]
+    m[i, i], m[i, j], m[j, i], m[j, j] = c, -s_, s_, c
+    return m
+
+
+def hand_marks_np(b: Body, side: int, h: Hand) -> dict[str, np.ndarray]:
+    """_hand の目印(手首の枠の 4×4 行列)。名前は _hand の marks と同じ。"""
+    kl, kw = b.hand_len, b.hand_w
+    t, w, ln = PALM[0] * kw, PALM[1] * kw, PALM[2] * kl
+    z0 = PALM_Z0 * kl
+    mk = {"palm": _tm(0, 0, z0 - ln / 2), "palm_n": _tm(-side * 30.0, 0, z0 - ln / 2)}
+    for i, (a, c, d) in enumerate((a, c, d) for a in (-1, 1) for c in (-1, 1) for d in (0, 1)):
+        mk[f"palm_c{i}"] = _tm(a * t / 2, c * w / 2, z0 - d * ln)
+    for name, (y, z, lens, _) in FINGERS.items():
+        f = h.fingers.get(name, Finger())
+        loc = _tm(0, y * kw, z * kl) @ _rm(0, f.spread) @ _rm(1, side * f.flex[0])
+        mk[f"{name}_mcp"] = loc
+        for i, seg in enumerate(lens):
+            if i:
+                loc = loc @ _rm(1, side * f.flex[i])
+                mk[f"{name}_j{i}"] = loc
+            mk[f"{name}_m{i}"] = loc @ _tm(0, 0, -seg * kl / 2)
+            loc = loc @ _tm(0, 0, -seg * kl)
+        mk[f"{name}_tip"] = loc
+    bx, by, bz = THUMB_BASE
+    lens, _ = THUMB
+    th = h.thumb
+    loc = _tm(-side * bx * kw, by * kw, bz * kl) @ _rm(0, th.abd) @ _rm(1, side * th.palmar) @ _rm(2, side * th.rot) @ _rm(1, side * th.flex[0])
+    mk["thumb_cmc"] = loc
+    for i, seg in enumerate(lens):
+        if i:
+            loc = loc @ _rm(1, side * th.flex[i])
+            mk[f"thumb_j{i}"] = loc
+        mk[f"thumb_m{i}"] = loc @ _tm(0, 0, -seg * kl / 2)
+        loc = loc @ _tm(0, 0, -seg * kl)
+    mk["thumb_tip"] = loc
+    return mk
+
+
+def _loc_np(loc: Location) -> np.ndarray:
+    t = loc.wrapped.Transformation()
+    return np.array([[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)] + [[0.0, 0.0, 0.0, 1.0]])
+
+
+def arm_marks_np(pose: Pose, side: int, b: Body = MALE) -> dict[str, np.ndarray]:
+    """arm_marks と同じ目印のワールド位置(NumPy の 3 成分)。"""
+    a = pose.arm_r if side > 0 else pose.arm_l
+    sx, sy, sz = b.shoulder
+    sh = _loc_np(chest_location(pose, b)) @ _tm(side * sx, sy, sz)
+    up = sh @ _rm(1, -side * a.abd) @ _rm(0, a.flex) @ _rm(2, side * a.rot)
+    L1 = b.upper_arm[0]
+    L2 = b.forearm[0]
+    el = up @ _tm(0, 0, -L1)
+    wrist = el @ _rm(0, a.elbow) @ _rm(2, side * a.pro) @ _tm(0, 0, -L2) @ _rm(1, side * a.hand.flex) @ _rm(0, -a.hand.dev)
+    out = {n: (wrist @ m)[:3, 3] for n, m in hand_marks_np(b, side, a.hand).items()}
+    out["wrist"] = wrist[:3, 3]
+    out["elbow"] = el[:3, 3]
+    return out
 
 
 def arm_marks(pose: Pose, side: int, b: Body = MALE) -> dict[str, Vector]:
