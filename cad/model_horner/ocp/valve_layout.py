@@ -9,6 +9,8 @@
   円弧(R 9、135°)と直線 5 にする。1 本目の長さは、第 3 の出口の Y を第 4 の 1 階左下の出口の Y にそろえて決め、第 4 も同じ形(2026-12-20)。
   1 階左下(225°)の枝管は -X を向く 45° 枝管にする(2026-12-20)。
   1 階の右下(315°)の孔はやめて右上(45°)に明け、枝管は +X を向く 45° 枝管にする(2026-12-20)。
+  1 階左上(135°、1番管へ)の枝管は、135° を向くまっすぐな管(端面は第 4 の中心から 17.5)にする(2026-12-20)。
+  その先に「への字」の管(直線 5、円弧 R 10 で反時計回りに 45°、直線 5。出口は −X 向き)をつなぐ(2026-12-20)。
 第 1 の 2 階右上(45°)のまっすぐな管は、+X を向く 45° 枝管にする(2026-12-20)。
 第 4 の 2 階右下と第 1 の 2 階右上の枝管の出口を、J 字の曲管(R 12、第 4 側の直線 5)でつなぐ(2026-12-20)。
 第 3 の C 字の出口と第 4 の 1 階左下の出口を、まっすぐな管でつなぐ(2026-12-20)。
@@ -39,6 +41,44 @@ V4_X = V1_X + 35.0  # 第 1 の右 35
 V4_Y = math.sqrt(24.0**2 - 17.0**2) + 20.0  # 36.941。√(24² − 17²) = 16.941 に +20(2026-12-20 ユーザー指示)
 V4_DZ = 17.0  # 第 4 の 1 階を第 1〜3 の B♭ の階にそろえる
 V4_X_202611 = 70.0  # model202611 の第 4 の x(valve_row.VALVE4_X)
+
+
+V4_F1_135_TUBE_END = 17.5  # 第 4 の 1 階左上のまっすぐな管の出口の端面の、第 4 の中心からの距離(2026-12-20)
+
+
+def v4_f1_135_exit():
+    """第 4 の 1 階左上のまっすぐな管の出口の端面の中心(ワールド)と外向きの軸(135°)。"""
+    a = math.radians(135.0)
+    return (V4_X + V4_F1_135_TUBE_END * math.cos(a), V4_Y + V4_F1_135_TUBE_END * math.sin(a), 17.0 + V4_DZ), (math.cos(a), math.sin(a), 0.0)
+
+
+HE_STRAIGHT, HE_R, HE_TURN = 5.0, 10.0, 45.0  # 第 4 の 1 階左上のまっすぐな管の先の「への字」の管: 両端の直線、円弧の半径(芯線)、曲げ角(2026-12-20)
+
+
+def he_tube_path():
+    """への字の管の芯線の点: (始点, 直線の終わり, 円弧の終わり, 終点) と終点での向き(ワールド)。
+    始点は第 4 の 1 階左上のまっすぐな管の出口。135° から反時計回りに 45° 曲がって −X(180°)を向く(1番管の +X 向きの直線へ向ける)。"""
+    p0, d0 = v4_f1_135_exit()
+    a0, a1 = math.radians(135.0), math.radians(135.0 + HE_TURN)
+    p1 = (p0[0] + HE_STRAIGHT * math.cos(a0), p0[1] + HE_STRAIGHT * math.sin(a0), p0[2])
+    cx, cy = p1[0] - HE_R * math.sin(a0), p1[1] + HE_R * math.cos(a0)  # 左(反時計回り)の中心
+    p2 = (cx + HE_R * math.sin(a1), cy - HE_R * math.cos(a1), p0[2])
+    p3 = (p2[0] + HE_STRAIGHT * math.cos(a1), p2[1] + HE_STRAIGHT * math.sin(a1), p0[2])
+    return (p0, p1, p2, p3), (math.cos(a1), math.sin(a1), 0.0)
+
+
+def he_tube():
+    """への字の管(外径 12.8 / 内径 12.0): 直線 5、円弧 R 10(45°)、直線 5。ワールドの座標(第 4 を動かした後)。"""
+    from build123d import Circle, JernArc, Line, Plane, Vector, Wire, sweep
+
+    from knuckle import ID, OD
+
+    (p0, p1, p2, p3), _ = he_tube_path()
+    a0 = math.radians(135.0)
+    arc = JernArc(start=Vector(*p1), tangent=Vector(math.cos(a0), math.sin(a0), 0), radius=HE_R, arc_size=HE_TURN)
+    path = Wire([Line(Vector(*p0), Vector(*p1)), arc, Line(arc @ 1, Vector(*p3))])
+    ring = Plane(origin=p0, z_dir=(math.cos(a0), math.sin(a0), 0)) * (Circle(OD / 2) - Circle(ID / 2))
+    return sweep(ring, path)
 
 
 def v4_move():
@@ -212,6 +252,13 @@ def build():
     i = nms4.index("valve4_knuckle_F1_225_twisted")
     ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 225.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
     nms4[i] = "valve4_knuckle_F1_225_45deg_minusx"
+    # 1 階左上(135°、1番管につながる)は 45° 斜め(135° 向き)のまっすぐな管にする。出口の端面は第 4 の中心から 17.5(2026-12-20 ユーザー指示。
+    # 202611 は −X を向く 45° 枝管 connect_knuckle)
+    from knuckle import S_START, straight_tube
+
+    i = nms4.index("valve4_knuckle_F1_135_45deg")
+    ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 135.0) * straight_tube(S_START, V4_F1_135_TUBE_END)], V4_X_202611)[0]
+    nms4[i] = "valve4_tube_F1_135"
     # 1 階右下(315°)の孔はやめ、右上(45°)の +X を向く 45° 枝管にする(2026-12-20 ユーザー指示)。1 本目 45°、時計回りに 45° 折れて 0°
     i = nms4.index("valve4_knuckle_F1_315_45deg_plusx")
     ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 45.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
@@ -222,8 +269,8 @@ def build():
     nms4[i] = "valve4_knuckle_F2_135_c_plusx"
     parts += [T * k for k in ks4]
     names += nms4
-    parts += [j_tube(), v3_v4_straight()]
-    names += ["j_tube_v4f2_v1f2", "straight_v3c_v4f1"]
+    parts += [j_tube(), v3_v4_straight(), he_tube()]
+    names += ["j_tube_v4f2_v1f2", "straight_v3c_v4f1", "he_tube_v4f1_135"]
     return parts, names
 
 
