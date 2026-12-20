@@ -40,7 +40,15 @@ ARM_A, ARM_B = 6.0, 22.2650  # ベジェの制御点の間隔(始点側 Q1・Q2�
 ARM_Q3 = (37.7630, 21.2875)  # Q3 の、ベジェの始点からの位置(2026-12-06、終点を +X へ 10 ずらし、ARM_DROP を 60.3188799 にして探し直した。前は 23.5415・(38.4508, 25.8042))
 ARM_CTRL7 = None  # 腕のカーブを 7 次ベジェにする (a, b, Q3, Q4)(arm_curve)。None = 5 次(model202611)。model_a103 は上書きする(2026-12-17)
 ARM_ARCS = None  # (R1, R2): 腕のカーブをベジェの代わりに 円弧 R1(左)+ 直線 + 円弧 R2(右)にする(arc_line_arc)。None = ベジェ(model202611)。model_a103 は上書きする(2026-12-19)
+ARM_MID_LINE = None  # 腕の S 字の中間の直線の長さ。与えると ARM_ARCS の R2 はこの長さになる値に置き換わる(arcs)。None = ARM_ARCS のまま。
+# 第 1〜3 レバーの側面の形(2026-12-20、model202611・model_a103 共通)は 10
 ARM_TOP_STRAIGHT = 0.0  # 腕の先端の手前の直線(終点から −Y、組立では先端の突起から −Z)。0 = なし(model202611)。model_a103 は上書きする(2026-12-17)
+ROOT_SUPPORT = None  # (厚さ, 長さ[, 先端の面取り C]): 腕の付け根の下(指板に接する面)に沿う直線の支え部。指板の端(U の右端の辺 q0)から t0 の向きに長さ、
+# 接する面から +n0(腕の側)へ厚さの帯を断面に足す。None = なし(model202611 の元の形・model_a103)。model202611 は (1.5, 25, 1)(2026-12-20。面取りは先端の腕の側(組立の +Z)の角)
+ARM_NARROW = 0.0  # 腕の幅を減らす量(2026-12-20、model202611 は 1 → 幅 5): 上の輪郭(組立の −Y 側)を内側へオフセット。付け根の R(ARM_ARCS の R1)は、
+# U の上の辺の直線(指板と平行)とオフセットした直線の両方に接する同じ半径の円弧につなぎ直す。先端の円弧 r TIP_R は中心も半径も変えない
+# (オフセットした直線とは交わる所で角になる)。0 = なし。ARM_ARCS のときだけ
+ROOT_SUPPORT_FILLET = 0.0  # 支え部の上の面と腕の内側(組立の +Y 側)の円弧の間のへこんだ角の R。0 = なし。model202611 は 1(2026-12-20、2 → 1)
 TIP_R = 3.0  # 腕の先端の半円
 BOSS_D, BOSS_H = 5.0, 3.5  # 先端の R の中心の突起(+Z 側、2026-12-03)。高さ 2 → 3.5710678 → 3.5(2026-12-06、第 1〜3 のレバーで統一)
 
@@ -71,6 +79,51 @@ def arm_curve():
     return [ps, ps + ARM_A * t0, ps + 2 * ARM_A * t0, ps + np.array(ARM_Q3), p5 - ARM_B * t5, p5]
 
 
+_ARCS_MEMO = {}
+
+
+def arcs():
+    """(R1, R2): ARM_ARCS。ARM_MID_LINE があれば、R2 は中間の直線(ARM_NARROW のときは幅を減らしたあとの直線)がその長さになる値(2026-12-20)。"""
+    if ARM_MID_LINE is None:
+        return ARM_ARCS
+    key = (ARM_ARCS, ARM_MID_LINE, ARM_NARROW, TILT, U_R, U_STRAIGHT, ARM_STRAIGHT, ARM_SHIFT, ARM_DROP, ARM_TOP_STRAIGHT, ARM_W)
+    if key not in _ARCS_MEMO:
+        import math
+
+        from build123d import Vector
+        from scipy.optimize import brentq
+
+        g = globals()
+        saved = (g["ARM_ARCS"], g["ARM_MID_LINE"])
+        th = math.radians(TILT)
+        tl = (-U_R * math.sin(th), U_R * math.cos(th))
+
+        def mid_len(r2):
+            g["ARM_ARCS"] = (saved[0][0], r2)
+            try:
+                if ARM_NARROW:
+                    m = tip_centre()
+                    return narrowed_upper(tl, m, m + Vector(TIP_R, 0))[0][2].length
+                return arc_line_arc()[1].length
+            except (ValueError, RuntimeError):  # S 字が作れない(R2 が大きすぎる)
+                return -1.0
+
+        try:
+            g["ARM_MID_LINE"] = None
+            lo = hi = ARM_W + 1.0  # 内側の円弧の半径 R2 − ARM_W が正
+            while mid_len(hi * 1.25) > 0:
+                hi *= 1.25
+            bad = hi * 1.25  # S 字が作れる R2 の上限を二分法で詰める(上限の近くで直線は 0 に近づく)
+            for _ in range(60):
+                mid = 0.5 * (hi + bad)
+                hi, bad = (mid, bad) if mid_len(mid) > 0 else (hi, mid)
+            r2 = brentq(lambda r: mid_len(r) - saved[1], lo, hi, xtol=1e-10)
+        finally:
+            g["ARM_ARCS"], g["ARM_MID_LINE"] = saved
+        _ARCS_MEMO[key] = (saved[0][0], r2)
+    return _ARCS_MEMO[key]
+
+
 def arc_line_arc():
     """ARM_ARCS = (R1, R2) のとき、ベジェ(arm_curve)と同じ始点・始点の向き・終点・終点の向き(+Y)で、
     円弧 R1(左回り)→ 接する直線 → 円弧 R2(右回り)の S 字の edge の並び(2026-12-19、model_a103: OCC のオフセットが円弧と直線になり、面が細かく分かれない)。"""
@@ -84,7 +137,8 @@ def arc_line_arc():
     t0 = (np.array(P[1]) - ps) / np.linalg.norm(np.array(P[1]) - ps)
     t5 = np.array([0.0, 1.0])
     left = lambda t: np.array([-t[1], t[0]])  # noqa: E731
-    r1, r2 = ARM_ARCS[0], -ARM_ARCS[1]  # 符号つき(+ = 左回り、中心は進む向きの左)
+    R1, R2 = arcs()
+    r1, r2 = R1, -R2  # 符号つき(+ = 左回り、中心は進む向きの左)
     c1, c2 = ps + r1 * left(t0), pe + r2 * left(t5)
     d = c2 - c1
     dr = r2 - r1
@@ -159,7 +213,7 @@ def lever_face():
     U の上の辺と腕の付け根の直線は同じ直線なので 1 本にする。"""
     import math
 
-    from build123d import Bezier, Circle, Face, Line, Side, ThreePointArc, Wire
+    from build123d import Bezier, Circle, Face, Line, Side, ThreePointArc, Vector, Wire
 
     th = math.radians(TILT)
 
@@ -175,9 +229,82 @@ def lever_face():
     pa, pb = inner.position_at(0), inner.position_at(1)
     m = (b + pb) / 2
     tip = ThreePointArc(b, m + TIP_R * top.tangent_at(1), pb)
-    edges = ([Line(tl, a), *top.edges(), tip] + list(reversed(inner.edges()))
+    upper = [Line(tl, a), *top.edges(), tip]
+    foot = []
+    if ARM_NARROW:  # 内側(組立の +Y 側)も、新しい上の輪郭を幅 ARM_W − ARM_NARROW だけオフセットした線(2026-12-20)
+        upper, src = narrowed_upper(tl, m, pb)
+        inner = src.offset_2d(ARM_W - ARM_NARROW, side=Side.RIGHT, closed=False)
+        pa = inner.position_at(0)
+        t0v = Vector(math.cos(th), math.sin(th))
+        pf = Vector(*q0) + t0v * ((pa - Vector(*q0)).dot(t0v))  # pa から指板に接する線(q0 から t0)へ下ろした足
+        if (pa - pf).length > 1e-9:
+            foot = [Line(pa, pf)]
+            pa = pf
+    edges = (upper + list(reversed(inner.edges())) + foot
              + [Line(pa, q0), Line(q0, br), Line(br, bl), ThreePointArc(bl, lm, tl)])
-    return Face(Wire(edges)) - Circle(HOLE_D / 2)
+    face = Face(Wire(edges))
+    if ROOT_SUPPORT is not None:  # 直線の支え部(2026-12-20): 指板に接する面(q0 から t0)に沿い、+n0 へ厚さ ts、長さ ls の帯
+        ts, ls, cc = (*ROOT_SUPPORT, 0.0)[:3]
+        t0, n0 = (math.cos(th), math.sin(th)), (-math.sin(th), math.cos(th))
+        c = [(q0[0] + u * t0[0] + v * n0[0], q0[1] + u * t0[1] + v * n0[1]) for u, v in ((0, 0), (ls, 0), *(((ls, ts - cc), (ls - cc, ts)) if cc else ((ls, ts),)), (0, ts))]
+        band = Face(Wire([Line(c[i], c[(i + 1) % len(c)]) for i in range(len(c))]))
+        if band.normal_at().dot(face.normal_at()) < 0:  # 向きをそろえないと、融合しても 1 枚の面にまとまらない
+            c = c[::-1]
+            band = Face(Wire([Line(c[i], c[(i + 1) % len(c)]) for i in range(len(c))]))
+        f = (face + band).clean()
+        if len(f.faces()) != 1:
+            raise ValueError(f"root support: {len(f.faces())} faces after the fuse")
+        face = f.faces()[0]
+        if ROOT_SUPPORT_FILLET:  # 支え部の上の面と腕の内側の輪郭の角(へこんだ角)を R(2026-12-20)
+            uv = lambda p: ((p.X - q0[0]) * t0[0] + (p.Y - q0[1]) * t0[1], (p.X - q0[0]) * n0[0] + (p.Y - q0[1]) * n0[1])  # noqa: E731
+            vs = [v for v in face.vertices() if abs(uv(v)[1] - ts) < 1e-6 and 1e-6 < uv(v)[0] < ls - cc - 1e-6]
+            if len(vs) != 1:
+                raise ValueError(f"root support fillet: {len(vs)} corners found")
+            face = face.fillet_2d(ROOT_SUPPORT_FILLET, vs)
+    return face - Circle(HOLE_D / 2)
+
+
+def narrowed_upper(tl, m, pb):
+    """ARM_NARROW のときの (上の輪郭の edge の並び(tl から先端の円弧の内側の端 pb まで), 内側の輪郭のオフセットの元の Wire)。
+    tl: U の上の辺の左端、m: 先端の円弧の中心。"""
+    import math
+
+    import numpy as np
+    from build123d import Line, ThreePointArc, Wire
+
+    if ARM_ARCS is None:
+        raise ValueError("ARM_NARROW needs ARM_ARCS")
+    d, (r1, R2) = ARM_NARROW, arcs()
+    th = math.radians(TILT)
+    n0 = np.array([-math.sin(th), math.cos(th)])
+    arc1, line, arc2 = arc_line_arc()
+    q1, q2 = np.array(tuple(line.position_at(0))[:2]), np.array(tuple(line.position_at(1))[:2])
+    tl_ = (q2 - q1) / np.linalg.norm(q2 - q1)
+    lft = lambda t: np.array([-t[1], t[0]])  # noqa: E731
+    q1d, q2d = q1 - d * lft(tl_), q2 - d * lft(tl_)  # オフセットした直線(進む向きの右へ d)
+    p_tl = np.array(tl)
+    # 付け根の円弧: 中心 c は U の上の辺の直線(p_tl, t0)の左 r1、オフセットした直線の左 r1
+    A = np.array([n0, lft(tl_)])
+    c = np.linalg.solve(A, np.array([r1 + n0 @ p_tl, r1 + lft(tl_) @ q1d]))
+    a1, b1 = c - r1 * n0, c - r1 * lft(tl_)  # 接点
+    am = math.atan2(*(a1 - c)[::-1]), math.atan2(*(b1 - c)[::-1])
+    mid1 = c + r1 * np.array([math.cos(sum(am) / 2), math.sin(sum(am) / 2)])
+    # 先の円弧(右回り R2): 中心は同じ、半径 R2 - d
+    pe = np.array(tuple(arc2.position_at(1))[:2])
+    c2 = pe + R2 * np.array([1.0, 0.0])  # 終点の向き +Y の右
+    ped = pe + np.array([d, 0.0])
+    mid2 = c2 + (R2 - d) * ((q2d + ped) / 2 - c2) / np.linalg.norm((q2d + ped) / 2 - c2)
+    # 先端の直線: x = ped.x、先端の円弧(中心 m、r TIP_R)と交わる所まで
+    mx, my = float(m.X), float(m.Y)
+    yt = my - math.sqrt(TIP_R**2 - (mx - ped[0]) ** 2)
+    pt = np.array([ped[0], yt])
+    a_s = math.atan2(yt - my, ped[0] - mx) % (2 * math.pi)  # 先端の円弧の始まり(左下)→ 上 → pb(角度 0)へ時計回り
+    a_m = a_s / 2
+    tipm = (mx + TIP_R * math.cos(a_m), my + TIP_R * math.sin(a_m))
+    P = lambda v: (float(v[0]), float(v[1]))  # noqa: E731
+    mid = [ThreePointArc(P(a1), P(mid1), P(b1)), Line(P(b1), P(q2d)), ThreePointArc(P(q2d), P(mid2), P(ped))]
+    src = Wire(mid + [Line(P(ped), (float(ped[0]), my))])  # 内側のオフセットの元(先端の直線は円弧の中心の高さまで)
+    return [Line(tl, P(a1)), *mid, Line(P(ped), P(pt)), ThreePointArc(P(pt), tipm, (float(pb.X), float(pb.Y)))], src
 
 
 def lever2(boss_h=BOSS_H, boss_side=1):

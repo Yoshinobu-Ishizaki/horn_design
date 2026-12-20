@@ -27,7 +27,7 @@ ROOT = HERE.parents[4]
 WORK = ROOT / "output/model202611/a103_parts"
 INPUTS = ("mouthpipe_wall", "mouthpipe_centerline", "bb34_U_wall", "bb34_U_centerline")
 SOURCES = ("cad/model202611/valve_assy/a103_parts/ocp/a103_export.py", "cad/model_a103/ocp/valve_layout.py",
-           "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py", "cad/model_a103/ocp/valve4.py")
+           "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py", "cad/model_a103/ocp/valve4.py", "cad/lever/ocp/lever2.py")
 SILVER = "#c8c8c8"
 
 
