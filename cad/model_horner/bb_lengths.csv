@@ -13,5 +13,5 @@ main_slide_inner,主管抜差: 中管 1,30.000,1948.012,slides.inner_len
 main_bow,主管頭 U(直管 5×2 込み),107.764,2055.777,u_bow(60)
 main_slide_inner2,主管抜差: 中管 2,45.000,2100.777,slides.inner_len
 mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,2101.777,mouthpipe.GAP
-mouthpipe,吹込管(太い端 → 入口の端面),594.110,2695.887,mouthpipe.centerline
-mouthpiece_out,マウスピースの飛び出し,46.000,2741.887,model202611 と同じ
+mouthpipe,吹込管(太い端 → 入口の端面),606.090,2707.867,mouthpipe.centerline
+mouthpiece_out,マウスピースの飛び出し,46.000,2753.867,model202611 と同じ
