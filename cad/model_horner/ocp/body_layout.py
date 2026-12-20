@@ -8,8 +8,8 @@
 - 1番管(2026-12-20 ユーザー指示で形を変えた): make_centerline.geometry と同じ作り方(渦巻き → 円弧 BRANCH_ARC_R → +X を向く直線)で、
   - ベルに沿う区間: 1番管の外面がベルの外面から BRANCH_GAP(3.4)内側を通る芯線(circle_rho)。ベルの芯線が直線から渦巻きに移る所の
     角度の点 A から始まる。ベルの細端(1番管の始め)から A までは、両端で G2 の、ほぼ 1 つの円弧の曲線(g2_connector)。
-  - 直線は、ワールドの Y を第 4 の 1 階左上の管の先の「への字」の管の出口の Y(valve_layout.he_tube_path: 55.780)にそろえる(end_dy をそれから解く)。
-  - 直線は「への字」の管の出口の端面(x = 42.019)まで。メンズールの終わり(⌀12 の先 D12_EXTRA)から先は ⌀12。
+  - 直線は、ワールドの Y を第 4 の 1 階左上の管の先の「への字」の管(1番管補助管)の出口の Y(valve_layout.he_tube_path: 60.173。R 10 のときは 55.780)にそろえる(end_dy をそれから解く)。
+  - 直線は「への字」の管の出口の端面(x = 31.412。R 10 のときは 42.019)まで。メンズールの終わり(⌀12 の先 D12_EXTRA)から先は ⌀12。
   - 直線のワールドの Z を第 4 の 1 階の Z(34)にそろえる。y = 0(DROP_START_Y)から x = −35(DROP_END_X、3 次元でまっすぐな直線の始め)
     までで、ワールドの −Z へ滑らかに下げる。下げ方は正規化 RMS 曲率 K2 を最小にした形(DROP_COEF、optimize_drop)。
 
@@ -250,8 +250,10 @@ def branch1_wire():
 
 DROP_END_X = -35.0  # Z を下げ終える所 = 3 次元でまっすぐな直線の始めのワールドの x(2026-12-20 ユーザー指示「直線部を x=-35 まで」)
 # 下げ方の係数(drop_profile)。正規化 RMS 曲率 K2(doc/eval_curvature)を 1番管の芯線全体で最小にした値(optimize_drop、2026-12-20)。
-# G2 の曲線 + ベルの外面から 3.4、直線 Y 55.78、下げ始め y = 0、下げる向きはベルの平面の法線、の形で K2 5.518。
-DROP_COEF = (-1.4602690488634962, -6.523484829422605, 0.4328756616777171, -14.730883200573746)
+# G2 の曲線 + ベルの外面から 3.4、直線 Y 55.78、下げ始め y = 0、下げる向きはベルの平面の法線、の形で K2 5.518
+# (そのときの値 (-1.4602690488634962, -6.523484829422605, 0.4328756616777171, -14.730883200573746))。
+# 1番管補助管(への字の管)の R 10 → 25 で直線 Y 60.173 にしたので求め直した(2026-12-20): K2 5.427、芯線 608.95。
+DROP_COEF = (-2.1495822232518873, -7.483620988576444, 0.5628943772099241, -14.523143304150457)
 
 
 def drop_profile(t, coef=DROP_COEF):
@@ -366,19 +368,25 @@ def bell_parts():
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
 
 
-def main():
-    from ocp_vscode import Camera
-
-    import valve_layout as VL
-    from claude_cad.viewer import show
-
-    parts, names = VL.build()
+def build():
+    """植込組立と管体組立の (形のリスト, 名前のリスト)。"""
     import slides as SL
     import tubes as TB
+    import valve_layout as VL
 
+    parts, names = VL.build()
     for n, s in bell_parts() + SL.inner_tubes() + TB.body_tubes():
         parts.append(s)
         names.append(n)
+    return parts, names
+
+
+def main():
+    from ocp_vscode import Camera
+
+    from claude_cad.viewer import show
+
+    parts, names = build()
     show(*parts, names=names, reset_camera=Camera.KEEP)
 
 

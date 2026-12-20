@@ -52,7 +52,7 @@ def v4_f1_135_exit():
     return (V4_X + V4_F1_135_TUBE_END * math.cos(a), V4_Y + V4_F1_135_TUBE_END * math.sin(a), 17.0 + V4_DZ), (math.cos(a), math.sin(a), 0.0)
 
 
-HE_STRAIGHT, HE_R, HE_TURN = 5.0, 10.0, 45.0  # 第 4 の 1 階左上のまっすぐな管の先の「への字」の管: 両端の直線、円弧の半径(芯線)、曲げ角(2026-12-20)
+HE_STRAIGHT, HE_R, HE_TURN = 5.0, 25.0, 45.0  # R 10 → 25(2026-12-20 ユーザー指示「1番管の水平位置を+Y側に4mm程度…への字管の円弧Rを大きくする。Rは切りよく」: 出口の y は R に 1 − cos45° = 0.2929 を掛けた分だけ上がる。R 24 で +4.10、25 で +4.39)。第 4 の 1 階左上のまっすぐな管の先の「への字」の管: 両端の直線、円弧の半径(芯線)、曲げ角(2026-12-20)
 
 
 def he_tube_path():
@@ -212,6 +212,51 @@ def v3_v4_straight():
     return pl * (Cylinder(OD / 2, length, align=al) - Cylinder(ID / 2, length, align=al))
 
 
+# レバー支持台(2026-12-20 ユーザー指示「レバー支持台を設置。a103と同じ」): model_a103 の valve_layout と同じく、第 1–2・第 2–3 の
+# F の階をつなぐ所(v12_F・v23_F、植込は model202611 と同じ位置)の桂 L8(飾り線は両側、幅の中央を継ぎ目に)に cad/lever_base を付け、
+# 桂を掴む部分は桂の形で切る。板の長さは a103 と同じ 33.5(cad/lever_base は 9)。
+LEVER_JOINTS = {
+    "v12_F": ((17.5, 10.0, 17.0), (1.0, 0.0, 0.0)),
+    "v23_F": ((-17.5, 10.0, 17.0), (1.0, 0.0, 0.0)),
+}
+LEVER_FERRULE_L = 8
+LEVER_FERRULE_OVER = 4.0  # 桂が継ぎ目から上流の側にかぶる長さ(a103 の VALVE_FERRULE_OVER)
+LEVER_BASE_BAR_L = 33.5
+
+
+def lever_bases() -> dict:
+    """{名前: 形}: 桂 2 つとレバー支持台 2 つ。"""
+    from build123d import Location, Plane, Vector
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
+    import ferrule as FE
+    import lever_base as LB
+
+    f = FE.ferrule(LEVER_FERRULE_L, beads=[FE.BEAD_OFFSET_BOTH, LEVER_FERRULE_L - FE.BEAD_OFFSET_BOTH])
+    LB.BAR_L = LEVER_BASE_BAR_L
+    out = {}
+    for k, (p, t) in LEVER_JOINTS.items():
+        o = tuple(p[i] - LEVER_FERRULE_OVER * t[i] for i in range(3))
+        out[f"ferrule_{k}"] = Location(Plane(origin=Vector(*o), z_dir=Vector(*t))) * f
+        b = LB.placed(p) - out[f"ferrule_{k}"]
+        out[f"lever_base_{k}"] = b.solids()[0] if len(b.solids()) == 1 else b
+    return out
+
+
+def lever_holder_location():
+    """第 1〜3 のレバーホルダの Location(a103 の levers123_holder_location と同じ: レバー支持台の孔の中心、板の −Z の面の上)。"""
+    sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    import lever_base as LB
+    import lever_holder as LH
+
+    LB.BAR_L = LEVER_BASE_BAR_L
+    holes = sorted((LB.placed_hole(p) for p, _ in LEVER_JOINTS.values()), key=lambda h: h[0][0])
+    seat = [c - LB.BAR_T / 2 * a for c, a in holes]
+    return LH.placed_location(seat[0], seat[1], -holes[0][1])
+
+
 def build():
     """(形のリスト, 名前のリスト)。"""
     from all_slides import V4_NAMES, valve4_knuckles
@@ -271,6 +316,9 @@ def build():
     names += nms4
     parts += [j_tube(), v3_v4_straight(), he_tube()]
     names += ["j_tube_v4f2_v1f2", "straight_v3c_v4f1", "he_tube_v4f1_135"]
+    for n, sh in lever_bases().items():
+        parts.append(sh)
+        names.append(n)
     return parts, names
 
 
