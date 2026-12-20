@@ -33,14 +33,15 @@ BELL_X, BELL_B = 10.0, -35.0  # 曲げ内側の円の中心の X・Y(model_a103 
 BELL_DZ = 0.5  # 中心の Z = bell_place.BELL_C(48)+ BELL_DZ = 48.5(model_a103 と同じ)
 
 
-def bell_matrix():
-    """ベル - 1番管の、設計の座標 → ワールドの 4×4 行列(model_a103 の valve_layout.bell_matrix と同じ作り方)。"""
+def bell_matrix(rot_z=None):
+    """ベル - 1番管の、設計の座標 → ワールドの 4×4 行列(model_a103 の valve_layout.bell_matrix と同じ作り方)。
+    rot_z: Z 軸まわりの回転(度)。None = BELL_ROT_Z。model_a103 の 5° を与えると a103 のベルの置き方になる(吹込管の移し替えに使う)。"""
     import numpy as np
 
     import bell_place as BP
     from make_centerline import geometry
 
-    a = math.radians(BELL_ROT_Z)
+    a = math.radians(BELL_ROT_Z if rot_z is None else rot_z)
     c = geometry()["c"]
     cx, cy = c[0] * math.cos(a) - c[1] * math.sin(a), c[0] * math.sin(a) + c[1] * math.cos(a)
     M = np.array([[math.cos(a), -math.sin(a), 0, BELL_X - cx], [math.sin(a), math.cos(a), 0, BELL_B - cy], [0, 0, 1, BP.BELL_C + BELL_DZ], [0, 0, 0, 1]])
@@ -370,12 +371,13 @@ def bell_parts():
 
 def build():
     """植込組立と管体組立の (形のリスト, 名前のリスト)。"""
+    import mouthpipe as MP
     import slides as SL
     import tubes as TB
     import valve_layout as VL
 
     parts, names = VL.build()
-    for n, s in bell_parts() + SL.inner_tubes() + TB.body_tubes():
+    for n, s in bell_parts() + SL.inner_tubes() + TB.body_tubes() + MP.parts():
         parts.append(s)
         names.append(n)
     return parts, names
