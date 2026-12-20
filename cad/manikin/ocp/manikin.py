@@ -177,6 +177,16 @@ FINGERS = {
 THUMB_BASE = (8.0, 24.0, -12.0)  # CMC(X は手のひら側を正とした量。side で向きを決める)
 THUMB = ((45.0, 31.0, 25.0), (13.0, 11.0, 10.0, 9.0))  # 中手骨, 基節, 末節 / 半径
 
+# 親指と人差し指の間の水かき(ヒレ、第 1 指間)。厚みのある 1 枚の面(2026-12-21 ユーザー指示: 棒ではなく面で。ヒレがベルと
+# 吹込管に当たって支える)。付け根側の縁(手のひらの親指側の縁 → 親指の CMC)と、自由縁の円弧(人差し指の MCP → 親指の MCP。
+# 手首の側へへこむ: 自分の視線から見て親指と人差し指が C 字になる)の間を、直線でつないだ面。
+WEB_SAG = 0.1  # 自由縁の円弧のへこみ(弦の長さに対する割合。2026-12-21: 0.3 → 0.1)
+WEB_THUMB_AT = 0.5  # 自由縁の親指の側の端: 親指の基節のこの割合の所(0 = MCP)。2026-12-21 ユーザー指示: ヒレは短くない
+WEB_HALF = 4.0  # 厚さの半分(手の幅 82 のとき)
+WEB_EDGE_U = (0.1, 0.23, 0.36, 0.5, 0.64, 0.77, 0.9)  # 自由縁の目印(人差し指の側 0 → 親指の側 1)
+WEB_MID_U = (0.1, 0.3, 0.5, 0.7, 0.9)  # 面の中ほど(付け根と自由縁の間 v = 0.5)の目印
+WEB_GRID = (11, 5)  # 面を作る点の数(縁に沿って, 付け根 → 自由縁)
+
 SKIN = "#e8c4a0"
 
 
@@ -318,7 +328,20 @@ HORN_SEATED = replace(
 # 左手: 1〜3 指は先(指の腹)をレバーの指板の表に乗せ、付け根近くの手のひらでベルの管を受ける。小指は付け根で曲げて管に添える。
 #       親指はパーから少し曲げた形: 付け根(CMC)を開いて人差し指より手前(-Y)へ出し、第 2 関節は楽な角度、第 1 関節を少し曲げて管の内側に立てる。
 # 右手: 指 4 本はほぼ真っ直ぐで閉じ、親指は人差し指にそろえる(ベルの内面の上側を内側から支える)。
+# 2026-12-21 ユーザーが「とても良くなった。改めてこの形をしっかり覚えておいて」と認めた左手(ホルンを構える基本姿勢)。
+# 親指を開き(abd 40)、第 1・第 2 関節の間を吹込管に当て、親指と人差し指の間のヒレをベルの管体と吹込管に当てて支える。
+# 1〜3 指は C 字に丸め、DIP を曲げて指先を指板に、小指は MCP を曲げてベルに上からかける。管の軸まわりの手の回転 θ ≈ 90°。
 HORN_HAND_L = Hand(
+    fingers={
+        "index": curled(30.1, 28.6, 60.0, 1.9),
+        "middle": curled(29.5, 41.8, 60.0, 0.6),
+        "ring": curled(29.2, 32.7, 60.0, -2.6),
+        "little": curled(57.1, 30.0, 18.0, -4.0),
+    },
+    thumb=Thumb(abd=40.0, palmar=36.5, rot=89.3, flex=(0.0, 10.0, 15.0)),
+)
+# 2026-12-20 に覚えた前の左手(親指を閉じ、ヒレなし)
+HORN_HAND_L_20261220 = Hand(
     fingers={
         "index": curled(31.3, 35.0, 15.3, 2.3),
         "middle": curled(25.0, 45.1, 37.8, 0.3),
@@ -398,6 +421,69 @@ FEMALE = body_from_aist("female")
 BODIES = {"male": MALE, "female": FEMALE}
 
 
+def _arc3(p0, pm, p1, n: int) -> np.ndarray:
+    """p0・pm・p1 を通る円弧の点 n 個(p0 から p1 へ)。"""
+    a, b = p0 - pm, p1 - pm
+    w = np.cross(a, b)
+    c = pm + (np.dot(a, a) * np.cross(b, w) + np.dot(b, b) * np.cross(w, a)) / (2.0 * np.dot(w, w))
+    e1 = (p0 - c) / np.linalg.norm(p0 - c)
+    e2 = np.cross(w / np.linalg.norm(w), e1)
+    r = np.linalg.norm(p0 - c)
+
+    def ang(q):
+        return np.arctan2((q - c) @ e2, (q - c) @ e1)
+
+    t1 = ang(p1) % (2 * np.pi)
+    tm = ang(pm) % (2 * np.pi)
+    if tm > t1:  # pm を通る向きに回る
+        t1 -= 2 * np.pi
+    t = np.linspace(0.0, t1, n)
+    return c + r * (np.outer(np.cos(t), e1) + np.outer(np.sin(t), e2))
+
+
+def _web(b: Body, side: int, cmc, j1) -> tuple[np.ndarray, dict]:
+    """水かきの面の中央の点の格子(WEB_GRID、手首の枠)と目印 {名前: 位置}。cmc: 親指の CMC、j1: 自由縁の親指の側の端
+    (親指の基節の WEB_THUMB_AT の所)。"""
+    kl, kw = b.hand_len, b.hand_w
+    y_i, z_i, _, r_i = FINGERS["index"]
+    z0 = PALM_Z0 * kl
+    a0 = np.array([0.0, (PALM[1] / 2 - 4.0) * kw, z0 - 0.25 * PALM[2] * kl])  # 手のひらの親指側の縁(手首寄り)
+    a1 = np.array([0.0, (y_i + 0.6 * r_i) * kw, z_i * kl])  # 人差し指の MCP の親指側
+    cmc, j1 = np.asarray(cmc, float), np.asarray(j1, float)
+    root_mid = 0.5 * (a0 + cmc)
+    chord = 0.5 * (a1 + j1)
+    to_root = root_mid - chord
+    to_root /= np.linalg.norm(to_root)
+    pm = chord + WEB_SAG * np.linalg.norm(j1 - a1) * to_root
+
+    def surf(us, vs):
+        edge = _arc3(a1, pm, j1, 401)
+        out = []
+        for u in us:
+            e = edge[int(round(u * 400))]
+            r = a0 + u * (cmc - a0)
+            out.append([r + v * (e - r) for v in vs])
+        return np.array(out)
+
+    nu, nv = WEB_GRID
+    grid = surf(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
+    mk = {f"web_e{k}": q for k, q in enumerate(surf(WEB_EDGE_U, [1.0])[:, 0])}
+    mk.update({f"web_m{k}": q for k, q in enumerate(surf(WEB_MID_U, [0.5])[:, 0])})
+    return grid, mk
+
+
+def web_solid(b: Body, grid: np.ndarray):
+    """水かきの形: 格子の面を両側へ WEB_HALF ずつ厚くする。"""
+    from build123d import Face, thicken
+
+    f = Face.make_surface_from_array_of_points([[Vector(*q) for q in row] for row in grid])
+    return thicken(f, WEB_HALF * b.hand_w, both=True)
+
+
+def _v3(v) -> np.ndarray:
+    return np.array([v.X, v.Y, v.Z])
+
+
 def _hand(b: Body, side: int, h: Hand, marks: dict | None = None, make: bool = True) -> list[Solid]:
     """手首の枠での手。side: 右 +1, 左 -1。手のひらは -side*X(体の内側)を向く。
 
@@ -462,6 +548,15 @@ def _hand(b: Body, side: int, h: Hand, marks: dict | None = None, make: bool = T
         loc = loc * Pos(0, 0, -seg * kl)
     if marks is not None:
         marks["thumb_tip"] = loc
+    # 水かき(ヒレ)
+    cmc = Pos(-side * bx * kw, by * kw, bz * kl) * Rot(X=th.abd) * Rot(Y=side * th.palmar)
+    j1 = cmc * Rot(Z=side * th.rot) * Rot(Y=side * th.flex[0]) * Pos(0, 0, -lens[0] * kl)
+    tp = j1 * Rot(Y=side * th.flex[1]) * Pos(0, 0, -WEB_THUMB_AT * lens[1] * kl)
+    grid, wm = _web(b, side, _v3(cmc.position), _v3(tp.position))
+    if make:
+        out.append(web_solid(b, grid))
+    if marks is not None:
+        marks.update({n: Location(tuple(float(v) for v in q)) for n, q in wm.items()})
     return out
 
 
@@ -620,6 +715,10 @@ def hand_marks_np(b: Body, side: int, h: Hand) -> dict[str, np.ndarray]:
         mk[f"thumb_m{i}"] = loc @ _tm(0, 0, -seg * kl / 2)
         loc = loc @ _tm(0, 0, -seg * kl)
     mk["thumb_tip"] = loc
+    tp = mk["thumb_j1"] @ _tm(0, 0, -WEB_THUMB_AT * THUMB[0][1] * b.hand_len)
+    _, wm = _web(b, side, mk["thumb_cmc"][:3, 3], tp[:3, 3])
+    for n, q in wm.items():
+        mk[n] = _tm(*q)
     return mk
 
 
@@ -628,17 +727,49 @@ def _loc_np(loc: Location) -> np.ndarray:
     return np.array([[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)] + [[0.0, 0.0, 0.0, 1.0]])
 
 
+_CHEST: dict = {}
+_HAND: dict = {}
+
+
+def _hand_pts(b: Body, side: int, h: Hand):
+    """手の目印の位置(手首の枠)の (名前, N×3)。指と親指が同じなら覚えたものを使う(手首の角度は含まないので、腕の逆算では
+    同じ手の形が何度も来る)。"""
+    key = (id(h.fingers), id(h.thumb), side, id(b))
+    hit = _HAND.get(key)
+    if hit is not None and hit[0] is h.fingers and hit[1] is h.thumb:
+        return hit[2], hit[3]
+    mk = hand_marks_np(b, side, h)
+    names = list(mk)
+    local = np.array([mk[n][:3, 3] for n in names])
+    if len(_HAND) > 64:
+        _HAND.clear()
+    _HAND[key] = (h.fingers, h.thumb, names, local)
+    return names, local
+
+
+def _chest_np(seat_h, lean, twist, side_bend, b: Body) -> np.ndarray:
+    """胸の枠の 4×4(chest_location と同じ。胴の姿勢ごとに覚える。腕の逆算で何度も使うので)。"""
+    key = (seat_h, lean, twist, side_bend, id(b))
+    if key not in _CHEST:
+        if len(_CHEST) > 256:
+            _CHEST.clear()
+        _CHEST[key] = _loc_np(chest_location(Pose(seat_h=seat_h, lean=lean, twist=twist, side_bend=side_bend), b))
+    return _CHEST[key]
+
+
 def arm_marks_np(pose: Pose, side: int, b: Body = MALE) -> dict[str, np.ndarray]:
     """arm_marks と同じ目印のワールド位置(NumPy の 3 成分)。"""
     a = pose.arm_r if side > 0 else pose.arm_l
     sx, sy, sz = b.shoulder
-    sh = _loc_np(chest_location(pose, b)) @ _tm(side * sx, sy, sz)
+    sh = _chest_np(pose.seat_h, pose.lean, pose.twist, pose.side_bend, b) @ _tm(side * sx, sy, sz)
     up = sh @ _rm(1, -side * a.abd) @ _rm(0, a.flex) @ _rm(2, side * a.rot)
     L1 = b.upper_arm[0]
     L2 = b.forearm[0]
     el = up @ _tm(0, 0, -L1)
     wrist = el @ _rm(0, a.elbow) @ _rm(2, side * a.pro) @ _tm(0, 0, -L2) @ _rm(1, side * a.hand.flex) @ _rm(0, -a.hand.dev)
-    out = {n: (wrist @ m)[:3, 3] for n, m in hand_marks_np(b, side, a.hand).items()}
+    names, local = _hand_pts(b, side, a.hand)
+    pts = local @ wrist[:3, :3].T + wrist[:3, 3]
+    out = dict(zip(names, pts))
     out["wrist"] = wrist[:3, 3]
     out["elbow"] = el[:3, 3]
     out["shoulder"] = sh[:3, 3]

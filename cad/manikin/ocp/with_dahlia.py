@@ -59,6 +59,8 @@ YAW, PITCH, ROLL = 0.0, 25.0, 225.0
 LIP_GAP = 8.0  # 唇からリムまで(前へ)
 PAD_Z = -7.0  # 指当ての面(植込の座標の z)から指先の球の中心まで
 PAD_Y = 72.0  # 指当ての上の、指先を置く位置(植込の座標の y)
+PAD_Y_W = 0.5  # 指先を板の長手方向の PAD_Y に置く条件の重み(2026-12-21: 6 → 0.5。ヒレで支えるため指先は板の上を滑ってよい)
+BELLY_W = 30.0  # 指の腹を指板の面に向ける条件の重み
 PAD_SIDE = -1  # 指先を乗せる指当ての面: -1 は植込の z の小さい側(ワールドで上 = 指板の表。2026-12-20 ユーザー指示)、+1 はその反対
 THUMB_IN = 10.0  # 右の親指の付け根(CMC)をリムからこれより奥へ
 # 右腕の逆算の初めの値に足す角度(flex, abd, rot, elbow, pro, hand_flex, hand_dev)。PITCH 20 のときの解(2026-12-20)。
@@ -69,10 +71,19 @@ FINGER_R, CORNER_GAP = 10.0, 2.0  # 内面の条件: 指の関節の目印は内
 
 MCP_GAP = 12.0  # 左の指の付け根の関節の中心から管の表面まで
 GRIP_NFEV = 80  # 左手の形の逆算: 1 つの初めの値あたりの反復の上限(傾きを調べる計算は数えない)
+LAST_GRIP_COST = 0.0  # left_grip の最後の残差
+RIGHT_WARM_OK = 4000.0  # 隣の格子点の解から始めた右腕の残差がこれより小さければ、ほかの初めの値は試さない
+RIGHT_OK = 6000.0  # 右手のベルの条件の残差がこれより大きい解は使わない(胴を選ぶとき)
+GRIP_FINGER_LO = (15.0, 10.0)  # 左の 1〜3 指の MCP・PIP の下限(2026-12-21: 25・35 から。手をベルに近づけるため指を伸ばせるように)
+C_W = 0.3  # 1〜3 指の関節の曲げをそろえる(C 字)条件の、1° あたりの重み
+WEB_W = 20.0  # ヒレをベルの管体・吹込管に当てて支える条件の重み(2026-12-21 ユーザー指示: 必ず接触させる)
+THUMB_GRIP_W = 5.0  # 左の親指を管の内側に接して握る条件の重み
+THUMB_ABD_LO = 40.0  # 左の親指の abd(手のひらの面で人差し指から離す)の下限(2026-12-21 ユーザー指示: 手の甲側から見て開く)
+THUMB_ROT_LO = 70.0  # 左の親指の rot(長軸まわり)の下限(基本姿勢は 110。人差し指の側へ倒れ込まないように)
 GRIP_OK = 150.0  # 前の解から始めた残差がこれより小さければ、ほかの初めの値は試さない
 THUMB_CMC_LO, THUMB_CMC_HI = -45.0, 0.0  # 左の親指の付け根(CMC)の曲げの範囲。負は開く向き
 THUMB_CMC_AIM = -30.0  # 左の親指の付け根のねらい(開く。2026-12-20 ユーザー指示)
-THUMB_IP_AIM = 35.0  # 左の親指の第 1 関節のねらい(少し開いて指先を立てる)
+THUMB_IP_AIM = 15.0  # 左の親指の第 1 関節のねらい(少し開いて指先を立てる)
 THUMB_OPEN = 15.0  # 左の親指の MCP と先を、人差し指の付け根よりワールドの -Y の向きにこれ以上出す
 THUMB_MCP_REST = 10.0  # 左の親指の第 2 関節(MCP)の角度。手を楽にしたときの自然な曲げ
 PALM_GAP = 1.0  # 左の手のひらの面の中心とベルの管体の表面の距離
@@ -245,11 +256,15 @@ DIP_RATIO = 0.6  # 逆算する指の DIP = PIP × これ
 THUMB_LO, THUMB_HI = np.array([0.0, 0.0, 30.0, 0.0]), np.array([60.0, 70.0, 110.0, 70.0])  # 逆算する親指の abd・palmar・rot・曲げの範囲
 
 
-def solve_arm(pose, side: int, targets: dict[str, tuple[np.ndarray, float]], penalty=None, body=None, fingers: tuple = (), thumb: bool = False, extra_starts=()):
+def solve_arm(pose, side: int, targets: dict[str, tuple[np.ndarray, float]], penalty=None, body=None, fingers: tuple = (), thumb: bool = False, extra_starts=(),
+              aims: dict | None = None, first=None, ok_cost: float | None = None):
     """targets: 目印の名前 → (ワールドの位置, 重み)。腕・手首の 7 つの角度を最小二乗で決める。
     penalty: 目印(名前 → ワールドの位置)から、0 にしたい残差の配列を返す関数(ベルの内面の条件など)。
     fingers: 曲げも逆算する指の名前。その指の MCP・PIP を共通の 2 つの値にし(DIP = PIP × DIP_RATIO)、角度と一緒に決める。
-    thumb: 親指の abd・palmar・rot・曲げ(CMC = 曲げ × 0.3、MCP = 曲げ、IP = 曲げ × 0.8)も決める。"""
+    thumb: 親指の abd・palmar・rot・曲げ(CMC = 曲げ × 0.3、MCP = 曲げ、IP = 曲げ × 0.8)も決める。
+    first: 最初に試す初めの値(7 つの角度。隣の格子点の解など)。ok_cost: first からの解の残差がこれより小さければ、ほかの
+    初めの値は試さない(2026-12-21 高速化)。
+    aims: 角度のねらい。変数の番号(0〜6: flex, abd, rot, elbow, pro, hand_flex, hand_dev)→ (ねらいの角度, 1° あたりの重み)。"""
     import manikin as MK
     from scipy.optimize import least_squares
 
@@ -284,13 +299,23 @@ def solve_arm(pose, side: int, targets: dict[str, tuple[np.ndarray, float]], pen
         r = [w * (_v(mk[n]) - p) for n, (p, w) in targets.items()]
         if penalty is not None:
             r.append(penalty({n: _v(v) for n, v in mk.items()}))
+        if aims:
+            r.append(np.array([w * (x[i] - v) for i, (v, w) in aims.items()]))
         return np.concatenate(r + [0.05 * (x - x0)])  # 初めの姿勢から離れすぎない
 
     # 初めの値を何通りか試し、残差の一番小さい解をとる(局所解に落ちないように)
     d0 = [(0, 30, 0, 0, 0, 0, 0), (-10, 40, -20, 20, 60, 0, 0)]
     starts = [x0] + [x0 + np.array(list(d) + [0.0] * (len(x0) - 7)) for d in d0]
     starts += [np.concatenate([np.array(x, float), x0[7:]]) for x in extra_starts]
-    sol = min((least_squares(res, np.clip(x, lo, hi), bounds=(lo, hi), diff_step=1e-3) for x in starts), key=lambda r: r.cost)
+    def run(x):
+        return least_squares(res, np.clip(x, lo, hi), bounds=(lo, hi), diff_step=1e-3)
+
+    sol = None
+    if first is not None:
+        sol = run(np.concatenate([np.array(first, float), x0[7:]]))
+    if sol is None or ok_cost is None or sol.cost > ok_cost:
+        cands = [run(x) for x in starts] + ([sol] if sol is not None else [])
+        sol = min(cands, key=lambda r: r.cost)
     mk = MK.arm_marks_np(pose_of(sol.x), side, body)
     err = {n: float(np.linalg.norm(_v(mk[n]) - p)) for n, (p, _) in targets.items()}
     err["cost"] = float(sol.cost)
@@ -329,7 +354,31 @@ def right_hand_bell(feat: dict, M: np.ndarray, T: np.ndarray, torso: np.ndarray)
         d = q @ bn
         return d, q - d * bn
 
+    pen_names = keys + corners
+    gaps = np.array([CORNER_GAP if n.startswith("palm") else FINGER_R for n in pen_names] + [CORNER_GAP] * 12)
+    ts = (0.25, 0.5, 0.75)
+
     def cond(mk):
+        # まとめて計算する(cond_slow と同じ値。2026-12-21 高速化)
+        P = np.array([mk[n] for n in pen_names] + [(1.0 - t) * mk[f"palm_c{i}"] + t * mk[f"palm_c{i + 1}"] for i in range(0, 8, 2) for t in ts])
+        q = P - bc
+        d = q @ bn
+        rho = np.linalg.norm(q - np.outer(d, bn), axis=1)
+        r = np.interp(np.minimum(d, 160.0), feat["bell_depth"], feat["bell_rin"])
+        pen = np.where(d <= 0.0, 0.0, 30.0 * np.maximum(0.0, rho - (r - gaps)))
+        C = np.array([mk[n] for n in contact])
+        qc = C - bc
+        dc = qc @ bn
+        qp = qc - np.outer(dc, bn)
+        rc = np.interp(np.minimum(np.maximum(dc, 0.0), 160.0), feat["bell_depth"], feat["bell_rin"])
+        con = np.stack([1.0 * (qp @ up - (rc - FINGER_R)), 0.5 * (qp @ side)], 1).ravel()
+        dcmc = (mk["thumb_cmc"] - bc) @ bn
+        n = mk["palm_n"] - mk["palm"]
+        to_me = torso - mk["palm"]
+        tail = [3.0 * max(0.0, THUMB_IN - dcmc), 80.0 * (1.0 - n @ to_me / (np.linalg.norm(n) * np.linalg.norm(to_me)))]
+        return np.concatenate([pen, con, tail])
+
+    def cond_slow(mk):
         out = []
         # 手のひらの長い辺の途中の点(ベルの内面は奥ほど半径の減り方がゆるいので、2 点を結ぶ直線は間で外へ出うる)
         mk = dict(mk)
@@ -355,11 +404,12 @@ def right_hand_bell(feat: dict, M: np.ndarray, T: np.ndarray, torso: np.ndarray)
         out.append(80.0 * (1.0 - n @ to_me / (np.linalg.norm(n) * np.linalg.norm(to_me))))
         return np.array(out)
 
+    cond.slow = cond_slow
     return {}, cond
 
 
 # ---------------------------------------------------------------- 実行
-def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np.ndarray | None = None):
+def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np.ndarray | None = None, theta_fix: float | None = None):
     """左手の形と置き方を、植込の座標で決める(2026-12-20 ユーザー指示)。
 
     - 人差し指・中指・薬指の曲げる面を、第 1〜3 の指板の中央線(x 一定の面)にそろえる: 手の横の軸(指の並ぶ向き、
@@ -370,6 +420,7 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
 
     open_h: 親指を開く向き(ワールドの -Y を植込の座標にしたもの)。
     up_h: ワールドの上の向きを植込の座標にして、管の軸(x)に垂直にしたもの(小指を上からかける向き)。
+    theta_fix: 管の軸まわりの手の回転 θ(ラジアン)を固定する(x_prev から始める)。
     x_prev: 前に解いた変数。あれば最初の初めの値にし、十分よく解けたら(残差 < GRIP_OK)ほかの初めの値は試さない。
     戻り値: (手の形 Hand, 手の枠の回転 R(列が手の X・Y・Z、植込の座標), 手首の位置 org, 確認の文, 変数)。"""
     import manikin as MK
@@ -398,7 +449,7 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
 
     # 変数: θ, 手首の y・z, 4 本の指の MCP・PIP(8), 3 本の指の開き(3), 親指の abd・palmar・rot・曲げ(4)
     # 親指の付け根(CMC、第 3 関節)は内側へ曲げず、開く側だけ(2026-12-20 ユーザー指示)
-    lo = np.array([-np.inf, -np.inf, -np.inf] + [25.0, 35.0] * 3 + [20.0, LITTLE_PIP[0]] + [-8.0] * 3 + list(THUMB_LO[:3]) + [THUMB_CMC_LO, 0.0] + [0.0] * 3)
+    lo = np.array([-np.inf, -np.inf, -np.inf] + list(GRIP_FINGER_LO) * 3 + [20.0, LITTLE_PIP[0]] + [-8.0] * 3 + [THUMB_ABD_LO, THUMB_LO[1], THUMB_ROT_LO] + [THUMB_CMC_LO, 0.0] + [0.0] * 3)
     hi = np.array([np.inf, np.inf, np.inf] + [95.0, 110.0] * 3 + [95.0, LITTLE_PIP[1]] + [8.0] * 3 + list(THUMB_HI[:3]) + [THUMB_CMC_HI, 80.0] + [60.0] * 3)
 
     def hand_of(x):
@@ -423,6 +474,9 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
         out["palm_f"] = org + R @ (mk["palm"][:3, 3] + np.array([palm_t / 2.0, 0.0, 0.0]))
         for f in ("index", "middle", "ring"):  # 1〜3 指の付け根の、手のひら側の面
             out[f"{f}_base_f"] = org + R @ (mk[f"{f}_mcp"][:3, 3] + np.array([palm_t / 2.0, 0.0, 0.0]))
+            # 基節(付け根側の骨)の中点の、腹側の面(左手の手のひら側は節の枠の +X)
+            m0 = mk[f"{f}_m0"]
+            out[f"{f}_m0_belly"] = org + R @ (m0[:3, 3] + m0[:3, 0] * MK.FINGERS[f][3] * kw)
         for f in ("index", "middle", "ring"):  # 末節の腹の向き(左手の手のひら側は手の枠の +X)
             out[f"{f}_belly"] = R @ mk[f"{f}_tip"][:3, 0]
         return R, org, out
@@ -430,24 +484,27 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
     def tube_dist(h):
         return np.hypot(h[1] - gc[1], h[2] - gc[2])
 
-    pen_keys = keys + tkeys + corners
+    web_keys = [f"web_m{k}" for k in range(len(MK.WEB_MID_U))] + [f"web_e{k}" for k in range(len(MK.WEB_EDGE_U))]
+    web_r = np.full(len(web_keys), MK.WEB_HALF * kw)  # 水かきの厚さの半分
+    pen_keys = keys + tkeys + corners + web_keys
     r0 = MK.FINGERS["little"][3] * kw
     little_r = (r0 * 0.77, r0 * 0.73)  # 小指の末節の中点・先の、形の半径(capsule は 1 節ごとに 0.9 倍に細る)
     mp2 = (mp_near * mp_near).sum(1)
     bell_near = feat["bell_near"]
     bn2 = (bell_near * bell_near).sum(1)
     # 刺さらない条件の半径。小指は形の半径(管に接するように)、ほかの指は FINGER_R
-    pen_gap = np.array([CORNER_GAP if n.startswith("palm") else little_r[0] if n.startswith("little") else FINGER_R for n in pen_keys])
-    pen_gap_mp = np.array([CORNER_GAP if n.startswith("palm") else FINGER_R + 1.0 for n in pen_keys])
+    pen_gap = np.array([CORNER_GAP if n.startswith("palm") else little_r[0] if n.startswith("little") else FINGER_R
+                        for n in pen_keys[: -len(web_keys)]] + list(web_r))
+    pen_gap_mp = np.array([CORNER_GAP if n.startswith("palm") else FINGER_R + 1.0 for n in pen_keys[: -len(web_keys)]] + list(web_r))
 
     def res(x):
         R, org, mk = marks_of(x)
         out = []
         for i, f in ((1, "index"), (2, "middle"), (3, "ring")):
             out += list(3.0 * (mk[f"{f}_tip"] - pads[i]))  # 指先を指板に
-            out.append(6.0 * (mk[f"{f}_tip"][1] - pads[i][1]))  # 板の長手方向(y)の位置はなるべく動かさない
+            out.append(PAD_Y_W * (mk[f"{f}_tip"][1] - pads[i][1]))  # 板の長手方向(y)の位置はなるべく動かさない
             out.append(3.0 * ((mk[f"{f}_m2"] - pads[i]) @ pad_n))  # 末節の中点も面から同じ距離: 指の腹が指板に接する
-            out.append(30.0 * (1.0 - mk[f"{f}_belly"] @ pad_n))  # 指の腹が指板の方を向く
+            out.append(BELLY_W * (1.0 - mk[f"{f}_belly"] @ pad_n))  # 指の腹が指板の方を向く
             for j in ("mcp", "j1", "j2", "tip"):
                 out.append(3.0 * (mk[f"{f}_{j}"][0] - plate_x[f]))  # 曲げる面 = 中央線の面
         # 小指は付け根(MCP、第 3 関節)で曲げ、指先側(末節と先)を管の表面に接させる。管の上の側から(2026-12-20)
@@ -455,9 +512,13 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
             out.append(4.0 * (tube_dist(mk[n]) - (gr + r)))
         top = gc + up_h * (gr + LITTLE_R)
         out += list(0.5 * (mk["little_tip"] - top)[1:])
-        for n, wgt in (("thumb_tip", 1.0), ("thumb_j2", 0.7)):  # 親指は管の内側(-y)の表面に
-            out.append(wgt * (tube_dist(mk[n]) - (gr + FINGER_R)))
-            out.append(wgt * max(0.0, mk[n][1] - (gc[1] - 0.5 * gr)))
+        # 1〜3 指は C 字に丸める(2026-12-20 の指示「親指と 1〜3 指で C 字にベルを囲む」): MCP・PIP・DIP を同じくらいずつ曲げる
+        for k in range(3):
+            mcp, pip, dip = x[3 + 2 * k], x[4 + 2 * k], x[19 + k]
+            out += [C_W * (mcp - pip), C_W * (pip - dip)]
+        # 親指は第 1・第 2 関節の間(基節、thumb_m1)を吹込管に接して持つ(2026-12-21 ユーザー指示)
+        pt = mk["thumb_m1"]
+        out.append(THUMB_GRIP_W * (np.sqrt(max(((mp_near - pt) ** 2).sum(axis=1).min(), 0.0)) - FINGER_R))
         # 親指: 付け根を開き(ワールドの -Y の向き)、第 1 関節は少し開いて指先を立てる(2026-12-20 ユーザー指示)
         out.append(1.0 * (x[17] - THUMB_CMC_AIM))
         out.append(1.0 * (x[18] - THUMB_IP_AIM))
@@ -465,6 +526,15 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
             for n in ("thumb_j1", "thumb_tip"):
                 out.append(3.0 * max(0.0, THUMB_OPEN - open_h @ (mk[n] - mk["index_mcp"])))
         # 手のひらをベルの管体に接させる(2026-12-20 ユーザー指示)
+        # 水かき(ヒレ)をベルの管体と吹込管に当てて支える(2026-12-21 ユーザー指示)。いちばん近い所で接する
+        W = np.array([mk[n] for n in web_keys])
+        for pts, p2 in ((bell_near, bn2), (mp_near, mp2)):
+            d2w = (W * W).sum(1)[:, None] - 2.0 * W @ pts.T + p2[None, :]
+            out.append(WEB_W * float(np.min(np.sqrt(np.maximum(d2w.min(axis=1), 0.0)) - web_r)))
+        # 1〜3 指の基節の腹をベルの管体に接させる(2026-12-20 ユーザー指示「指の腹がベルに接触するように肘から近づけて」)
+        for f in ("index", "middle", "ring"):
+            pb = mk[f"{f}_m0_belly"]
+            out.append(5.0 * (np.sqrt(max(((bell_near - pb) ** 2).sum(axis=1).min(), 0.0)) - PALM_GAP))
         # 1〜3 指の付け根近くの手のひらの面を、ベルの管体に接させる(2026-12-20 ユーザー指示)
         for f in ("index", "middle", "ring"):
             pf = mk[f"{f}_base_f"]
@@ -480,13 +550,16 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
         bell = 8.0 * np.maximum(0.0, pen_gap - np.sqrt(np.maximum(d2.min(axis=1), 0.0)))  # ベルの管体には接するまで
         return np.concatenate([np.array(out), tube, mpipe, bell])
 
+    if theta_fix is not None:
+        lo[0], hi[0] = theta_fix - 1e-5, theta_fix + 1e-5
+
     def run(x0):
         return least_squares(res, np.clip(x0, lo + 1e-6, hi - 1e-6), bounds=(lo, hi), diff_step=1e-3, max_nfev=GRIP_NFEV)
 
     best = None
     if x_prev is not None and len(x_prev) == len(lo):
         best = run(np.asarray(x_prev, float))
-    if best is None or best.cost > GRIP_OK:
+    if theta_fix is None and (best is None or best.cost > GRIP_OK):
         for th0 in np.radians(np.arange(0.0, 360.0, 60.0)):
             R = frame(th0)
             mcp_local = np.array([0.0, MK.FINGERS["middle"][0] * kw, MK.FINGERS["middle"][1] * body.hand_len])
@@ -497,6 +570,8 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
             if best is None or sol.cost < best.cost:
                 best = sol
     x = best.x
+    global LAST_GRIP_COST
+    LAST_GRIP_COST = float(best.cost)
     R, org, mk = marks_of(x)
     info = []
     for i, f in ((1, "index"), (2, "middle"), (3, "ring")):
@@ -509,6 +584,7 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
     if open_h is not None:
         info.append(f"人差し指の付け根から見た親指のワールドの -Y の向きの位置: MCP {open_h @ (mk['thumb_j1'] - mk['index_mcp']):+.1f} mm、"
                     f"先 {open_h @ (mk['thumb_tip'] - mk['index_mcp']):+.1f} mm")
+    info.append(f"親指の基節(第 1・第 2 関節の間)と吹込管の表面: {np.sqrt(((mp_near - mk['thumb_m1']) ** 2).sum(axis=1).min()) - FINGER_R:+.1f} mm")
     info.append(f"親指の先: 管の表面から {tube_dist(mk['thumb_tip']) - gr - FINGER_R:+.1f} mm(指の中心から)、y = {mk['thumb_tip'][1] - gc[1]:+.1f}")
     pen_t = max(max(0.0, gr + FINGER_R - tube_dist(mk[n])) for n in keys + tkeys if abs(mk[n][0]) < 60.0)
     pen_b = max(max(0.0, FINGER_R - np.sqrt(((feat["bell_near"] - mk[n]) ** 2).sum(axis=1).min())) for n in keys + tkeys)
@@ -516,6 +592,12 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
                 + " ".join(f"{(mk[f + '_m2'] - pads[i]) @ pad_n:+.1f}" for i, f in ((1, "index"), (2, "middle"), (3, "ring"))))
     info.append("指の腹と指板の向きの角度 " + " ".join(
         f"{np.degrees(np.arccos(np.clip(mk[f + '_belly'] @ pad_n, -1, 1))):.0f}°" for f in ("index", "middle", "ring")))
+    W = np.array([mk[n] for n in web_keys])
+    for lab, pts in (("ベルの管体", feat["bell_near"]), ("吹込管", mp_near)):
+        dw = np.sqrt(((W[:, None, :] - pts[None, :, :]) ** 2).sum(axis=2).min(axis=1)) - web_r
+        info.append(f"ヒレと{lab}の表面: 最も近い所 {dw.min():+.1f} mm({web_keys[int(dw.argmin())]})")
+    info.append("1〜3 指の基節の腹とベルの管体の表面 " + " ".join(
+        f"{np.sqrt(((feat['bell_near'] - mk[f + '_m0_belly']) ** 2).sum(axis=1).min()):.1f}" for f in ("index", "middle", "ring")) + " mm")
     info.append("1〜3 指の付け根の手のひらの面とベルの管体の表面 " + " ".join(
         f"{np.sqrt(((feat['bell_near'] - mk[f + '_base_f']) ** 2).sum(axis=1).min()):.1f}" for f in ("index", "middle", "ring")) + " mm")
     pen_m = max(max(0.0, FINGER_R - np.sqrt(((mp_near - mk[n]) ** 2).sum(axis=1).min())) for n in keys + tkeys)
@@ -530,10 +612,11 @@ def _cache_path(body) -> Path:
 
 
 def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tuple = (), bell_rot: float = BELL_ROT_DAHLIA,
-                twist: float = 0.0, side_bend: float = 0.0) -> tuple[dict, dict]:
+                twist: float | None = 0.0, side_bend: float = 0.0) -> tuple[dict, dict]:
     """(マネキンの部位, ホルンの部品)。どちらも 名前 → 形。
 
     solve: 解き直す側("left", "right")。それ以外の側は前に解いた結果(output/manikin/ の pickle)を使う。
+    twist が None なら、胴の回しと横の曲げは右手の条件で決める(torso_from_right)。その上で左腕を調整する。
     前の結果がないとき、または楽器の置き方(YAW・PITCH・ROLL・ベルの回転角)や胴の回し・横の曲げが違うときは、その側も解く。"""
     import pickle
     import manikin as MK
@@ -542,13 +625,7 @@ def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tupl
     files = load_shapes(bell_rot)
     feat = horn_features(files)
     body = body or MK.MALE
-    pose = replace(MK.HORN_SEATED, twist=twist, side_bend=side_bend)
-    lips = _v(MK.lips_point(pose, body))
-    M, T = horn_transform(feat, lips, roll=roll)
-
-    def w(p):
-        return M @ p + T
-
+    pose = replace(MK.HORN_SEATED, twist=twist or 0.0, side_bend=side_bend)
     key = (YAW, PITCH, roll, bell_rot, twist, side_bend)
     cp = _cache_path(body)
     cache = pickle.loads(cp.read_bytes()) if cp.is_file() else {}
@@ -556,22 +633,44 @@ def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tupl
         cache = {"key": key, "left_x": cache.get("left_x")}  # 置き方が変わっても、左手の変数は初めの値に使う
     left_hand, right_hand = _hands()
     pose = replace(pose, arm_l=replace(pose.arm_l, hand=left_hand), arm_r=replace(pose.arm_r, hand=right_hand))
-    # 左手(2026-12-20 ユーザー指示): 手の形と置き方を植込の座標で先に決め(left_grip)、腕はその手首に届くように逆算する
-    if "left" in solve or "left" not in cache:
-        pose, cache["left_x"] = _solve_left(pose, feat, body, M, T, verbose, cache.get("left_x"))
-        cache["left"] = pose.arm_l
-    else:
-        pose = replace(pose, arm_l=cache["left"])
+    right_done = False
+    if twist is None:  # 右手の条件で胴を決める
+        if "right" in solve or "torso" not in cache:
+            right_done = True
+            pose = torso_from_right(pose, feat, body, roll, verbose)
+            cache["torso"] = (pose.twist, pose.side_bend)
+            cache["right"] = pose.arm_r
+        pose = replace(pose, twist=cache["torso"][0], side_bend=cache["torso"][1])
         if verbose:
-            print("左: 前の結果を使う")
+            print(f"胴: 回し {pose.twist:.0f}°、横の曲げ {pose.side_bend:.0f}°")
+    lips = _v(MK.lips_point(pose, body))
+    M, T = horn_transform(feat, lips, roll=roll)
+    # 右腕を先に解く(左の上腕の外転を右とそろえるため)
     torso = _v(MK.chest_location(pose, body).position) + np.array([0.0, 0.0, 250.0])  # 胸の上(右の手のひらを向ける所)
-    if "right" in solve or "right" not in cache:
+    if right_done:  # 胴を選ぶときに解いた右腕を使う
+        pose = replace(pose, arm_r=cache["right"])
+    elif "right" in solve or "right" not in cache:
         pose = _solve_right(pose, feat, body, M, T, torso, verbose)
         cache["right"] = pose.arm_r
     else:
         pose = replace(pose, arm_r=cache["right"])
         if verbose:
             print("右: 前の結果を使う")
+    # 左手(2026-12-20 ユーザー指示): 手の形と置き方を植込の座標で決め(left_grip)、腕はその手首に届くように逆算する。
+    # 肘を上げて上腕の外転を右腕とそろえ、手首が反らないように手を管の軸まわりに回す(left_raised)
+    if "left" in solve or "left" not in cache:
+        pose, cache["left_x"], info = left_raised(pose, feat, body, M, T, pose.arm_r.abd, cache.get("left_x"), verbose)
+        cache["left"] = pose.arm_l
+        if verbose:
+            for line in info:
+                print("  " + line)
+            a = pose.arm_l
+            print(f"左腕: flex {a.flex:.0f} abd {a.abd:.0f}(右 {pose.arm_r.abd:.0f}) rot {a.rot:.0f} elbow {a.elbow:.0f} pro {a.pro:.0f} "
+                  f"手首の曲げ {a.hand.flex:+.0f} 尺屈 {a.hand.dev:+.0f}")
+    else:
+        pose = replace(pose, arm_l=cache["left"])
+        if verbose:
+            print("左: 前の結果を使う")
     cp.parent.mkdir(parents=True, exist_ok=True)
     cp.write_bytes(pickle.dumps(cache))
     loc = _location(M, T)
@@ -581,6 +680,56 @@ def build_scene(verbose: bool = True, roll: float = ROLL, body=None, solve: tupl
         out, depth = bell_outside(parts["hand_r"], feat, M, T)
         print(f"  右手の表面がベルの内面より外へ出ている量: 最大 {out:.1f} mm(深さ {depth:.0f} mm)")
     return parts, horn
+
+
+def left_raised(pose, feat, body, M, T, abd_aim: float, x_prev, verbose=False):
+    """左の肘を上げる(2026-12-20 ユーザー指示): 上腕の外転を右腕と同じくらい(abd_aim)にし、そのぶん手首が反らないように、
+    ベルを持つ手を管の軸(ベルの芯線の接線)まわりに回す。θ を振って、手首の反り(hand_flex < 0)・外転のずれ・握りの残差の
+    和が最小のものをとる。戻り値: (pose, 握りの変数, 確認の文)。"""
+    import manikin as MK
+
+    up_h = M.T @ np.array([0.0, 0.0, 1.0])
+    up_h = np.array([0.0, up_h[1], up_h[2]]) / np.hypot(up_h[1], up_h[2])
+    open_h = M.T @ np.array([0.0, -1.0, 0.0])
+    hand0 = pose.arm_l.hand
+    _, _, _, _, x0 = left_grip(feat, body, hand0, up_h, x_prev, open_h)
+    th0 = x0[0]
+
+    def trial(th, xs):
+        hand_l, R_h, O_h, info, xg = left_grip(feat, body, hand0, up_h, xs, open_h, theta_fix=th)
+        gcost = LAST_GRIP_COST
+        p = replace(pose, arm_l=replace(pose.arm_l, hand=hand_l))
+        loc = {n: m[:3, 3] for n, m in MK.hand_marks_np(body, -1, hand_l).items()}
+        want = {"wrist": O_h}
+        for n in ("palm", "middle_mcp", "index_mcp"):
+            want[n] = O_h + R_h @ loc[n]
+        p, xl, el = solve_arm(p, -1, {n: (M @ q + T, 3.0) for n, q in want.items()}, body=body, aims={1: (abd_aim, 1.0)})
+        a = p.arm_l
+        score = 4.0 * max(0.0, -a.hand.flex) ** 2 + (a.abd - abd_aim) ** 2 + el["cost"] + 0.2 * gcost
+        return score, p, xg, info, el, gcost
+
+    best = None
+    xs = np.array(x0)
+    for sgn in (1.0, -1.0):  # θ0 から両側へ、前の解を初めの値にして
+        xs = np.array(x0)
+        worse, last = 0, None
+        for k in range(0 if sgn > 0 else 1, 13):
+            th = th0 + sgn * np.radians(5.0 * k)
+            xs[0] = th
+            r = trial(th, xs)
+            xs = np.array(r[2])
+            if best is None or r[0] < best[0]:
+                best = (r[0], th) + r[1:]
+            worse = worse + 1 if last is not None and r[0] > last else 0
+            last = r[0]
+            if worse >= 2:  # 2 回続けて悪くなったら、この向きはやめる(2026-12-21 高速化)
+                break
+            if verbose:
+                a = r[1].arm_l
+                print(f"    θ {np.degrees(th) % 360:5.1f}°: abd {a.abd:5.1f} 手首の曲げ {a.hand.flex:+6.1f} 尺屈 {a.hand.dev:+6.1f} 握りの残差 {r[5]:7.1f} 腕の目印 {r[4]['cost']:.1f} → {r[0]:.1f}", flush=True)
+    _, th, p, xg, info, el, gcost = best
+    info = info + [f"管の軸まわりの手の回転 θ {np.degrees(th) % 360:.1f}°(肘を上げる前 {np.degrees(th0) % 360:.1f}°)"]
+    return p, xg, info
 
 
 def _solve_left(pose, feat, body, M, T, verbose, x_prev=None):
@@ -608,6 +757,69 @@ def _solve_left(pose, feat, body, M, T, verbose, x_prev=None):
         print("左腕: " + ", ".join(f"{k}={v:.0f}" for k, v in zip([*ARM_KEYS, "hand_flex", "hand_dev"], xl))
               + "、目印のずれ " + ", ".join(f"{n} {d:.1f}" for n, d in el.items()))
     return pose, xg
+
+
+# 右手の条件で胴を決めるときの負担の点数(楽な角度からのずれ ÷ 範囲 の 2 乗の和)。(楽な角度, 範囲)
+RIGHT_TERMS = {"flex": (0.0, 180.0), "abd": (0.0, 180.0), "rot": (0.0, 90.0), "elbow_in": (90.0, 90.0), "pro": (0.0, 90.0),
+               "hand_flex": (0.0, 70.0), "hand_dev": (0.0, 30.0)}
+TRUNK_TERMS = {"twist": (0.0, 45.0), "side_bend": (0.0, 30.0), "neck_twist": (0.0, 80.0), "neck_bend": (0.0, 45.0)}
+# 2026-12-21 ユーザー: 「右肩を下げる」は Z ではなく Y を減らす(右肩を後ろへ)こと。胴の回しで表す。横の曲げは使わない
+TORSO_TWISTS = (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0)
+TORSO_BENDS = (0.0,)
+# 2026-12-21 ユーザー: 「右肘が 71° でも 90° に近づくならそれは高評価。そのように胴を回して、肩を後ろ(-Y)に引いて」。
+# 右肘の内角が 90° にいちばん近い胴を選ぶ(回しの上限は座位の胴の回旋の可動域の目安 45°)
+# 2026-12-21 ユーザー: 45° は「やりすぎた。左手の手首が折れ曲がったのはかなりのマイナス評価。20 度に戻して」→ load に戻す(回し 20° を選ぶ)
+TORSO_PICK = "load"
+
+
+def elbow_in(mk: dict) -> float:
+    """上腕と前腕の間の角(度。肩 → 肘と手首 → 肘のなす角)。180 が伸びた腕、90 が直角。"""
+    a = mk["shoulder"] - mk["elbow"]
+    b = mk["wrist"] - mk["elbow"]
+    return float(np.degrees(np.arccos(np.clip(a @ b / np.linalg.norm(a) / np.linalg.norm(b), -1.0, 1.0))))
+
+
+def right_load(pose, body) -> tuple[float, dict]:
+    """右腕と胴・首の負担の点数と、角度。"""
+    import manikin as MK
+
+    a = pose.arm_r
+    ang = {"flex": a.flex, "abd": a.abd, "rot": a.rot, "elbow_in": elbow_in(MK.arm_marks_np(pose, 1, body)), "pro": a.pro,
+           "hand_flex": a.hand.flex, "hand_dev": a.hand.dev,
+           "twist": pose.twist, "side_bend": pose.side_bend, "neck_twist": pose.twist, "neck_bend": pose.side_bend}
+    c = sum(((ang[k] - n0) / r) ** 2 for k, (n0, r) in {**RIGHT_TERMS, **TRUNK_TERMS}.items())
+    return float(c), ang
+
+
+def torso_from_right(pose, feat, body, roll=ROLL, verbose=True):
+    """右手の条件で胴を決める(2026-12-20 ユーザー指示「まず右手の条件で胴を回して肩をそれぞれ出し、その上で左腕を調整する」)。
+    胴の回し × 横の曲げの格子で右腕だけを解き、TORSO_PICK = "elbow" なら右肘の内角が 90° にいちばん近いもの、"load" なら right_load が最小のものをとる。戻り値: 胴と右腕を入れた pose。"""
+    import manikin as MK
+
+    best = None
+    start = pose.arm_r
+    for b in TORSO_BENDS:
+        for t in TORSO_TWISTS:
+            p = replace(pose, twist=t, side_bend=b, arm_r=start)
+            M, T = horn_transform(feat, _v(MK.lips_point(p, body)), roll=roll)
+            torso = _v(MK.chest_location(p, body).position) + np.array([0.0, 0.0, 250.0])
+            right, cond = right_hand_bell(feat, M, T, torso)
+            a = start
+            p, xr, er = solve_arm(p, 1, right, cond, body=body, extra_starts=RIGHT_STARTS,
+                                  first=(a.flex, a.abd, a.rot, a.elbow, a.pro, a.hand.flex, a.hand.dev), ok_cost=RIGHT_WARM_OK)
+            c, ang = right_load(p, body)
+            ok = er["cost"] < RIGHT_OK
+            if verbose:
+                print(f"  胴の回し {t:4.0f}° 横 {b:4.0f}°: 右肩 flex {ang['flex']:+6.1f} abd {ang['abd']:5.1f} 肘 {ang['elbow_in']:5.1f}° "
+                      f"手首 {ang['hand_flex']:+5.1f}/{ang['hand_dev']:+5.1f} 点数 {c:.3f} 残差 {er['cost']:.0f}{'' if ok else '(ベルの条件を満たさない)'}", flush=True)
+            key = (abs(ang["elbow_in"] - 90.0), c) if TORSO_PICK == "elbow" else (c,)
+            if ok and (best is None or key < best[2]):
+                best = (c, p, key)
+            start = p.arm_r
+        start = pose.arm_r if best is None else best[1].arm_r
+    if verbose:
+        print(f"右手の条件で選んだ胴: 回し {best[1].twist:.0f}°、横の曲げ {best[1].side_bend:.0f}°(点数 {best[0]:.3f}、選び方 {TORSO_PICK})")
+    return best[1]
 
 
 def _solve_right(pose, feat, body, M, T, torso, verbose):
@@ -659,11 +871,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--port", type=int, default=3941)
     ap.add_argument("--sex", choices=["male", "female"], default="male")
     ap.add_argument("--no-show", action="store_true")
+    ap.add_argument("--twist", default="auto", help="胴の回し(度。+ は左肩が前)。auto: 右手の条件で決める")
+    ap.add_argument("--bend", type=float, default=0.0, help="胴の横の曲げ(度。+ は右肩が下)")
+    ap.add_argument("--bell-rot", type=float, default=BELL_ROT_DAHLIA, help="植込に対するベルの回転角(度)")
     ap.add_argument("--solve", default="", help="解き直す側をカンマ区切りで(left,right)。ほかの側は前の結果を使う")
     args = ap.parse_args(argv)
 
     solve = tuple(x for x in args.solve.split(",") if x)
-    body, horn = build_scene(body=MK.BODIES[args.sex], solve=solve)
+    body, horn = build_scene(body=MK.BODIES[args.sex], solve=solve, twist=None if args.twist == "auto" else float(args.twist), side_bend=args.bend, bell_rot=args.bell_rot)
     if args.no_show:
         return
     os.environ.setdefault("OCP_VIEWER_REGISTRY", str(ROOT / f"output/viewer_registry_{args.port}"))
