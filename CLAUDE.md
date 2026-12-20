@@ -9,6 +9,9 @@
 - 実行は `uv run python ...`、テストは `uv run pytest`、静的解析は `uv run ruff check`。バイトコードを作らないよう `PYTHONDONTWRITEBYTECODE=1` を付ける。
 - 3Dモデルは build123d で作る。寸法はmm単位。
 - 隙間・距離・重なりの計算は、ユーザーの指示があるときだけ行う(形を足した・動かした後の念のためのチェックもしない)。hook `.claude/hooks/gap_check_guard.py` が、指示の印 `# GAP_CHECK_REQUESTED` のない距離の計算のコマンドを止める。
+  - 指示があって測るときも、組立全体を作らない。相手は動く物の範囲(箱)の近くの部品だけに絞り、保存済みの形(shape_cache・個別の `_cached`)から読む。まず表面の点(tessellate + cKDTree)で概算し、正確な `distance_to` は近い 1〜2 組だけ。ユーザーが「概算でよい」と言ったら概算で止める。
+  - 実行は `timeout` を付け、経過時間つきの途中経過を flush して出す。数分を超えそうなら、先に絞り方を見直す。
+  - hook は、`uv run` のコマンドが実行する `.py` の中身も調べ、組立全体を作る書き方(`.build()`、`--whole`、`runpy` など)と `timeout` のない実行を止める。ユーザーが全体の干渉チェックを指示したときだけ `# WHOLE_MODEL_CHECK_REQUESTED` を付ける。
 - 共通の実装は `src/claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
 - OCP Viewer への表示は、修正のたびに視点を戻さない(`show(..., reset_camera=Camera.KEEP)`)。`Camera.RESET` は使わない。
 - `show` は `from claude_cad.viewer import show` を使う(`ocp_vscode.show` と引数は同じ)。表示した形を `output/viewer_registry/` に記録し、ホバーの `[部品名 faces_6]` の部品名と ID だけで `uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` と引ける。部品名は必ず `names=[...]` で付ける。

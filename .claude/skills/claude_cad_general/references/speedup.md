@@ -31,6 +31,10 @@
 - **ユーザーの指示があるときだけ**計算する(表示のたびに走らせない。`--check` のときだけにする。形を足した・動かした後の念のためのチェックもしない)。
   hook `.claude/hooks/gap_check_guard.py`(PreToolUse・Bash)が、距離の計算(distance_to、cKDTree、BRepExtrema、claude_cad.clash、--check)を
   含むコマンドを止める。ユーザーが隙間を測る・隙間を条件に形を探すよう指示したときだけ、コマンドに `# GAP_CHECK_REQUESTED` を書いて通す。
+- **組立全体を作ってから測らない**(2026-12-20): 動く物が動く範囲の箱に掛かる部品だけを、保存済みの形(shape_cache・個別の `_cached`)から読む。
+  概算は表面の点(tessellate 0.15〜0.2 + cKDTree)で、厚み方向のずれも入れる。正確な `distance_to` は近い 1〜2 組だけ。`timeout` を付け、経過時間つきの途中経過を flush して出す。
+  hook は `uv run` のコマンドが実行する `.py` の中身も調べ、全体を作る書き方(`.build()`・`--whole`・`runpy` など)と `timeout` のない実行を止める。
+  ユーザーが全体の干渉チェックを指示したときだけ `# WHOLE_MODEL_CHECK_REQUESTED` を付ける。
 - 管どうしの距離は、形(ソリッド)ではなく**芯線の点と半径**で測る(芯どうしの距離 − 半径の和)。管はこのカプセルの中に入る。
 - 比べる相手の芯線の点は**一度だけ取り出して保存**し(npz)、探索の中では形を作り直さない。
 - **近い所だけ**を調べる: cKDTree の `query(..., distance_upper_bound=D)` で、D より遠い点は探さない。外形の範囲(bbox)が
