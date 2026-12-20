@@ -8,6 +8,9 @@
   2 階の右上(45°)の孔はやめて左上(135°)に明け、枝管は 1 本目の先から右へ C 字に曲がって +X を向く
   円弧(R 9、135°)と直線 5 にする。1 本目の長さは、第 3 の出口の Y を第 4 の 1 階左下の出口の Y にそろえて決め、第 4 も同じ形(2026-12-20)。
   1 階左下(225°)の枝管は -X を向く 45° 枝管にする(2026-12-20)。
+  1 階の右下(315°)の孔はやめて右上(45°)に明け、枝管は +X を向く 45° 枝管にする(2026-12-20)。
+第 1 の 2 階右上(45°)のまっすぐな管は、+X を向く 45° 枝管にする(2026-12-20)。
+第 4 の 2 階右下と第 1 の 2 階右上の枝管の出口を、J 字の曲管(R 12、第 4 側の直線 5)でつなぐ(2026-12-20)。
 第 3 の 2 階左上(135°)の枝管も、第 4 と同じ形の C 字の枝管にする(2026-12-20)。
   model202611 の第 4(x = 70、y = 0、階は Z 17 / 34)を平行移動して置く:
   - Z: +17。第 4 の 1 階(Z 17 → 34)を第 1〜3 の B♭ の階(Z 34)にそろえる。
@@ -46,7 +49,8 @@ def v4_move():
 
 # 第 4 の孔(model202611 の第 4 の座標でのワールドの角度。valve_row.VALVE4_HOLES_WORLD と同じ書き方)。
 #   2 階(202611 の Z 34、ここでは Z 51): 右上 45° をやめて左上 135° に(2026-12-20 ユーザー指示)
-V4_HOLES_WORLD = {"F1": [135.0, 225.0, 315.0], "F2": [135.0, 225.0, 315.0]}
+#   1 階(202611 の Z 17、ここでは Z 34): 右下 315° をやめて右上 45° に(2026-12-20 ユーザー指示)
+V4_HOLES_WORLD = {"F1": [45.0, 135.0, 225.0], "F2": [135.0, 225.0, 315.0]}
 
 # 2 階左上(135°)の枝管: 1 本目(軸から S_START 〜 角 c_d1())、そこから右(時計回り)へ C 字に曲がって +X を向く円弧、その先に直線
 C_ARC_R = 10.0  # 円弧の半径(芯線)。9 → 10(2026-12-20 ユーザー指示)
@@ -106,6 +110,37 @@ def v4_c_knuckle():
     return Pos(V4_X_202611, 0, 34.0) * Rot(0, 0, 135.0) * c_knuckle()
 
 
+J_R = 12.0  # 第 4 の 2 階右下 ↔ 第 1 の 2 階右上の J 字の曲管の半径(芯線)。両方の出口の YZ の間隔 √(16.941² + 17²) = 24 の半分
+J_SHORT = 5.0  # J 字の曲管の第 4 側の直線(2026-12-20 ユーザー指示)
+
+
+def plusx_knuckle_exit(x0, y0, z, upper):
+    """+X を向く 45° 枝管(1 本目 45° または 315°)の出口の端面の中心(ワールド)。upper: 右上(45°)なら True、右下(315°)なら False。"""
+    from knuckle import D1, L2
+
+    c = D1 * math.sqrt(0.5)
+    return (x0 + c + L2, y0 + (c if upper else -c), z)
+
+
+def j_tube(r=J_R, short=J_SHORT):
+    """第 4 の 2 階右下の出口(+X 向き)から直線 short、180° の円弧、-X 向きの直線で第 1 の 2 階右上の出口へ(J 字、2026-12-20)。
+    両方の出口はどちらも +X を向き、X 軸を含む平面の中で U を描く。外径 12.8 / 内径 12.0。"""
+    from build123d import Circle, Line, Plane, ThreePointArc, Vector, Wire, sweep
+
+    from knuckle import ID, OD
+
+    a = Vector(*plusx_knuckle_exit(V4_X, V4_Y, 34.0 + V4_DZ, upper=False))
+    b = Vector(*plusx_knuckle_exit(V1_X, 0.0, 34.0, upper=True))
+    pitch = math.hypot(a.Y - b.Y, a.Z - b.Z)
+    assert abs(pitch - 2 * r) < 1e-6, pitch
+    x1 = a.X + short
+    p1, p2 = Vector(x1, a.Y, a.Z), Vector(x1, b.Y, b.Z)
+    mid = Vector(x1 + r, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2)
+    path = Wire([Line(a, p1), ThreePointArc(p1, mid, p2), Line(p2, b)])
+    pl = Plane(origin=a, z_dir=(1, 0, 0))
+    return sweep(pl * (Circle(OD / 2) - Circle(ID / 2)), path)
+
+
 def build():
     """(形のリスト, 名前のリスト)。"""
     from all_slides import V4_NAMES, valve4_knuckles
@@ -113,7 +148,9 @@ def build():
 
     import bore_cut
     import valve4_knuckle as V
-    from build123d import Pos, Rot
+    from build123d import Plane, Pos, Rot
+
+    from knuckle import knuckle
 
     assert VALVE4_X == V4_X_202611
     T = v4_move()
@@ -126,6 +163,11 @@ def build():
             i = nms.index("valve3_knuckle_L1_45")
             ks[i] = bore_cut.cut([Pos(-PITCH, 0, 34.0) * Rot(0, 0, 135.0) * c_knuckle()], -PITCH)[0]
             nms[i] = "valve3_knuckle_F2_135_c_plusx"
+        if v == "valve1":  # 2 階右上(45°、Z 34)のまっすぐな管を、+X を向く 45° 枝管に替える(2026-12-20 ユーザー指示)
+            ks, nms = list(ks), list(nms)
+            i = nms.index("valve1_tube_F2_45")
+            ks[i] = bore_cut.cut([Pos(PITCH, 0, 34.0) * Rot(0, 0, 45.0) * knuckle(45.0).mirror(Plane.XZ)], PITCH)[0]
+            nms[i] = "valve1_knuckle_F2_45_45deg_plusx"
         parts += [T * case] if v == "valve4" else [case]
         parts += list(ks)
         names += [f"{v}_case"] + list(nms)
@@ -136,19 +178,21 @@ def build():
     nms4[i] = "valve4_knuckle_F2_315_45deg_plusx"
     # 1 階左下(225°)は -X を向く 45° 枝管にする(2026-12-20 ユーザー指示。202611 はねじった枝管 twisted_knuckle)。
     # 1 本目 225°、時計回りに 45° 折れて 2 本目が 180°。knuckle() は反時計回りに折れるので局所 XZ 平面で鏡映する(valve_assy.place_knuckle と同じ)
-    from build123d import Plane
-
-    from knuckle import knuckle
-
     i = nms4.index("valve4_knuckle_F1_225_twisted")
     ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 225.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
     nms4[i] = "valve4_knuckle_F1_225_45deg_minusx"
+    # 1 階右下(315°)の孔はやめ、右上(45°)の +X を向く 45° 枝管にする(2026-12-20 ユーザー指示)。1 本目 45°、時計回りに 45° 折れて 0°
+    i = nms4.index("valve4_knuckle_F1_315_45deg_plusx")
+    ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 45.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
+    nms4[i] = "valve4_knuckle_F1_45_45deg_plusx"
     # 2 階右上(45°)の孔はやめ、左上(135°)の C 字の枝管にする(2026-12-20 ユーザー指示)
     i = nms4.index("valve4_knuckle_F2_45_twisted")
     ks4[i] = bore_cut.cut([v4_c_knuckle()], V4_X_202611)[0]
     nms4[i] = "valve4_knuckle_F2_135_c_plusx"
     parts += [T * k for k in ks4]
     names += nms4
+    parts.append(j_tube())
+    names.append("j_tube_v4f2_v1f2")
     return parts, names
 
 
