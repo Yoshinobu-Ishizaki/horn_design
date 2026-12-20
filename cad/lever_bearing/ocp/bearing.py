@@ -23,6 +23,8 @@ OUTER_H = 1.25  # 外輪を切る面の z(±)。厚さ 2 → 2.5(2026-12-06)
 CHAMFER_DEG = 30.0  # X 方向から見た、外輪と軸の境界を切る線の角度(Y 軸から)
 CHAMFER_SHIFT = 1.0  # 切る線の始点を、軸の根元 y0 から +Y へずらす量(2026-12-06)
 ROD_D = 5.0  # 3 → 5(2026-12-06)
+ROD_FLAT_W = 4.0  # 軸(⌀5)の二面カット: z = ±ROD_FLAT_W/2(球の中心から ±2)。外輪(±OUTER_H)はそのまま(2026-12-18 に a103 の第 4 で始め、
+# 2026-12-20 ユーザー指示「レバーベアリングは共通で使う部品なので、個別化しない。」で全部のベアリングの基本形状に)
 ROD_END = 12.0  # 軸の先端の y(球の中心から。10 → 15 → 12、2026-12-06。端面は後で変えるかもしれない)
 
 
@@ -49,7 +51,7 @@ def outer():
     ring = Sphere(OUTER_D / 2) & Box(OUTER_D, OUTER_D, 2 * OUTER_H)
     y0 = rod_start()
     rod = Pos(0, y0, 0) * Rot(-90, 0, 0) * Cylinder(ROD_D / 2, ROD_END - y0, align=(Align.CENTER, Align.CENTER, Align.MIN))  # Z → +Y、y = y0〜ROD_END
-    return (ring + rod) - Sphere(BALL_D / 2) - chamfer_cut()
+    return ((ring + rod) - Sphere(BALL_D / 2) - chamfer_cut()) & Box(2 * ROD_END + OUTER_D, 2 * ROD_END + OUTER_D, ROD_FLAT_W)  # 軸の二面カット
 
 
 def chamfer_cut():

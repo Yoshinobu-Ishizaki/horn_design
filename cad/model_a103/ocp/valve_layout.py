@@ -743,7 +743,6 @@ def _b_lever4_finger_plate():
     return fp
 
 
-LEVER4_BEARING_FLAT_W = 4.0  # 第 4 のベアリングの外輪+軸の ⌀5 の軸の二面カットの Z の幅(2026-12-18 ユーザー指示)
 SHOW_LEVER4_LINK = True  # 第 4 の回転子と第 4 レバーの末端を、ベアリングと連絡棒でつなぐ(2026-12-18 ユーザー指示)
 
 
@@ -770,14 +769,9 @@ def _b_lever4_link():
     b = np.array([E[0], E[1], lever4_end_z() - BR.BALL_H])
     la, lb = Pos(*a), Pos(*b)
     oa, ob, rod = BV._link_shapes(la, lb)
-    # 外輪+軸の ⌀5 の軸に、Z の幅 LEVER4_BEARING_FLAT_W(球の中心から ±2)の二面カット(2026-12-18 ユーザー指示: 回転子との干渉を避けやすく)。
+    # 外輪+軸の ⌀5 の軸の二面カット(Z の幅 4、2026-12-18 ユーザー指示)は、共通のベアリング(cad/lever_bearing の bearing.ROD_FLAT_W)に入れた(2026-12-20)。
     # 連絡棒は水平なので軸も水平、外輪(±OUTER_H 1.25)はそのまま
-    from build123d import Align, Box
 
-    def flat(o, c):
-        return o & (Pos(float(c[0]), float(c[1]), float(c[2])) * Box(200, 200, LEVER4_BEARING_FLAT_W, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
-
-    oa, ob = flat(oa, a), flat(ob, b)
     d = float(np.linalg.norm(b - a))
     print(f"lever 4 link: rotor-side ball A {np.round(a, 3).tolist()} (arm {"with the foot" if V4_LINK_ARM == 0 else "without the foot"} at {math.degrees(ang):g} deg with the rotor at {V4_REST_ROT:g}, {RV.PIN_DIST:g} from the rotor axis; "
           f"ball face on the boss z {z_boss:.3f}), lever-side ball B {np.round(b, 3).tolist()} (under the lever end z {lever4_end_z():.3f}); "
@@ -837,12 +831,8 @@ def lever4_pressed(parts, rotor_deg: float):
         out[n] = d[n].rotate(ax_r, rotor_deg)
     a, b = out["valve4_lever_bearing_ball"].center(), out["lever4_bearing_ball"].center()
     oa, ob, rod = BV._link_shapes(Pos(a.X, a.Y, a.Z), Pos(b.X, b.Y, b.Z))
-    from build123d import Align, Box
 
-    def flat(o, c):
-        return o & (Pos(c.X, c.Y, c.Z) * Box(200, 200, LEVER4_BEARING_FLAT_W, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
-
-    out["valve4_lever_bearing_outer"], out["lever4_bearing_outer"], out["lever4_link_rod"] = flat(oa, a), flat(ob, b), rod
+    out["valve4_lever_bearing_outer"], out["lever4_bearing_outer"], out["lever4_link_rod"] = oa, ob, rod
     tip0 = np.array(lever4_path()[0])
     r = tip0 - P
     c, s_ = math.cos(math.radians(phi)), math.sin(math.radians(phi))
@@ -1865,7 +1855,7 @@ def build(rot_pos: float | None = None):
     if SHOW_LEVER4_LINK:
         parts += list(_cached("lever4_link", _b_lever4_link, [V4_REST_ROT, V4_LINK_ARM, V4_NOTCH_DIR_WORLD, V4_X, V4_Y, V4_Z, V4.Z0, V4.SHAFT_LEN, V4.REVOLVER_OVER, LEVER4_LINE_202611, LEVER1_SHIFT_202611,
                                                            LEVER4_HOLDER_DZ, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_SHIFT, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY,
-                                                           LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN, LEVER4_BEARING_FLAT_W]).items())
+                                                           LEVER4_ARC_R, LEVER4_PASS, LEVER4_STRAIGHT_EXT, LEVER4_TURN]).items())
     if SHOW_LEVER4_HOLDER:
         parts.append(("lever4_holder", _cached("lever4_holder", _b_lever4_holder, [LEVER4_HOLDER_SHIFT, LEVER4_HOLDER_JOINT, LEVER4_HOLDER_BACK, LEVER4_HOLDER_DZ, VALVE_FERRULE_OVER, VALVE_FERRULE_L_BY, LEVER4_GRIP, LEVER4_GRIP_W, LEVER4_GRIP_T])))
     if SHOW_LEVER_NUTS:

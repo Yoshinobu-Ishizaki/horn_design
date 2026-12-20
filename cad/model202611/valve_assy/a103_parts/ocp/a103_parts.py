@@ -5,7 +5,7 @@ a103のものに差し替え。F,Bb第3抜差も差し替え。それで全体�
 - 第 1〜3 の枝管: 植込の内面より内側へ飛び出した分を、ローターの範囲の内面の円錐で切り取る(a103 と同じ)
 - B♭ 第 3 抜差(中管 −10 とムダ管、差し込んだ姿)、F・B♭ 第 3 の頭管の底の支柱、B♭ 第 3 の 2 つの桂の支柱
 - 水抜き: 吹込管(a103 と同じ作り・決め方)と、bb34 の U の一番低い所(吹込管の入口の直線が 20° 上がる構えでの下)
-第 4 の植込・第 4 レバーは 202611 のまま(a103 とは並びが違う)。
+第 4 の植込・第 4 レバーは 202611 のまま(a103 とは並びが違う)。ただし第 4 の回転子の高さ・ザグリは第 1〜3 に合わせ、連絡棒は真っ直ぐ(valve4_like_123)。
 
 a103 の形は別のプロセス(a103_export.py)で作る(a103 のスクリプトと 202611 の組立に同じ名前のモジュールがあるため)。
 入力の形と使うスクリプトが同じなら、前の結果(output/model202611/a103_parts/)を読む。
@@ -84,10 +84,52 @@ def exported(parts):
     return {n: import_brep(str(out / f"{n}.brep")) for n in names}
 
 
+REVOLVER4_EXTRA = 2.5  # 第 4 の回転子も第 1〜3(a103 の REVOLVER123_EXTRA)と同じだけ高く
+REVOLVER4_CBORE = (8.0, 2.5)  # 第 4 の回転子の中央の円筒のザグリ(第 1〜3 と同じ)
+
+
+def valve4_like_123(parts):
+    """第 4 の回転子・レバー 4 の組を、第 1〜3 に合わせる(2026-12-20 ユーザー指示「第4の回転子の中心部ボスの高さとザグリも1-3とあわせる。
+    高さが変わるのでレバー4の末端の長さも変更する。ベアリングにカットが入れば連絡棒は真っ直ぐでも回転子との干渉はないのでは?」)。
+    - 回転子: 上端 Z1 を +REVOLVER4_EXTRA、中央の円筒の先端の面にザグリ REVOLVER4_CBORE(置き方は 202611 の第 4 と同じ)。
+    - 第 4 のベアリング・連絡棒・レバー 4: bearing_on_valve2.lever4_parts を、Z1 を上げた回転子で作り直す(玉は +2.5)。
+      レバー 4 の末端の Z に平行な直線 END_LINE を +2.5(スプラインはそのまま)、連絡棒はくの字をやめて真っ直ぐ(_link_shapes)。
+    {名前: 形}。"""
+    from build123d import Align, Cylinder, Pos, Rot
+
+    for d in ("cad/rotor/ocp", "cad/lever_bearing/ocp", "cad/lever/ocp"):
+        sys.path.insert(0, str(ROOT / d))
+    import bearing_on_valve2 as BV
+    import lever4 as L4
+    import revolver as RV
+    import rotor as R
+
+    z1, el, lk = RV.Z1, L4.END_LINE, BV._link4_shapes
+    base0 = Rot(0, 0, R.FLAT_ROT_V4) * RV.revolver(opposite=True)
+    try:
+        RV.Z1, L4.END_LINE = z1 + REVOLVER4_EXTRA, el + REVOLVER4_EXTRA
+        BV._link4_shapes = lambda la, lb: (*BV._link_shapes(la, lb), 0.0)  # 真っ直ぐな連絡棒
+        rv = RV.revolver(opposite=True) - Pos(0, 0, RV.Z1 - REVOLVER4_CBORE[1]) * Cylinder(
+            REVOLVER4_CBORE[0] / 2, REVOLVER4_CBORE[1] + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        rv = Rot(0, 0, R.FLAT_ROT_V4) * (rv.solids()[0] if len(rv.solids()) == 1 else rv)
+        l4, _, c4, b4 = BV.lever4_parts(parts["lever4_centerline"], {k: parts[k] for k in ("bb_return_centerline", "bb_return_wall")})
+    finally:
+        RV.Z1, L4.END_LINE, BV._link4_shapes = z1, el, lk
+    # 置き方: 202611 の第 4 の回転子(植込の軸 x へ平行移動)と同じ。z の下端・x・y の中心を元の形にそろえる
+    o, b0 = parts["valve4_revolver"].bounding_box(), base0.bounding_box()
+    out = {"valve4_revolver": Pos(o.center().X - b0.center().X, o.center().Y - b0.center().Y, o.min.Z - b0.min.Z) * rv}
+    nb = out["valve4_revolver"].bounding_box()
+    print(f"valve4 revolver: z {o.min.Z:.3f}..{o.max.Z:.3f} -> {nb.min.Z:.3f}..{nb.max.Z:.3f}, counterbore D {REVOLVER4_CBORE[0]:g} x {REVOLVER4_CBORE[1]:g}; "
+          f"bearing balls A {[round(float(v), 3) for v in c4]}, B {[round(float(v), 3) for v in b4]}; straight link")
+    out.update({n: x for n, x in l4 if n != "lever4_centerline_to_bearing"})
+    return out
+
+
 def parts(others):
     """[(名前, 形, 色)]。others: 組立の (名前, 形) の並び(全部)。色 None は、差し替える部品の色のまま。"""
     d = dict(others)
     out = [(k, v, None) for k, v in knuckles_cut(d).items()]
+    out += [(k, v, None) for k, v in valve4_like_123(d).items()]
     for k, v in exported(d).items():
         new = k not in d
         col = None if (not new or k.startswith("Bb3_")) else SILVER
