@@ -649,7 +649,7 @@ def mouthpipe_bb1r_brace(mp_wall):
 # 第 4 レバーホルダ(2026-12-21 ユーザー指示「第 4 レバー用のホルダを設計。1番管補助管を繋ぐ桂の上に乗せる。U 字の円弧側を +Y に向ける」
 # 「a103 と同じ距離感で桂の上に乗せる。但し +Z に立てる」): a103 の _b_lever4_holder(桂の下、上面 = 桂の下端 − 1、背面は桂の中央から開きの側へ −4、
 # 掴み 8 × 8 を桂の外面で切る、内のり 13)を上下に返す: 下の足の下面 = 桂の上端 + LEVER4_HOLDER_LIFT、掴みはそこから下へ。開き(足の先の R4)は +Y。
-LEVER4_HOLDER_GAP = 13.0  # コの字の内のり(a103 と同じ。Dahlia は 18)
+LEVER4_HOLDER_GAP = 18.0  # コの字の内のり(Dahlia と同じ 18。2026-12-21 ユーザー指示「コの字の内幅が 13 しかない。18 にする」。最初は a103 の 13)
 LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を桂の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
 LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、桂の中心にそろえる(a103 と同じ)
 LEVER4_GRIP_W = 8.0  # 掴みの正方形の一辺(a103 と同じ 8 × 8)
@@ -688,6 +688,23 @@ def lever4_holder():
     return [("lever4_holder", out)]
 
 
+# 第 4 レバーの芯線(2026-12-21 ユーザー指示「第 4 レバーを設計。まず芯線だけ。Dahlia と同じ位置に親指板が来るようその部分の芯線を描く。Z も Dahlia と同じ」
+# 「第 1 レバーから見て Dahlia と同じ」): Dahlia の第 4 レバーの親指板の直線(cad/lever/ocp/lever4.centerline の最初の辺、z 40: 先端 (48.562, 62.635)
+# → 円弧の側の端 (40.955, 46.321)、長さ 18。軸 (39.273, 34.0, 40) のとき)を、第 1〜3 レバーのホルダの Dahlia → horner の移動(+Y 24.5、y 28.8 → 53.3。
+# 支持台の板 9 → 33.5)だけずらす。
+LEVER4_LINE_DAHLIA = ((48.562, 62.635, 40.0), (40.955, 46.321, 40.0))
+LEVER1_SHIFT_DAHLIA = (0.0, 24.5, 0.0)
+
+
+def lever4_centerline():
+    """[(名前, 芯線)]: 第 4 レバーの芯線(今は親指板の直線だけ。先端 → 円弧の側の端)。"""
+    from build123d import Line, Wire
+
+    a, b = (tuple(float(v + s) for v, s in zip(q, LEVER1_SHIFT_DAHLIA)) for q in LEVER4_LINE_DAHLIA)
+    print(f"lever 4 centreline (thumb plate straight): {a} -> {b}")
+    return [("lever4_centerline", Wire([Line(a, b)]))]
+
+
 def parts():
     import horner_mouthpipe as HMP
 
@@ -702,6 +719,7 @@ def parts():
     out += mouthpipe_bb1r_brace(hp["mouthpipe_wall"])
     out += ferrule_bell_branch1()
     out += lever4_holder()
+    out += lever4_centerline()
     try:
         out += mouthpipe_stay(mp + HMP.parts())
     except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない
