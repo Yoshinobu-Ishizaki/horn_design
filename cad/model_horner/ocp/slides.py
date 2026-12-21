@@ -135,7 +135,7 @@ def bows() -> list[tuple[str, object]]:
 
     assert ubows.LEG == BOW_LEG, f"ubows.LEG {ubows.LEG} != BOW_LEG {BOW_LEG}"
     out = []
-    for name in ("main_slide",):
+    for name in ("main_slide", "f_slide"):  # f_slide: 2026-12-21 ユーザー指示「F 管抜差の頭を作成」(u_bow(F_PITCH) の既定の形、頭は −X)
         (y1, y2), _, sgn = SLIDES[name]
         x1, x2 = head_x(name, 1), head_x(name, 2)
         assert abs(x1 - x2) < 1e-9, f"{name}: 頭の側の端面がそろっていない ({x1}, {x2})"
