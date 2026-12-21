@@ -1,0 +1,1 @@
+- 済(2026-12-21、doc/valve_rotation/valve_rotation.md): doc/valve_rotation にローターの回転についての文書を書く。レバー連絡の運動学的観点・音響学的に意味のないこと・水を抜くという点。
