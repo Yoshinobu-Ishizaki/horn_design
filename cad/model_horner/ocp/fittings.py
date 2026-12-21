@@ -291,11 +291,87 @@ def mouthpipe_stay(mp):
     return [("mouthpipe_stay", stay)]
 
 
+BRANCH1_BRACE_Y = -10.0  # 1番管とベルの支柱の平面(ワールドの y)。1番管が Z を下げ始める所(y = 0、body_layout.DROP_START_Y)の少し手前で、
+# 1番管とベルの芯線が同じ平面にある範囲(2026-12-21 ユーザー指示「1番管の y = 0 近辺とベルの間にも支柱。1番管の Z が下がる少し前の、両者の芯線が同一平面の範囲」)
+
+
+def branch1_bell_brace():
+    """[(名前, 形)]: 1番管とベルの間の支柱(座 2 枚と芯)。model202611 の f_slide_braces.tube_bell_brace と同じ作り
+    (1番管の芯線の点 C とベルの外面の最近点 Q を結ぶ線を芯の軸に。1番管の側は局所の円筒に座、ベルの側は wrap の座)。
+    C は、1番管の平面の芯線の −X 側を上る所で、ワールドの y = BRANCH1_BRACE_Y になる点(下げ始めより手前なので Z を下げる前と同じ)。"""
+    from build123d import Line, Vector, Wire
+    from shape_cache import cached, fingerprint
+
+    import bell_place as BP
+    import body_layout as BL
+
+    M, bell, branch = _bell_inputs()
+    w, _ = BL.branch1_wire_planar()
+    n = w.length
+    la = BL.drop_start_l()
+    ls = np.linspace(la - 300.0, la, 30001)
+    P = np.array([M[:3, :3] @ np.array(tuple(w.position_at(x / n))) + M[:3, 3] for x in ls])
+    j = int(np.where(P[:, 1] >= BRANCH1_BRACE_Y)[0][0])
+    lc = float(np.interp(BRANCH1_BRACE_Y, P[j - 1:j + 1, 1], ls[j - 1:j + 1]))
+    C = M[:3, :3] @ np.array(tuple(w.position_at(lc / n))) + M[:3, 3]
+    T = M[:3, :3] @ np.array(tuple(w.tangent_at(lc / n)))
+    T /= np.linalg.norm(T)
+
+    def build():
+        with model202611():
+            import f_slide_braces as FSB
+
+            r = FSB.local_outer_r(branch, C, T)
+            cl = Wire([Line(Vector(*(C - 0.5 * T)), Vector(*(C + 0.5 * T)))])
+            out, info = FSB.tube_bell_brace("brace_branch1_bell", cl, r, bell, edges="all")
+            print(f"branch 1 - bell brace: C {np.round(C, 3).tolist()} (L {lc:.3f}, drop start {la:.3f}), branch 1 OD {2 * r:.3f}")
+        return dict(out)
+
+    key = [np.round(C, 6).tolist(), np.round(T, 6).tolist(), fingerprint(bell), fingerprint(branch)]
+    return list(cached("horner_branch1_bell_brace", key, ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
+
+
+MP_BRACE_X = 0.0  # 吹込管とベル補強板の背合わせ支柱の平面 x(ベル補強板の中央、2026-12-21 ユーザー指示「x = 0 近辺のベル補強板のちょうど中央部あたり」)
+MP_BRACE_Y = 26.65  # 吹込管とベルの背合わせ支柱の平面 y: 吹込管とベルの間隔が最小(1.394、つなぎの終わりの近く)の所(2026-12-21 ユーザー指示
+# 「近接距離が 1.4 になったらその位置に 2 つ目の支柱」。scratch mp_bell_gap2.py)
+
+
+def mouthpipe_bell_braces(mp_cl, mp_wall, plate):
+    """[(名前, 形)]: 吹込管とベルの間の背合わせ支柱 2 つ(座 2 枚を張り合わせる、芯なし。model202611 の f_slide_braces.back_to_back と同じ。
+    座の厚さ = 間 / 2)。どちらもベルの外面との間(ベルの側の座は補強板で切る)。"""
+    from shape_cache import cached, fingerprint
+
+    M, bell, _ = _bell_inputs()
+
+    def build():
+        out = {}
+        with model202611():
+            import f_slide_braces as FSB
+
+            for name, plane in (("brace_mp_x0", ("x", MP_BRACE_X)), ("brace_mp_bell", MP_BRACE_Y)):
+                shapes, info = FSB.back_to_back(name, mp_cl, None, bell, plane, tube=mp_wall)
+                shapes = dict(shapes)
+                # x = 0 は間が 3.16 と広いが、座 0.7 × 2 と芯にすると芯が 1.76 で brace_core の最小 2.0 に足りないので、背合わせ(座 1.58 × 2)のまま
+                # x = 0 では吹込管はベル補強板の幅の外(+Z 側の脇)を通る。ベルの側の座が補強板にかかる所は補強板で切る
+                b = shapes[f"{name}_seat_b"] - plate
+                shapes[f"{name}_seat_b"] = b.solids()[0] if len(b.solids()) == 1 else b
+                print(f"{name}: C {np.round(info['C'], 3).tolist()}, Q {np.round(info['Q'], 3).tolist()}, gap {info['gap']:.3f}, seats {info['t']:.3f} each, "
+                      f"tube OD {2 * info['tube_r']:.3f}")
+                out.update(shapes)
+        return out
+
+    key = [MP_BRACE_X, MP_BRACE_Y] + [fingerprint(x) for x in (mp_cl, mp_wall, plate, bell)]
+    return list(cached("horner_mouthpipe_bell_braces", key, ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
+
+
 def parts():
     import mouthpipe as HMP
 
     mp = mouthpipe_parts_extra()
-    out = bell_parts_extra() + mp + finger_hook()
+    out = bell_parts_extra() + mp + finger_hook() + branch1_bell_brace()
+    hp = dict(HMP.parts())
+    plate = dict(out)["bell_body_plate"]
+    out += mouthpipe_bell_braces(hp["mouthpipe_centerline"], hp["mouthpipe_wall"], plate)
     try:
         out += mouthpipe_stay(mp + HMP.parts())
     except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない
