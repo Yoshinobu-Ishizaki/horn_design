@@ -9,11 +9,15 @@ a103 のベルの置き方(Z 軸まわり 5°)から horner のベルの置き�
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+import sys  # noqa: E402
+
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import m202611  # noqa: E402  202611 のフォルダを import のパスの後ろに足したままにする(_tube のキャッシュの判定で引けるように)
 A103_ROT_Z = 5.0  # model_a103 の valve_layout.BELL_ROT_Z
 SRC = ROOT / "output/model_a103/mouthpipe_a103_centerline.brep"
 # 太い端の直線を主管抜差の中管 2 の軸に一致させる(2026-12-20 ユーザー指示「吹込管の太い端の直線を主管抜差の中管 2 に向ける。直線部は伸ばして
@@ -73,7 +77,7 @@ def plane():
     if not PLANE_FROM_AXIS:
         P = np.array([tuple(w.position_at(t)) for t in np.linspace(0, 1, 400)])
         cen = P.mean(0)
-        return cen, np.linalg.svd(P - cen)[2][2]
+        return cen, np.linalg.svd(P - cen, full_matrices=False)[2][2]
     e0, ax = (np.array(v) for v in main2_end())
     t0 = e0 - GAP * ax
     es = w.edges()
@@ -177,7 +181,7 @@ def follow_section(y_s):
         # ずらし量を始めの側で FOLLOW_EXTRA[0] 増やし、沿う区間の長さの割合 FOLLOW_EXTRA[1] までに 7 次 smootherstep で 0 へ戻す(終わりは入口の直線の始まりのまま)
         dlt, u1 = FOLLOW_EXTRA
         c0 = O.mean(0)
-        nrm = np.linalg.svd(O - c0)[2][2]
+        nrm = np.linalg.svd(O - c0, full_matrices=False)[2][2]
         d = np.gradient(F, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         out = np.cross(d, nrm)
@@ -189,7 +193,7 @@ def follow_section(y_s):
     if FOLLOW_END and PLANE_FROM_AXIS:
         de_, u2 = FOLLOW_END
         c0 = O.mean(0)
-        nrm = np.linalg.svd(O - c0)[2][2]
+        nrm = np.linalg.svd(O - c0, full_matrices=False)[2][2]
         d = np.gradient(F, axis=0)
         d /= np.linalg.norm(d, axis=1)[:, None]
         out = np.cross(d, nrm)
@@ -270,20 +274,11 @@ def centerline():
 
 
 def _tube():
-    """model202611 の mouthpipe_try.mouthpipe_tube で掃引(202611 のモジュールは掃引の間だけ import のパスに入れ、horner の同じ名前のモジュールと混ぜない)。"""
-    saved_path, saved_mods = list(sys.path), set(sys.modules)
-    try:
-        sys.path.insert(0, str(ROOT / "cad/model202611"))
-        import model_paths
-
-        model_paths.add()
+    """model202611 の mouthpipe_try.mouthpipe_tube で掃引(202611 のモジュールは m202611.borrowed で借りる)。"""
+    with m202611.borrowed():
         import mouthpipe_try as MT
 
         return MT.mouthpipe_tube(centerline())
-    finally:
-        sys.path[:] = saved_path
-        for k in set(sys.modules) - saved_mods:
-            del sys.modules[k]
 
 
 def parts():

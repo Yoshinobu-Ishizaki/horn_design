@@ -16,7 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "ocp"))
 import body_layout as BL  # noqa: E402  (bell03 のパスを足す)
-import mouthpipe as MP  # noqa: E402
+import horner_mouthpipe as MP  # noqa: E402
 import slides as SL  # noqa: E402
 import tubes as TB  # noqa: E402
 import valve_layout as VL  # noqa: E402

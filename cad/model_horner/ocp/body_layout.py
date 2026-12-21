@@ -35,7 +35,17 @@ BELL_DZ = 0.5  # 中心の Z = bell_place.BELL_C(48)+ BELL_DZ = 48.5(model_a103 
 
 def bell_matrix(rot_z=None):
     """ベル - 1番管の、設計の座標 → ワールドの 4×4 行列(model_a103 の valve_layout.bell_matrix と同じ作り方)。
-    rot_z: Z 軸まわりの回転(度)。None = BELL_ROT_Z。model_a103 の 5° を与えると a103 のベルの置き方になる(吹込管の移し替えに使う)。"""
+    rot_z: Z 軸まわりの回転(度)。None = BELL_ROT_Z。model_a103 の 5° を与えると a103 のベルの置き方になる(吹込管の移し替えに使う)。
+    1 回の表示で 90 回ほど呼ばれ、そのたびに bell03 の芯線の作図(make_centerline.geometry、0.14 秒)を解いていた(計 13 秒)ので、
+    shape_cache.memo_value で覚える(依存はそのまま外側のキャッシュに伝わる。2026-12-21)。"""
+    from functools import partial
+
+    from shape_cache import memo_value
+
+    return memo_value("horner_bell_matrix", [rot_z], __file__, partial(_bell_matrix, rot_z)).copy()
+
+
+def _bell_matrix(rot_z):
     import numpy as np
 
     import bell_place as BP
@@ -137,7 +147,15 @@ def _ri_patched(orig):
 
 
 def branch1_geometry(end_dy):
-    """make_centerline.geometry(rot_z = BELL_ROT_Z)を、1番管の内側の円の半径だけ _ri_patched に替えて解く。"""
+    """make_centerline.geometry(rot_z = BELL_ROT_Z)を、1番管の内側の円の半径だけ _ri_patched に替えて解く(memo_value で覚える)。"""
+    from functools import partial
+
+    from shape_cache import memo_value
+
+    return memo_value("horner_branch1_geometry", [end_dy], __file__, partial(_branch1_geometry, end_dy))
+
+
+def _branch1_geometry(end_dy):
     import make_centerline as MC
 
     orig = MC.ri_of
@@ -156,6 +174,13 @@ def branch1_target():
 
 
 def _end_solve():
+    """_end_solve_raw を memo_value で覚える(1 回の表示で十数回呼ばれ、そのたびに bell03 の芯線の作図を解いていた。2026-12-21)。"""
+    from shape_cache import memo_value
+
+    return tuple(memo_value("horner_branch1_end_solve", [], __file__, _end_solve_raw))
+
+
+def _end_solve_raw():
     """(end_dy, 下げ量): 平面の直線を設計の座標の −Z(ベルの平面の法線)へ下げ量だけ動かしたとき、ワールドの Y が「への字」の管の出口の Y、
     Z が第 4 の 1 階の Z(34)になる値。どちらも 1 次式なので 2 元の連立で解く。
     (下げる向きを平面の法線にするのは、平面の中の位置(ベルとの距離)を変えないため。ワールドの −Z へ下げると、ベルが 4.5° 傾いている分だけ
@@ -375,7 +400,7 @@ def bell_parts():
 
 def build():
     """植込組立と管体組立の (形のリスト, 名前のリスト)。"""
-    import mouthpipe as MP
+    import horner_mouthpipe as MP
     import slides as SL
     import tubes as TB
     import valve_layout as VL

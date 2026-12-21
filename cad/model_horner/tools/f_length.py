@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import bb_length as BB  # noqa: E402  (ocp のパスも足す)
 
-import mouthpipe as MP  # noqa: E402
+import horner_mouthpipe as MP  # noqa: E402
 import slides as SL  # noqa: E402
 import tubes as TB  # noqa: E402
 import valve_layout as VL  # noqa: E402

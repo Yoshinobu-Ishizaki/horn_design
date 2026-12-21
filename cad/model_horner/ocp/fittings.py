@@ -10,7 +10,6 @@ Dahlia(model202611)の部品の作り方を、horner のベルの置き方(body_
 """
 
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -20,29 +19,19 @@ ROOT = HERE.parents[2]
 for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT / "cad/bell03/ocp", ROOT / "src"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+import m202611  # noqa: E402  202611 のフォルダを import のパスの後ろに足したままにする(キャッシュの判定で引けるように)
+
+m202611.install("cad/basic_parts/ocp")
 
 PLATE_LEN = 137.359  # 補強座の芯線の長さ。Dahlia と同じ(model202611 の mouthpipe worklog #25: 芯線 219.725 → 357.083)。2026-12-21 ユーザー指示「吹込補強座が長すぎ。座の範囲に相当する吹込管の芯線長さを Dahlia に合わせる」(前は沿う区間の始まり −10 から、193.871)
 END_PAST_FOLLOW = 18.0  # 補強座: 沿う区間の終わりから入口の側へ(Dahlia と同じ)
 
 
-@contextmanager
-def model202611():
-    """202611 のモジュールを使う間だけ、import のパスを入れ、同じ名前の horner のモジュールを退ける。"""
-    saved_path, saved_mods = list(sys.path), dict(sys.modules)
-    try:
-        sys.path.insert(0, str(ROOT / "cad/model202611"))
-        import model_paths
+def model202611(*extra):
+    """202611 のモジュールを借りる(m202611.borrowed。借りたモジュールは残し、名前が horner と同じものだけ退ける)。"""
+    import m202611
 
-        model_paths.add()
-        names = {p.stem for d in model_paths.dirs() for p in Path(d).glob("*.py") if "model202611" in str(d)}
-        for k in names:
-            sys.modules.pop(k, None)
-        yield
-    finally:
-        sys.path[:] = saved_path
-        for k in set(sys.modules) - set(saved_mods):
-            del sys.modules[k]
-        sys.modules.update(saved_mods)
+    return m202611.borrowed(*extra)
 
 
 def _bell_inputs():
@@ -176,7 +165,7 @@ def mouthpipe_parts_extra():
     from build123d import Axis, Compound, Keep, Location, Plane, Polyline, Vector, Wire, make_face, revolve, split
     from shape_cache import cached
 
-    import mouthpipe as HMP
+    import horner_mouthpipe as HMP
 
     w = HMP.centerline()
     P = np.array([[v.X, v.Y, v.Z] for v in w.vertices()] + [[q.X, q.Y, q.Z] for q in (w.position_at(t) for t in np.linspace(0, 1, 41))])
@@ -208,7 +197,7 @@ def mouthpipe_parts_extra():
         Ltot = w.length
         s1 = L[0] + L[1] + L[2] + END_PAST_FOLLOW
         s0 = s1 - PLATE_LEN
-        nrm = np.linalg.svd(P - P.mean(axis=0))[2][2]
+        nrm = np.linalg.svd(P - P.mean(axis=0), full_matrices=False)[2][2]
         nrm = nrm if nrm[2] > 0 else -nrm
         org = P.mean(axis=0)
         segs = MPL.sub_edges(w, s0, s1)
@@ -255,8 +244,7 @@ def finger_hook():
     M, bell, _ = _bell_inputs()
 
     def build():
-        with model202611():
-            sys.path.insert(0, str(ROOT / "cad/basic_parts/ocp"))
+        with model202611("cad/basic_parts/ocp"):
             import finger_hook_on_assy as FHA
 
             # horner はベルを 30° 回すので、平面 x = LINE_X とベル芯線が 2 か所(u 0.175 と 0.591)で交わる。Dahlia の交点(u 0.551、1 か所)に
@@ -295,17 +283,12 @@ BRANCH1_BRACE_Y = -10.0  # 1番管とベルの支柱の平面(ワールドの y)
 # 1番管とベルの芯線が同じ平面にある範囲(2026-12-21 ユーザー指示「1番管の y = 0 近辺とベルの間にも支柱。1番管の Z が下がる少し前の、両者の芯線が同一平面の範囲」)
 
 
-def branch1_bell_brace():
-    """[(名前, 形)]: 1番管とベルの間の支柱(座 2 枚と芯)。model202611 の f_slide_braces.tube_bell_brace と同じ作り
-    (1番管の芯線の点 C とベルの外面の最近点 Q を結ぶ線を芯の軸に。1番管の側は局所の円筒に座、ベルの側は wrap の座)。
-    C は、1番管の平面の芯線の −X 側を上る所で、ワールドの y = BRANCH1_BRACE_Y になる点(下げ始めより手前なので Z を下げる前と同じ)。"""
-    from build123d import Line, Vector, Wire
-    from shape_cache import cached, fingerprint
-
-    import bell_place as BP
+def _branch1_brace_point():
+    """(C, T, L, 下げ始めの L): 1番管の平面の芯線の −X 側を上る所で、ワールドの y = BRANCH1_BRACE_Y になる点と接線。
+    芯線の点を 3 万点取るので(24 秒)、memo_value で覚える(2026-12-21。前はキャッシュの判定の前に毎回計算していた)。"""
     import body_layout as BL
 
-    M, bell, branch = _bell_inputs()
+    M = BL.bell_matrix()
     w, _ = BL.branch1_wire_planar()
     n = w.length
     la = BL.drop_start_l()
@@ -315,7 +298,18 @@ def branch1_bell_brace():
     lc = float(np.interp(BRANCH1_BRACE_Y, P[j - 1:j + 1, 1], ls[j - 1:j + 1]))
     C = M[:3, :3] @ np.array(tuple(w.position_at(lc / n))) + M[:3, 3]
     T = M[:3, :3] @ np.array(tuple(w.tangent_at(lc / n)))
-    T /= np.linalg.norm(T)
+    return C, T / np.linalg.norm(T), lc, la
+
+
+def branch1_bell_brace():
+    """[(名前, 形)]: 1番管とベルの間の支柱(座 2 枚と芯)。model202611 の f_slide_braces.tube_bell_brace と同じ作り
+    (1番管の芯線の点 C とベルの外面の最近点 Q を結ぶ線を芯の軸に。1番管の側は局所の円筒に座、ベルの側は wrap の座)。
+    C は、1番管の平面の芯線の −X 側を上る所で、ワールドの y = BRANCH1_BRACE_Y になる点(下げ始めより手前なので Z を下げる前と同じ)。"""
+    from build123d import Line, Vector, Wire
+    from shape_cache import cached, fingerprint, memo_value
+
+    M, bell, branch = _bell_inputs()
+    C, T, lc, la = (np.asarray(v) if i < 2 else float(v) for i, v in enumerate(memo_value("horner_branch1_brace_point", [BRANCH1_BRACE_Y], __file__, _branch1_brace_point)))
 
     def build():
         with model202611():
@@ -379,16 +373,16 @@ def f2_branch1_brace():
     import valve_layout as VL
 
     M, _, branch = _bell_inputs()
-    p, d = (np.array(v) for v in VL.v3_f1_135_exit())
-    s0 = p + VL.F2_V3_STRAIGHT * d
-    e = np.array([VL.F_DETOUR_STRAIGHT_X[0], float(SL.f2_axes()[1][0][1]), VL.F_DETOUR_FERRULE_Z])
-    de = np.array([1.0, 0.0, 0.0])
-    a, b, p3, p4 = VL.F2_CURVE
-    Q = [s0, s0 + a * d, s0 + 2 * a * d, np.array(p3), np.array(p4), e - 2 * b * de, e - b * de, e]
-    c2 = Bezier(*[tuple(float(x) for x in q) for q in Q])
-    c1 = BP.apply(BL.branch1_wire(), M)
 
-    def build():
+    def build():  # 芯線を作るところから中で(当たれば何もしない)
+        p, d = (np.array(v) for v in VL.v3_f1_135_exit())
+        s0 = p + VL.F2_V3_STRAIGHT * d
+        e = np.array([VL.F_DETOUR_STRAIGHT_X[0], float(SL.f2_axes()[1][0][1]), VL.F_DETOUR_FERRULE_Z])
+        de = np.array([1.0, 0.0, 0.0])
+        a, b, p3, p4 = VL.F2_CURVE
+        Q = [s0, s0 + a * d, s0 + 2 * a * d, np.array(p3), np.array(p4), e - 2 * b * de, e - b * de, e]
+        c2 = Bezier(*[tuple(float(x) for x in q) for q in Q])
+        c1 = BP.apply(BL.branch1_wire(), M)
         # 芯線どうしの最近接(点列で当たりを付けて、連続のパラメータで詰める)
         u = np.linspace(0, 1, 801)
         P2 = np.array([tuple(c2.position_at(x)) for x in u])
@@ -416,18 +410,23 @@ def f2_branch1_brace():
     return list(cached("horner_f2_branch1_brace", key, ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
 
 
+# F 管抜差の外管 2 と 1番管の支柱の平面 x。最初はベル内円の中心の x(BELL_X 10)だったが、そこでは 1番管がまだ曲がっていて(接線の y 成分 −0.10)、
+# 芯と 1番管の軸が 85.1° で座が傾いた → 芯が 1番管の軸に直交する x = 24.626(brentq)の近くの 24.6 へ(2026-12-21 ユーザー指示
+# 「1番管側の座が斜めになっているので X 位置を + 側に移動して、座が傾かない位置に」)
+F_BRACE_BRANCH1_X = 24.6
+
+
 def f_slide_branch1_brace():
     """[(名前, 形)]: F 管抜差の外管 2 と 1番管の間の支柱(2026-12-21 ユーザー指示「F 管抜差外管 2 と 1番管にも支柱。例によって X 位置はベル内円中心に揃える」)。
-    model202611 の f_brace_branch1 と同じ: 平面 x = ベルの曲げ内側の円の中心の x(horner は body_layout.BELL_X)で、f_slide_braces.brace
+    model202611 の f_brace_branch1 と同じ作りで、平面 x = F_BRACE_BRANCH1_X(芯が 1番管の軸に直交する所)の f_slide_braces.brace
     (それぞれの断面から局所の円筒を求め、外管の軸の点から 1番管の軸の点へ向かう線の上に、座 0.7 × 2 と芯)。外管の半径は 6.8。"""
     from shape_cache import cached, fingerprint
 
-    import body_layout as BL
     import slides as SL
 
     _, _, branch = _bell_inputs()
     tube = dict(SL.outer_ferrules())["f_slide_outer_tube_2"]
-    x = float(BL.BELL_X)
+    x = F_BRACE_BRANCH1_X
 
     def build():
         with model202611():
@@ -441,14 +440,197 @@ def f_slide_branch1_brace():
     return list(cached("horner_f_slide_branch1_brace", [x, fingerprint(tube), fingerprint(branch)], ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
 
 
+def _f4_brace_point():
+    """(C, T): F 管 4 の芯線がワールドの y = BRANCH1_BRACE_Y を通る点と接線(芯線の点 8000 点。memo_value で覚える)。"""
+    import tubes as TB
+
+    w = TB.f4_centerline()
+    u = np.linspace(0, 1, 8001)
+    P = np.array([tuple(w.position_at(x)) for x in u])
+    k = np.where(np.diff(np.sign(P[:, 1] - BRANCH1_BRACE_Y)))[0]
+    if len(k) != 1:
+        raise ValueError(f"F tube 4 crosses y {BRANCH1_BRACE_Y} {len(k)} times")
+    j = int(k[0])
+    uc = float(np.interp(BRANCH1_BRACE_Y, sorted(P[j:j + 2, 1]), u[j:j + 2] if P[j, 1] < P[j + 1, 1] else u[j:j + 2][::-1]))
+    C, T = np.array(tuple(w.position_at(uc))), np.array(tuple(w.tangent_at(uc)))
+    return C, T / np.linalg.norm(T)
+
+
+def f4_bell_brace():
+    """[(名前, 形)]: F 管 4 とベルの間の支柱(2026-12-21 ユーザー指示「F 管 4 とベルの間に支柱。Y 高さを 1番管とベルの間に入れたのとおよそ合わせる」)。
+    F 管 4 の芯線がワールドの y = BRANCH1_BRACE_Y(−10)を通る点 C(ベルに沿う区間)で、1番管とベルの支柱と同じ作り(ただし間が狭いので
+    f_slide_braces.back_to_back の背合わせ支柱: C とベルの外面の最近点の間に、座 = 間 / 2 を 2 枚)。"""
+    from shape_cache import cached, fingerprint, memo_value
+
+    import tubes as TB
+
+    _, bell, _ = _bell_inputs()
+    C, T = (np.asarray(v) for v in memo_value("horner_f4_brace_point", [BRANCH1_BRACE_Y], __file__, _f4_brace_point))
+
+    def build():
+        with model202611():
+            import f_slide_braces as FSB
+
+            # 間が狭く(座 0.7 × 2 と芯では芯が brace_core の最小 2.0 に足りない)、背合わせ(座 = 間 / 2)にする
+            out, info = FSB.back_to_back("brace_f4_bell", TB.f4_centerline(), 6.4, bell, BRANCH1_BRACE_Y)
+        print(f"F tube 4 - bell brace (back to back): C {np.round(info['C'], 3).tolist()}, Q {np.round(info['Q'], 3).tolist()}, gap {info['gap']:.3f}, seats {info['t']:.3f} each")
+        return dict(out)
+
+    return list(cached("horner_f4_bell_brace", [np.round(C, 6).tolist(), np.round(T, 6).tolist(), fingerprint(bell)], ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
+
+
+F_BRACE_MOUTHPIPE_X = 10.0  # F 管抜差の外管 1 と吹込管の支柱の平面 x(2026-12-21 ユーザー指示「F 抜差外管 1 と吹込管の間に支柱。x = 10 の位置」)
+
+
+def _build_f_slide_mouthpipe_brace(tube, mp_wall, x):
+    with model202611():
+        import f_slide_braces as FSB
+
+        shapes, info = FSB.brace("f_brace_mouthpipe", tube, mp_wall, x, ra=6.8)
+    print(f"F slide outer 1 - mouthpipe brace at x {x:g}: A {np.round(info['A'], 3).tolist()}, B {np.round(info['B'], 3).tolist()}, "
+          f"mouthpipe OD {2 * info['rb']:.3f}, core {info['core_len']:.3f}")
+    return dict(shapes)
+
+
+def f_slide_mouthpipe_brace(mp_wall):
+    """[(名前, 形)]: F 管抜差の外管 1 と吹込管の間の支柱。model202611 の f_brace_mouthpipe と同じ作り(f_slide_braces.brace: 平面 x の断面から
+    局所の円筒を求め、外管の軸の点から吹込管の軸の点へ向かう線の上に、座 0.7 × 2 と芯)。外管の半径は 6.8。
+    重い計算はすべて cached の中(当たれば外管・吹込管の指紋を取るだけ)。"""
+    from functools import partial
+
+    from shape_cache import cached, fingerprint
+
+    import slides as SL
+
+    tube = dict(SL.outer_ferrules())["f_slide_outer_tube_1"]
+    x = F_BRACE_MOUTHPIPE_X
+    return list(cached("horner_f_slide_mouthpipe_brace", [x, fingerprint(tube), fingerprint(mp_wall)], __file__,
+                       partial(_build_f_slide_mouthpipe_brace, tube, mp_wall, x)).items())
+
+
+def _build_ferrule_bb2l_brace(fer, outer):
+    with model202611():
+        import f_slide_braces as FSB
+        from ferrule import OD as FOD
+        from outer_tube import OD
+
+        shapes, info = FSB.back_to_back_cyl("brace_f12_ferrule_bb2l", fer, FOD / 2, outer, OD / 2)
+    print(f"F tube 1/2 ferrule - Bb 2 outer L brace (back to back): Pa {np.round(info['Pa'], 3).tolist()}, Pb {np.round(info['Pb'], 3).tolist()}, "
+          f"gap {info['gap']:.3f}, seats {info['t']:.3f} each")
+    return dict(shapes)
+
+
+def ferrule_bb2l_brace():
+    """[(名前, 形)]: F 管 1・2 の継ぎ目の桂(valve_layout の f_detour_ferrule_1、軸 X)と B♭ 第 2 抜差の左の外管(Bb2_outer_tube_L、軸 Y)の間の
+    芯のない支柱(2026-12-21 ユーザー指示「F 管 1,2 を繋ぐ桂と Bb 第 2 抜差外管の左側との間に支柱(芯なし)」)。model202611 の brace_st_l34_bb1 と同じ:
+    f_slide_braces.back_to_back_cyl で、2 本の軸の共通垂線の上に、間を 2 枚の座(間 / 2 ずつ)で埋める。"""
+    from functools import partial
+
+    from shape_cache import cached, fingerprint
+
+    import valve_layout as VL
+
+    fer = VL.f_detour_parts()["f_detour_ferrule_1"]
+    outer = VL.valve_slide_outers()["Bb2_outer_tube_L"]
+    return list(cached("horner_ferrule_bb2l_brace", [fingerprint(fer), fingerprint(outer)], __file__,
+                       partial(_build_ferrule_bb2l_brace, fer, outer)).items())
+
+
+MAIN_J_BRACE_X = 95.0  # 主管抜差の短い外管と J 字管の短い足の支柱の平面 x(2026-12-21 ユーザー指示「主管抜差の外管の短い方から J 字管の足の短い方へも支柱。x=95」)
+
+
+def _build_main_outer_j_brace(outer, j, x):
+    with model202611():
+        import f_slide_braces as FSB
+        from outer_tube import OD
+
+        shapes, info = FSB.brace("brace_main_outer1_j", outer, j, x, ra=OD / 2)
+    print(f"main slide outer 1 - J tube brace at x {x:g}: A {np.round(info['A'], 3).tolist()}, B {np.round(info['B'], 3).tolist()}, "
+          f"J tube OD {2 * info['rb']:.3f}, core {info['core_len']:.3f}")
+    return dict(shapes)
+
+
+def main_outer_j_brace():
+    """[(名前, 形)]: 主管抜差の短い外管(main_slide_outer_tube_1、軸 X)と J 字管の短い足(第 4 の 2 階から出る側。x = 95 で (y 26.9, z 51))の支柱。
+    f_slide_braces.brace(平面 x の断面から局所の円筒を求め、外管の軸の点から J 字管の軸の点へ向かう線の上に、座 0.7 × 2 と芯)。
+    J 字管の断面は外管の点に近い方を取るので、x = 95 では短い足になる(長い足 (y 10, z 34) より近い)。"""
+    from functools import partial
+
+    from shape_cache import cached, fingerprint
+
+    import slides as SL
+    import valve_layout as VL
+
+    outer = dict(SL.outer_ferrules())["main_slide_outer_tube_1"]
+    j = VL.j_tube()
+    x = MAIN_J_BRACE_X
+    return list(cached("horner_main_outer_j_brace", [x, fingerprint(outer), fingerprint(j)], __file__, partial(_build_main_outer_j_brace, outer, j, x)).items())
+
+
+def _build_ferrule_bell_branch1(M):
+    with model202611("cad/model202611/body_assy/branch2/ocp"):
+        import ferrule_bell_branch1 as FB
+
+        fs, info = FB.parts(M)
+    print(f"ferrule bell - branch 1: ID {info['ids'][0]:.3f} -> {info['ids'][1]:.3f}, axis {np.degrees(info['th']):.3f} deg from the joint tangent, offset {info['d']:.4f}")
+    return dict(fs)
+
+
+def ferrule_bell_branch1():
+    """[(名前, 形)]: ベルと 1番管の継ぎ目の桂(2026-12-21 ユーザー指示「ベルと 1番管を繋ぐ桂をつける」)。model202611 の ferrule_bell_branch1
+    (L14、内径・外径とも管に合わせた直線テーパ、軸はベル平面の中。継ぎ目は bell03 のベルの芯線の終わり)を、horner のベルの置き方 M で置く
+    (model_a103 と同じ)。継ぎ目の前後 15 の芯線は bell03 のまま(horner の 1番管が bell03 から離れるのはその先)。"""
+    from functools import partial
+
+    from shape_cache import cached
+
+    M, _, _ = _bell_inputs()
+    key = np.round(np.asarray(M, float), 9).tolist()
+    return list(cached("horner_ferrule_bell_branch1", key, __file__, partial(_build_ferrule_bell_branch1, M)).items())
+
+
+MP_BB1R_BRACE_X = 45.0  # 吹込管と B♭ 第 1 抜差の右の外管の支柱の平面 x(2026-12-21 ユーザー指示「吹込管から Bb 第 1 抜差外管右側にも支柱。x=45」)
+
+
+def _build_mouthpipe_bb1r_brace(outer, mp_wall, x):
+    with model202611():
+        import f_slide_braces as FSB
+        from outer_tube import OD
+
+        shapes, info = FSB.brace_cross("brace_mouthpipe_bb1r", outer, OD / 2, mp_wall, x)
+    print(f"mouthpipe - Bb 1 outer R brace at x {x:g}: A {np.round(info['A'], 3).tolist()}, B {np.round(info['B'], 3).tolist()}, "
+          f"mouthpipe OD {2 * info['rb']:.3f}, core {info['core_len']:.3f}")
+    return dict(shapes)
+
+
+def mouthpipe_bb1r_brace(mp_wall):
+    """[(名前, 形)]: B♭ 第 1 抜差の右の外管(Bb1_outer_tube_R、軸 Y)と吹込管の支柱。外管の軸が平面 x = 45 の中にあるので、model202611 の
+    brace_bb3l_branch1 と同じ f_slide_braces.brace_cross: 吹込管の平面 x の断面の中心 B の真横の、外管の軸の上の点 A(A → B が外管の軸と直角)。"""
+    from functools import partial
+
+    from shape_cache import cached, fingerprint
+
+    import valve_layout as VL
+
+    outer = VL.valve_slide_outers()["Bb1_outer_tube_R"]
+    x = MP_BB1R_BRACE_X
+    return list(cached("horner_mouthpipe_bb1r_brace", [x, fingerprint(outer), fingerprint(mp_wall)], __file__,
+                       partial(_build_mouthpipe_bb1r_brace, outer, mp_wall, x)).items())
+
+
 def parts():
-    import mouthpipe as HMP
+    import horner_mouthpipe as HMP
 
     mp = mouthpipe_parts_extra()
-    out = bell_parts_extra() + mp + finger_hook() + branch1_bell_brace() + f2_branch1_brace() + f_slide_branch1_brace()
+    out = bell_parts_extra() + mp + finger_hook() + branch1_bell_brace() + f2_branch1_brace() + f_slide_branch1_brace() + f4_bell_brace()
     hp = dict(HMP.parts())
     plate = dict(out)["bell_body_plate"]
     out += mouthpipe_bell_braces(hp["mouthpipe_centerline"], hp["mouthpipe_wall"], plate)
+    out += f_slide_mouthpipe_brace(hp["mouthpipe_wall"])
+    out += ferrule_bb2l_brace()
+    out += main_outer_j_brace()
+    out += mouthpipe_bb1r_brace(hp["mouthpipe_wall"])
+    out += ferrule_bell_branch1()
     try:
         out += mouthpipe_stay(mp + HMP.parts())
     except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない

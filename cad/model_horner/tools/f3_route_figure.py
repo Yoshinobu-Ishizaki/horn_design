@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / "ocp"))
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "doc/eval_curvature"))
 import bow_plane as BPL  # noqa: E402
-import mouthpipe as MP  # noqa: E402
+import horner_mouthpipe as MP  # noqa: E402
 import slides as SL  # noqa: E402
 import tubes as TB  # noqa: E402
 import valve_layout as VL  # noqa: E402
