@@ -9,6 +9,7 @@
 - fig/rotation_dir.png: 静止と、押したとき(第 1 は反時計回り +90°、第 2・3 は時計回り −90°)。回転子(Z 63 の断面)を重ねる
 - fig/posture.png: 抜差の頭を右上 45° に向けた構え(重力が真下になるように図を回す)
 - fig/midturn.png: 回っている途中(±45°)のブリッジの位置
+- fig/linkage.png: レバー・連絡棒・回転子(今の形と、第 1 も時計回りにそろえる 2 案)
 
     PYTHONDONTWRITEBYTECODE=1 timeout 600 uv run python doc/valve_rotation/schematic.py
 """
@@ -101,6 +102,18 @@ def load():
         secs["slide"] += sum((section(s, Z_F) for s in slides[v]), [])
         secs["rotor"][v] = section(rparts[f"{v}_rotor"], Z_F)
         secs["revolver"][v] = section(rparts[f"{v}_revolver"], Z_REV)
+    from build123d import Pos
+
+    base_rev = dict(RA.base_parts())["revolver"]
+    secs["revolver_v1_cw"] = section(Pos(VALVES["valve1"], 0, 0) * base_rev, Z_REV)
+    sys.path.insert(0, str(ROOT / "cad" / "lever_bearing" / "ocp"))
+    import bearing_on_valve2 as BV
+    import lever_assy as LA
+
+    secs["links"] = {}
+    for n, (_, v, _, _) in LA.LEVERS.items():
+        _, _, pa, pb, _ = BV.link(n)
+        secs["links"][v] = (np.array(pa[:2], float), np.array(pb[:2], float))
     print(f"sections ({time.time() - tic:.1f}s)", flush=True)
     return secs
 
@@ -171,7 +184,7 @@ def fig_section(secs):
     plt.close(fig)
 
 
-HEAD_DEG = 45.0  # 構え: 抜差の頭(−Y)が、+Z から見て右上 45° を向く(座奏の休み・非演奏時)
+HEAD_DEG = 45.0  # 構え: 抜差の頭(−Y)が、+Z から見て右上 45° を向く(座奏の休み・非演奏時。30° から戻した、2026-12-21)
 
 
 def fig_posture(secs):
@@ -185,10 +198,10 @@ def fig_posture(secs):
     ax.annotate("", xy=(-52, -40), xytext=(-52, -18), arrowprops=dict(arrowstyle="-|>", color="k", lw=2))
     ax.text(-50, -29, "重力(下)", fontsize=9, va="center")
     ax.text(-22, -40, "各植込で下になるのは 135° の口(主管)。\n通路 B の 225° の脚は水平になり、\n抜差から降りた水がたまる", fontsize=8.5, color="#a02020", ha="center")
-    ax.text(44, 52, "抜差(頭は右上)", fontsize=9, ha="center", rotation=45)
+    ax.text(44, 46, "抜差(頭は右上)", fontsize=9, ha="center", rotation=HEAD_DEG)
     ax.set_xlim(-58, 70)
     ax.set_ylim(-46, 70)
-    ax.set_title("座奏の休み: 抜差の頭を右上 45° に向けた構え(静止、Z 17 の断面、+Z から見る)", fontsize=10)
+    ax.set_title(f"座奏の休み: 抜差の頭を右上 {HEAD_DEG:.0f}° に向けた構え(静止、Z 17 の断面、+Z から見る)", fontsize=10)
     fig.tight_layout()
     fig.savefig(FIG / "posture.png", dpi=110)
     plt.close(fig)
@@ -222,7 +235,7 @@ def fig_midturn(secs):
     fig, axs = plt.subplots(1, 3, figsize=(13.0, 5.0))
     for ax, (title, a) in zip(axs, [("静止", 0.0), ("時計回りに 45°(途中)", -45.0), ("反時計回りに 45°(途中)", 45.0)]):
         base(ax, secs, {"valve2": a})
-        for c in (0.0, 90.0, 180.0, 270.0):  # ブリッジ(静止の中心の角度)
+        for c in (0.0, 180.0):  # ブリッジ(静止の中心の角度)。通路 A・B の直線は外面を突き抜けるので、90°・270° に壁はない
             th = np.radians(np.linspace(c + a - (45 - hw), c + a + (45 - hw), 20))
             ax.plot(R_BORE * np.cos(th), R_BORE * np.sin(th), color="#d02020", lw=4, solid_capstyle="butt", zorder=6)
         for p in (45, 135, 225, 315):
@@ -236,9 +249,65 @@ def fig_midturn(secs):
         ax.set_xlim(-24, 24)
         ax.set_ylim(-24, 24)
         ax.set_title(title, fontsize=11)
-    fig.suptitle("第 2 植込の断面(Z 17)。赤はローターのブリッジ(通路の端の間の壁)。+Z(回転子の側)から見る", fontsize=11)
+    fig.suptitle("第 2 植込の断面(Z 17)。赤はローターのブリッジ(通路 A と B の間の壁)。+Z(回転子の側)から見る", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(FIG / "midturn.png", dpi=100)
+    plt.close(fig)
+
+
+SLOT_X = {"valve1": 21.0, "valve2": 0.0, "valve3": -21.0}  # レバーホルダの溝の x
+
+
+def fig_linkage(secs):
+    """レバー・連絡棒・回転子を +Z から見た図。今の形と、第 1 も時計回りにそろえる 2 つの案(足を張り出す・連絡棒を曲げる)。"""
+    fig, axs = plt.subplots(1, 3, figsize=(15.0, 6.4))
+    titles = ["Dahlia: 第 1 は反時計回り(回転子を鏡像に)", "第 1 も時計回り: レバーの足を張り出す", "第 1 も時計回り: 連絡棒を曲げて張り出す"]
+    for k, (ax, title) in enumerate(zip(axs, titles)):
+        for v, x0 in VALVES.items():
+            ax.add_patch(plt.Circle((x0, 0), R_BORE, fc="#eef3f8", ec="0.6", lw=0.8, ls=":"))
+            ax.plot([x0], [0], "+", color="0.4")
+            rev = secs["revolver_v1_cw"] if (v == "valve1" and k > 0) else secs["revolver"][v]
+            draw(ax, rev, fc="#d9c8ec", ec="#7030a0", lw=1.0)
+            a, b = secs["links"][v]
+            if v == "valve1" and k > 0:
+                a = np.array([x0 + 7.071, 7.071])  # 鏡像にしない回転子の足の上
+            gx = SLOT_X[v]
+            ax.plot([gx, gx], [b[1], b[1] + 30], color="0.45", lw=7, solid_capstyle="butt", zorder=2)  # レバー(溝の中)
+            off = v == "valve1" and k > 0
+            if k == 1 and off:  # 足(突起)を張り出す
+                bb = np.array([a[0], b[1]])
+                ax.plot([gx, bb[0]], [b[1], b[1]], color="#d02020", lw=4, zorder=3)
+                ax.annotate(f"足の張り出し {bb[0] - gx:.0f}", xy=((gx + bb[0]) / 2, b[1] + 4.5), ha="center", fontsize=8.5, color="#d02020")
+                ax.plot([a[0], bb[0]], [a[1], bb[1]], color="0.15", lw=2.2, zorder=4)
+                b = bb
+            elif k == 2 and off:  # 連絡棒を曲げる
+                ax.plot([gx, b[0]], [b[1], b[1]], color="0.3", lw=4, zorder=3)
+                ym = (a[1] + b[1]) / 2
+                pts = np.array([a, [a[0], ym - 4], [b[0], ym + 4], b])
+                ax.plot(pts[:, 0], pts[:, 1], color="#d02020", lw=2.4, zorder=4)
+                ax.annotate(f"連絡棒の張り出し {a[0] - b[0]:.0f}", xy=(a[0] + 1.5, ym), fontsize=8.5, color="#d02020")
+            else:
+                ax.plot([gx, b[0]], [b[1], b[1]], color="0.3", lw=4, zorder=3)  # 突起 3.5(と溝の半分)
+                ax.plot([a[0], b[0]], [a[1], b[1]], color="0.15", lw=2.2, zorder=4)
+            for p, nm in ((a, "A"), (b, "B")):
+                ax.add_patch(plt.Circle(tuple(p), 2.5, fc="white", ec="k", lw=1.0, zorder=5))
+                ax.text(p[0] + (3.3 if nm == "A" else -3.3), p[1] - 0.2, nm, fontsize=8, ha="center", va="center", zorder=6)
+            ax.annotate("", xy=(a[0], a[1] - 7), xytext=(a[0], a[1] - 1), arrowprops=dict(arrowstyle="-|>", color="#1060c0", lw=1.6), zorder=6)
+            cw = (a[0] - x0) > 0
+            th = np.radians([30, -30]) if cw else np.radians([150, 210])
+            r = 15.5
+            ax.add_patch(FancyArrowPatch((x0 + r * math.cos(th[0]), r * math.sin(th[0])), (x0 + r * math.cos(th[1]), r * math.sin(th[1])),
+                                         connectionstyle=f"arc3,rad={-0.35 if cw else 0.35}", arrowstyle="-|>", mutation_scale=13, color="#c03030", lw=1.8, zorder=6))
+            ax.text(x0, -19, f"第 {v[-1]}\n{'時計回り' if cw else '反時計回り'}", ha="center", va="top", fontsize=9)
+            ax.text(gx, b[1] + 32, f"溝 x={gx:+.0f}" if gx else "溝 x=0", ha="center", fontsize=8, color="0.3")
+        ax.set_xlim(-55, 58)
+        ax.set_ylim(-30, 80)
+        ax.set_aspect("equal")
+        ax.axis("off")
+        ax.set_title(title, fontsize=10.5)
+    fig.suptitle("+Z(回転子の側)から見る。紫: 回転子(Z 63 の断面)、A: 回転子側の玉、B: レバー側の玉、灰: レバー、青矢印: 押したとき連絡棒が A を押す向き", fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(FIG / "linkage.png", dpi=100)
     plt.close(fig)
 
 
@@ -249,7 +318,8 @@ def main():
     fig_rotation(secs)
     fig_posture(secs)
     fig_midturn(secs)
-    print("saved fig/rotor_section.png, fig/rotation_dir.png, fig/posture.png, fig/midturn.png")
+    fig_linkage(secs)
+    print("saved fig/rotor_section.png, fig/rotation_dir.png, fig/posture.png, fig/midturn.png, fig/linkage.png")
 
 
 if __name__ == "__main__":

@@ -14,9 +14,11 @@
 - 押す → 押したまま → 戻す → 静止 → もう一度押す → 押したまま(ローターを 2 回操作する)。
 - ローターは T_TURN 秒で 90° 回る(余弦の加減速)。単位は mm と s(g = 9810 mm/s²)。
 
-出力: doc/valve_rotation/fig/bead_sim.webp(左右に並べたアニメーション)、標準出力に口ごとの玉の数
+出力: doc/valve_rotation/fig/bead_sim_<角度>.webp(左右に並べたアニメーション)、標準出力に各段の終わりの玉の居場所
 
-    PYTHONDONTWRITEBYTECODE=1 timeout 600 uv run python doc/valve_rotation/bead_sim.py
+    PYTHONDONTWRITEBYTECODE=1 timeout 1500 uv run python doc/valve_rotation/bead_sim.py [抜差の頭の角度、既定 45]
+
+文書には 45° と 30° の 2 つを載せる。
 """
 
 from __future__ import annotations
@@ -45,12 +47,14 @@ plt.rcParams["font.family"] = ["Noto Sans CJK JP", "DejaVu Sans"]
 PASS_Y, PASS_R, PASS_OUT = 6.5, 6.0, 20.0
 R = VC.R_TOP_IN - 17.0 * math.tan(math.radians(VC.TAPER_DEG))  # F 管の階のローターの半径 11.425
 CORNER = 10.0 * math.sqrt(2)  # 枝管の角(軸から)
-LEG2 = 28.0  # 枝管の 2 本目の長さ(この先は管が続くとみなし、出た玉を数える)
+LEG2 = 28.0  # 枝管の 2 本目の長さ。主管(45°・135°)はこの先へ出た玉を数える。抜差の脚(225°・315°)は先を閉じる(抜差の管は上り坂に続くので、玉は出ていかない)
+N_BEADS = 100  # はじめの玉の数
+EXITS = (45, 135)
 PORT_LEG2 = {45: (1.0, 0.0), 135: (-1.0, 0.0), 225: (0.0, -1.0), 315: (0.0, -1.0)}
 ROLE = {45: "主管", 135: "主管", 225: "抜差", 315: "抜差"}
 
 # 構えと動き
-HEAD_DEG = 45.0  # 抜差の頭(−Y)が、+Z から見て +X から何度の向きに見えるか(右上 = 45°)
+HEAD_DEG = float(sys.argv[1]) if len(sys.argv) > 1 else 45.0  # 抜差の頭(−Y)が、+Z から見て +X から何度の向きに見えるか(右上。文書は 45° と 30°)
 G_DEG = 180.0 - HEAD_DEG  # 重力の向き(モデルの XY、+X から反時計回り)
 G = 9810.0 * np.array([math.cos(math.radians(G_DEG)), math.sin(math.radians(G_DEG))])
 T_SETTLE, T_TURN, T_HOLD = 0.35, 0.06, 0.25
@@ -64,7 +68,7 @@ for _nm, _dt, _a0, _a1 in (("静止: 抜差から水が降りる", T_SETTLE, 0, 
     _t += _dt
 T_END = _t
 DT = 5e-5
-RB = 0.9  # 玉の半径
+RB = 0.75  # 玉の半径(100 個で、前の 0.9 mm・70 個とほぼ同じ水の量)
 DAMP = 0.9993  # 1 ステップごとの速度の残り(水の粘りの代わり)
 ITERS = 3
 
@@ -172,8 +176,11 @@ def initial_beads():
     xs, ys = np.meshgrid(np.arange(lo[0], hi[0], s), np.arange(lo[1], hi[1], s))
     p = np.c_[xs.ravel(), ys.ravel()]
     v = pl[2] - pl[1]
-    keep = (poly_dist(p, pl) < PASS_R - RB - 0.1) & (np.linalg.norm(p, axis=1) > R + 1.0) & ((p - pl[1]) @ v / (v @ v) < 0.9)
-    return p[keep]
+    t = (p - pl[1]) @ v / (v @ v)
+    keep = (poly_dist(p, pl) < PASS_R - RB - 0.1) & (np.linalg.norm(p, axis=1) > R + 1.0) & (t < 0.95)
+    p, t = p[keep], t[keep]
+    assert len(p) >= N_BEADS, f"枝管に {len(p)} 個しか入らない"
+    return p[np.argsort(t, kind="stable")[:N_BEADS]]  # ローターに近い側から N_BEADS 個
 
 
 def phase_of(t):
@@ -207,7 +214,8 @@ def simulate(sign, x0=None, t0=0.0, t1=T_END, frame_times=()):
         t += DT
         n += 1
         keep = np.ones(len(x), bool)
-        for a, pl in PORTS.items():
+        for a in EXITS:
+            pl = PORTS[a]
             v = pl[2] - pl[1]
             gone = ((x - pl[1]) @ v / (v @ v) > 0.98) & (seg_dist(x, pl[1], pl[2]) < PASS_R + 1)
             out[a] += int((gone & keep).sum())
@@ -271,7 +279,7 @@ def render(frames_cw, frames_ccw, n0):
             ax.set_aspect("equal")
             ax.axis("off")
         ph = phase_of(t)[0]
-        fig.suptitle(f"t = {t * 1000:4.0f} ms  {ph}\n抜差の頭を右上 45° に向けた構え。玉 {n0} 個、+Z(回転子の側)から見る", fontsize=10)
+        fig.suptitle(f"t = {t * 1000:4.0f} ms  {ph}\n抜差の頭を右上 {HEAD_DEG:.0f}° に向けた構え。玉 {n0} 個、+Z(回転子の側)から見る", fontsize=10)
         fig.tight_layout(rect=(0, 0, 1, 0.92))
         fig.canvas.draw()
         imgs.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy()))
@@ -306,7 +314,7 @@ def main():
                 print(f"sign {sign:+d} end of '{nm}' ({t1 * 1000:.0f} ms): {where(f[2], f[1])}", flush=True)
         print(f"sign {sign:+d}: flowed out {out}", flush=True)
     imgs = render(res[-1], res[+1], n0)
-    out = FIG / "bead_sim.webp"
+    out = FIG / f"bead_sim_{HEAD_DEG:.0f}.webp"
     imgs[0].save(out, save_all=True, append_images=imgs[1:], duration=durs[: len(imgs)], loop=0, quality=55, method=6)
     print(f"saved {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.2f} MB, {len(imgs)} frames)")
 
