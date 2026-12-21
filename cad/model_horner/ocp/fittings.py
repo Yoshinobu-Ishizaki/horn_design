@@ -19,12 +19,39 @@ ROOT = HERE.parents[2]
 for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT / "cad/bell03/ocp", ROOT / "src"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+from shape_cache import part  # noqa: E402
+
 import m202611  # noqa: E402  202611 のフォルダを import のパスの後ろに足したままにする(キャッシュの判定で引けるように)
 
 m202611.install("cad/basic_parts/ocp")
 
 PLATE_LEN = 137.359  # 補強座の芯線の長さ。Dahlia と同じ(model202611 の mouthpipe worklog #25: 芯線 219.725 → 357.083)。2026-12-21 ユーザー指示「吹込補強座が長すぎ。座の範囲に相当する吹込管の芯線長さを Dahlia に合わせる」(前は沿う区間の始まり −10 から、193.871)
 END_PAST_FOLLOW = 18.0  # 補強座: 沿う区間の終わりから入口の側へ(Dahlia と同じ)
+PLATE_START_DX = 30.0  # 補強座の始まり(−X 側の端、x −90.48)を +X 側へずらす量(x で)。2026-12-21 ユーザー指示「吹込管補強板が長過ぎる。
+# 開始する位置を x 側に 30mm ずらす」(長さ PLATE_LEN の始まり → ワールドの x が +30 の芯線の点)
+PLATE_END_DX = 30.0  # 補強座の補強管の側の端(x 35.01)も +X 側へ(x で)。2026-12-21 ユーザー指示「右側の開始位置が変わってない。もっと補強管に近づくはず」
+# → 補強座ぜんたいが x で +30(端 x 65.0、補強管の始まり x 87.8 まで芯線で約 23)
+
+
+def plate_start_s(s_from, dx):
+    """補強座の端の芯線の長さ: 吹込管の芯線の s_from の点から、ワールドの x が +dx の点(memo_value で覚える。始まりにも終わりにも使う)。"""
+    from functools import partial
+
+    from shape_cache import memo_value
+
+    return float(memo_value("horner_plate_start_s", [round(s_from, 9), dx], __file__, partial(_plate_start_s, s_from, dx)))
+
+
+def _plate_start_s(s_from, dx):
+    from scipy.optimize import brentq
+
+    import horner_mouthpipe as HMP
+
+    w = HMP.centerline()
+    n = w.length
+    x = lambda q: float(w.position_at(q / n).X)  # noqa: E731
+    target = x(s_from) + dx
+    return brentq(lambda q: x(q) - target, s_from, s_from + 3 * abs(dx) + 10, xtol=1e-9) if dx else s_from
 
 
 def model202611(*extra):
@@ -195,8 +222,9 @@ def mouthpipe_parts_extra():
         # 補強座(mouthpipe_plate.hook と同じ作り、範囲は horner の芯線の沿う区間から)
         L = [e.length for e in w.edges()]  # thick straight, join, follow, entry
         Ltot = w.length
-        s1 = L[0] + L[1] + L[2] + END_PAST_FOLLOW
-        s0 = s1 - PLATE_LEN
+        s1b = L[0] + L[1] + L[2] + END_PAST_FOLLOW
+        s0 = plate_start_s(s1b - PLATE_LEN, PLATE_START_DX)
+        s1 = plate_start_s(s1b, PLATE_END_DX)
         nrm = np.linalg.svd(P - P.mean(axis=0), full_matrices=False)[2][2]
         nrm = nrm if nrm[2] > 0 else -nrm
         org = P.mean(axis=0)
@@ -618,6 +646,48 @@ def mouthpipe_bb1r_brace(mp_wall):
                        partial(_build_mouthpipe_bb1r_brace, outer, mp_wall, x)).items())
 
 
+# 第 4 レバーホルダ(2026-12-21 ユーザー指示「第 4 レバー用のホルダを設計。1番管補助管を繋ぐ桂の上に乗せる。U 字の円弧側を +Y に向ける」
+# 「a103 と同じ距離感で桂の上に乗せる。但し +Z に立てる」): a103 の _b_lever4_holder(桂の下、上面 = 桂の下端 − 1、背面は桂の中央から開きの側へ −4、
+# 掴み 8 × 8 を桂の外面で切る、内のり 13)を上下に返す: 下の足の下面 = 桂の上端 + LEVER4_HOLDER_LIFT、掴みはそこから下へ。開き(足の先の R4)は +Y。
+LEVER4_HOLDER_GAP = 13.0  # コの字の内のり(a103 と同じ。Dahlia は 18)
+LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を桂の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
+LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、桂の中心にそろえる(a103 と同じ)
+LEVER4_GRIP_W = 8.0  # 掴みの正方形の一辺(a103 と同じ 8 × 8)
+
+
+@part("horner_lever4_holder")
+def lever4_holder():
+    """[(名前, 形)]: 第 4 レバーホルダ(コの字は cad/lever_holder の lever4_holder、内のり LEVER4_HOLDER_GAP)と、1番管と補助管の継ぎ目の桂を掴む部分を一体に。
+    掴み: 桂の中心の真上の LEVER4_GRIP_W 角を、ホルダの下面から桂の中心の高さまで下へ押し出し、桂の外面(外径 13.6)で切る。"""
+    from build123d import Align, Box, Cylinder, Location, Plane, Vector
+
+    import valve_layout as VL
+
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+    import lever4_holder as L4H
+
+    (_, _, _, p3), d = VL.he_tube_path()
+    c, t = np.array(p3, float), np.array(d, float) / np.linalg.norm(d)  # 桂の中心(継ぎ目)と管軸(水平)
+    z_bot = c[2] + FE.OD / 2 + LEVER4_HOLDER_LIFT  # 下の足の下面
+    zc = z_bot + L4H.T + LEVER4_HOLDER_GAP / 2  # 溝の中央
+    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK, zc])  # 単品の y = 0(背面)、奥行きの中央を桂の中心の x に
+    h = Location(Plane(origin=Vector(*o), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder(LEVER4_HOLDER_GAP)
+    hgt = z_bot - c[2]
+    blk = Location(Plane(origin=Vector(c[0], c[1], c[2]), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * Box(
+        LEVER4_GRIP_W, LEVER4_GRIP_W, hgt, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    cyl = Location(Plane(origin=Vector(*(c - 20.0 * t)), z_dir=Vector(*t))) * Cylinder(FE.OD / 2, 40.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    g = blk - cyl
+    out = h + g
+    out = out.solids()[0] if len(out.solids()) == 1 else out
+    pv = o + np.array([0.0, L4H.HEIGHT, 0.0])
+    print(f"lever 4 holder: on the branch 1 ferrule {np.round(c, 3).tolist()} (top z {c[2] + FE.OD / 2:.3f}), bottom face z {z_bot:.3f}, groove centre z {zc:.3f} "
+          f"(gap {LEVER4_HOLDER_GAP:g}), back face y {o[1]:.3f}, opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); grip {LEVER4_GRIP_W:g} square "
+          f"from z {z_bot:.3f} down, cut by the ferrule; {len(out.solids())} solid(s), valid {out.is_valid}")
+    return [("lever4_holder", out)]
+
+
 def parts():
     import horner_mouthpipe as HMP
 
@@ -631,6 +701,7 @@ def parts():
     out += main_outer_j_brace()
     out += mouthpipe_bb1r_brace(hp["mouthpipe_wall"])
     out += ferrule_bell_branch1()
+    out += lever4_holder()
     try:
         out += mouthpipe_stay(mp + HMP.parts())
     except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない
