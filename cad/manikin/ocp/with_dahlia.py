@@ -59,8 +59,12 @@ YAW, PITCH, ROLL = 0.0, 25.0, 225.0
 LIP_GAP = 8.0  # 唇からリムまで(前へ)
 PAD_Z = -7.0  # 指当ての面(植込の座標の z)から指先の球の中心まで
 PAD_Y = 72.0  # 指当ての上の、指先を置く位置(植込の座標の y)
-PAD_Y_W = 0.5  # 指先を板の長手方向の PAD_Y に置く条件の重み(2026-12-21: 6 → 0.5。ヒレで支えるため指先は板の上を滑ってよい)
-BELLY_W = 30.0  # 指の腹を指板の面に向ける条件の重み
+PAD_WIDE = (73.0, 3.5)  # 指板の先端の幅の広い所(植込の座標の y の中央, 半分の長さ)。幅 15 mm は y 69〜77
+PALM_W = 5.0  # 1〜3 指の基節の腹・付け根の手のひらをベルの管体に接させる条件の重み
+PAD_N_W = 20.0  # 指先を板の面に接させる条件の重み
+TIP_ANGLE = 45.0  # 末節の腹の向きと板の法線の角(0 = 腹を平らに当てる)
+PAD_Y_W = 50.0  # 指先を板の先端の幅の広い所(PAD_WIDE)に置く条件の重み(2026-12-21: 0.5 → 20)
+BELLY_W = 10.0  # (旧 30: 腹を平らに)  # 指の腹を指板の面に向ける条件の重み
 PAD_SIDE = -1  # 指先を乗せる指当ての面: -1 は植込の z の小さい側(ワールドで上 = 指板の表。2026-12-20 ユーザー指示)、+1 はその反対
 THUMB_IN = 10.0  # 右の親指の付け根(CMC)をリムからこれより奥へ
 # 右腕の逆算の初めの値に足す角度(flex, abd, rot, elbow, pro, hand_flex, hand_dev)。PITCH 20 のときの解(2026-12-20)。
@@ -236,7 +240,8 @@ def _location(M: np.ndarray, T: np.ndarray):
 # ---------------------------------------------------------------- 腕の逆算
 ARM_KEYS = ("flex", "abd", "rot", "elbow", "pro")
 HAND_KEYS = ("flex", "dev")
-LO = np.array([-40, -20, -60, 0, -30, -60, -30], float)
+# 前腕 pro の下限: -30 → -80(2026-12-21: 実際の回外の可動域。-30 では 5° のとき左前腕が下限に張り付き、肩の外転と手首の背屈で補っていた)
+LO = np.array([-40, -20, -60, 0, -80, -60, -30], float)
 HI = np.array([150, 120, 100, 150, 160, 70, 40], float)
 
 
@@ -501,10 +506,12 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
         R, org, mk = marks_of(x)
         out = []
         for i, f in ((1, "index"), (2, "middle"), (3, "ring")):
-            out += list(3.0 * (mk[f"{f}_tip"] - pads[i]))  # 指先を指板に
-            out.append(PAD_Y_W * (mk[f"{f}_tip"][1] - pads[i][1]))  # 板の長手方向(y)の位置はなるべく動かさない
-            out.append(3.0 * ((mk[f"{f}_m2"] - pads[i]) @ pad_n))  # 末節の中点も面から同じ距離: 指の腹が指板に接する
-            out.append(BELLY_W * (1.0 - mk[f"{f}_belly"] @ pad_n))  # 指の腹が指板の方を向く
+            # 2026-12-21 ユーザー指示: 1〜3 指を丸めて、指先を指板の先端の幅の広い所に乗せる
+            dt = mk[f"{f}_tip"] - pads[i]
+            out.append(3.0 * dt[0])  # 板の幅の中央
+            out.append(PAD_N_W * (dt @ pad_n))  # 指先が板の面に接する
+            out.append(PAD_Y_W * max(0.0, abs(mk[f"{f}_tip"][1] - PAD_WIDE[0]) - PAD_WIDE[1]))  # 長手は幅の広い所の中
+            out.append(BELLY_W * (mk[f"{f}_belly"] @ pad_n - np.cos(np.radians(TIP_ANGLE))))  # 末節は板に斜めに立てる
             for j in ("mcp", "j1", "j2", "tip"):
                 out.append(3.0 * (mk[f"{f}_{j}"][0] - plate_x[f]))  # 曲げる面 = 中央線の面
         # 小指は付け根(MCP、第 3 関節)で曲げ、指先側(末節と先)を管の表面に接させる。管の上の側から(2026-12-20)
@@ -534,11 +541,11 @@ def left_grip(feat: dict, body, hand0, up_h: np.ndarray, x_prev=None, open_h: np
         # 1〜3 指の基節の腹をベルの管体に接させる(2026-12-20 ユーザー指示「指の腹がベルに接触するように肘から近づけて」)
         for f in ("index", "middle", "ring"):
             pb = mk[f"{f}_m0_belly"]
-            out.append(5.0 * (np.sqrt(max(((bell_near - pb) ** 2).sum(axis=1).min(), 0.0)) - PALM_GAP))
+            out.append(PALM_W * (np.sqrt(max(((bell_near - pb) ** 2).sum(axis=1).min(), 0.0)) - PALM_GAP))
         # 1〜3 指の付け根近くの手のひらの面を、ベルの管体に接させる(2026-12-20 ユーザー指示)
         for f in ("index", "middle", "ring"):
             pf = mk[f"{f}_base_f"]
-            out.append(5.0 * (np.sqrt(max(((bell_near - pf) ** 2).sum(axis=1).min(), 0.0)) - PALM_GAP))
+            out.append(PALM_W * (np.sqrt(max(((bell_near - pf) ** 2).sum(axis=1).min(), 0.0)) - PALM_GAP))
         # 管・吹込管に刺さらない(目印をまとめて計算)
         P = np.array([mk[n] for n in pen_keys])
         td = np.hypot(P[:, 1] - gc[1], P[:, 2] - gc[2])
@@ -728,6 +735,8 @@ def left_raised(pose, feat, body, M, T, abd_aim: float, x_prev, verbose=False):
                 a = r[1].arm_l
                 print(f"    θ {np.degrees(th) % 360:5.1f}°: abd {a.abd:5.1f} 手首の曲げ {a.hand.flex:+6.1f} 尺屈 {a.hand.dev:+6.1f} 握りの残差 {r[5]:7.1f} 腕の目印 {r[4]['cost']:.1f} → {r[0]:.1f}", flush=True)
     _, th, p, xg, info, el, gcost = best
+    global LAST_GRIP_COST
+    LAST_GRIP_COST = gcost  # 選んだ θ の握りの残差(最後に試した θ のものではなく)
     info = info + [f"管の軸まわりの手の回転 θ {np.degrees(th) % 360:.1f}°(肘を上げる前 {np.degrees(th0) % 360:.1f}°)"]
     return p, xg, info
 
