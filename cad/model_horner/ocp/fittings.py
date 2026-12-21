@@ -653,6 +653,7 @@ LEVER4_HOLDER_GAP = 18.0  # コの字の内のり(Dahlia と同じ 18。2026-12-
 LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を乗せる管(前は桂)の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
 LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、乗せる管の軸にそろえる(a103 と同じ)
 LEVER4_GRIP_W = 8.0  # 掴みの正方形の一辺(a103 と同じ 8 × 8)
+LEVER4_HOLDER_DY = 4.0  # ホルダ(掴みも)を +Y へ動かす量(背面は管の軸から −BACK + DY。2026-12-21 ユーザー指示「4 ホルダを +Y に 4mm 移動」)
 LEVER4_HOLDER_X = 35.0  # ホルダの幅(奥行き 8)の中心の x(第 3 → 第 4 の直管の上。2026-12-21 ユーザー指示 0 →「x=35 でした」)
 
 
@@ -674,10 +675,10 @@ def lever4_holder():
     c, t, r = np.array([LEVER4_HOLDER_X, a[1], a[2]]), np.array([1.0, 0.0, 0.0]), OD / 2
     z_bot = c[2] + r + LEVER4_HOLDER_LIFT  # 下の足の下面
     zc = z_bot + L4H.T + LEVER4_HOLDER_GAP / 2  # 溝の中央
-    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
+    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK + LEVER4_HOLDER_DY, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder(LEVER4_HOLDER_GAP)
     hgt = z_bot - c[2]
-    blk = Location(Plane(origin=Vector(c[0], c[1], c[2]), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * Box(
+    blk = Location(Plane(origin=Vector(c[0], c[1] + LEVER4_HOLDER_DY, c[2]), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * Box(
         LEVER4_GRIP_W, LEVER4_GRIP_W, hgt, align=(Align.CENTER, Align.CENTER, Align.MIN))
     cyl = Location(Plane(origin=Vector(*(c - 20.0 * t)), z_dir=Vector(*t))) * Cylinder(r, 40.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
     g = blk - cyl
@@ -721,7 +722,6 @@ def parts():
     out += mouthpipe_bb1r_brace(hp["mouthpipe_wall"])
     out += ferrule_bell_branch1()
     out += lever4_holder()
-    out += lever4_centerline()
     try:
         out += mouthpipe_stay(mp + HMP.parts())
     except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない
