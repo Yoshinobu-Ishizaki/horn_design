@@ -216,8 +216,21 @@ def contact_table(data: dict) -> str:
     return "\n".join(lines)
 
 
+def _mp_axis(sh) -> np.ndarray:
+    """マウスピースの軸(組立の座標)。リム(太い端)から吹込管の側への向き。with_dahlia.horn_features と同じ求め方。"""
+    mp = WD._verts(sh["mp_D176L28T45"])
+    c = mp.mean(0)
+    ax = np.linalg.svd(mp - c)[2][0]
+    t = (mp - c) @ ax
+    radial = np.linalg.norm((mp - c) - np.outer(t, ax), axis=1)
+    if radial[t < t.min() + 3].max() < radial[t > t.max() - 3].max():
+        ax = -ax
+    return ax
+
+
 def instrument() -> None:
-    """モデル楽器の、ベルの回転角 5・15・30° の違い。ベルのリムを下にして、-Z の側から見る(組立の座標の XY 面へ投影)。
+    """モデル楽器の、ベルの回転角 5・15・30° の違い。-Z の側から見て(組立の座標の XY 面へ投影)、吹込管の軸を横(マウスピースを左)に
+    そろえる。吹込管とベルは 3 つで同じ形に見え、バルブ部とレバーが回る。
     補助線: バルブ部に固定の基準の向き(回転角 0° のときのベルの直管部の向き)と、ベルの直管部の向き、回転の中心。"""
     from matplotlib.collections import PolyCollection
     from matplotlib.patches import Arc
@@ -232,44 +245,51 @@ def instrument() -> None:
     def proj(v):  # -Z の側から見る: 画面の横 = -X、縦 = Y
         return np.stack([-v[..., 0], v[..., 1]], axis=-1)
 
-    fig, axs = plt.subplots(1, len(BA.ANGLES), figsize=(5.2 * len(BA.ANGLES), 6.4))
+    fig, axs = plt.subplots(1, len(BA.ANGLES), figsize=(5.4 * len(BA.ANGLES), 5.8))
     for ax, ang in zip(axs, BA.ANGLES):
         sh = WD.load_shapes(ang)
-        for names, fc in ((moving, (0.85, 0.65, 0.2)), (fixed, (0.45, 0.45, 0.5))):
+        M = WD.bell_matrix(ang)
+        P = proj((M @ np.array([cdes[0], cdes[1], 0.0, 1.0]))[:3])  # 回転の中心
+        a2 = proj(_mp_axis(sh))
+        phi = -np.arctan2(a2[1], a2[0])  # 吹込管の軸を画面の +横へ
+        Rm = np.array([[np.cos(phi), -np.sin(phi)], [np.sin(phi), np.cos(phi)]])
+
+        def rot(q, Rm=Rm, P=P):  # 回転の中心まわりに回し、回転の中心を原点に
+            return (np.asarray(q) - P) @ Rm.T
+
+        for names, fc in ((moving, (0.85, 0.65, 0.2)), (fixed, (0.40, 0.40, 0.48))):
             for n in names:
                 tr = _tris(sh[n], 1.0)
-                ax.add_collection(PolyCollection(proj(tr), facecolors=[fc], edgecolors="none", alpha=0.35))
-        M = WD.bell_matrix(ang)
-        piv = (M @ np.array([cdes[0], cdes[1], 0.0, 1.0]))[:3]
+                ax.add_collection(PolyCollection(rot(proj(tr)), facecolors=[fc], edgecolors="none", alpha=0.4))
         d = M[:3, :3] @ np.array([0.0, 1.0, 0.0])  # ベルの直管部の向き(リムから奥へ)
-        P = proj(piv)
-        rim = proj(WD._verts(sh["bell_rim_wire"]).mean(0))
-        ref = np.array([0.0, 1.0])  # 回転角 0° のときの直管部の向き(バルブ部に固定)
-        bd = proj(d)
+        rim = rot(proj(WD._verts(sh["bell_rim_wire"]).mean(0)))
+        ref = Rm @ np.array([0.0, 1.0])  # 回転角 0° のときの直管部の向き(バルブ部に固定。バルブ部と一緒に回って見える)
+        bd = Rm @ proj(d)
         bd = bd / np.linalg.norm(bd)
         L = 420.0
-        ax.plot(*np.array([rim - ref * 60, rim + ref * L]).T, "k--", lw=1.0)
+        ax.plot(*np.array([rim - ref * 60, rim + ref * L]).T, "--", color="0.25", lw=1.2)
         ax.plot(*np.array([rim - bd * 60, rim + bd * L]).T, "-", color="#b03020", lw=1.6)
         ax.plot(*rim, "o", color="#b03020", ms=5)
-        ax.plot(*P, "ko", ms=4)
+        ax.plot(0, 0, "ko", ms=4)
         t0 = np.degrees(np.arctan2(ref[1], ref[0]))
         t1 = np.degrees(np.arctan2(bd[1], bd[0]))
         lo, hi = min(t0, t1), max(t0, t1)
         R = 0.6 * L
         ax.add_patch(Arc(rim, 2 * R, 2 * R, theta1=lo, theta2=hi, color="#b03020", lw=1.5))
         mid = np.radians((lo + hi) / 2)
-        ax.text(*(rim + (R + 22) * np.array([np.cos(mid), np.sin(mid)])), f"{ang:.0f}°", color="#b03020", fontsize=14,
+        ax.text(*(rim + (R + 24) * np.array([np.cos(mid), np.sin(mid)])), f"{ang:.0f}°", color="#b03020", fontsize=14,
                 ha="center", va="center")
-        ax.text(*(P + np.array([6, 8])), "回転の中心", fontsize=8)
+        ax.text(6, 8, "回転の中心", fontsize=8)
         ax.text(*(rim + np.array([10, -22])), "リムの中心", fontsize=8, color="#b03020")
         ax.set_title(f"ベルの回転角 {ang:.0f}°", fontsize=12)
         ax.set_aspect("equal")
-        ax.set_xlim(P[0] - 270, P[0] + 270)
-        ax.set_ylim(P[1] - 400, P[1] + 230)
+        ax.set_xlim(-330, 330)
+        ax.set_ylim(-420, 280)
         ax.set_xticks([])
         ax.set_yticks([])
-    fig.text(0.5, 0.01, "-Z の側から見た図(ベルのリムを下に)。灰色: バルブ部とレバー(動かさない)。黄: ベル・吹込管・マウスピース(回す)。"
-             "黒の破線: バルブ部に固定した基準の向き(回転角 0° の直管部)。赤の線: ベルの直管部の向き(リムの中心から)。", ha="center", fontsize=9)
+    fig.text(0.5, 0.01, "-Z の側から見た図。吹込管の軸を横(マウスピースを左)にそろえた。黄: ベル・吹込管・マウスピース(3 つで同じ)。"
+             "灰色: バルブ部とレバー。灰色の破線: バルブ部に固定した基準の向き(回転角 0° の直管部)。赤の線: ベルの直管部の向き。",
+             ha="center", fontsize=9)
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     fig.savefig(FIG / "bell_angles.png", dpi=90)
     plt.close(fig)
