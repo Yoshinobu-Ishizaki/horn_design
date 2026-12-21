@@ -23,6 +23,9 @@
   4. ビューアの距離ツールで測りたい2か所を選ぶ。結果は3Dビューの線と数値、サイドバーの Distance に出る。
   - ビューアを再起動するとバックエンドも止まるので、手順2からやり直す。
 - 計算・表示を速くする工夫(形のキャッシュ・常駐プロセス・距離は芯線の点で近い所だけ)は `.claude/skills/claude_cad_general/references/speedup.md`。新しいモデルは最初からこの形で書く。
+  - **部品を頼まれたら、最初から `speedup.md` の 0 のひな形で書く**(部品の関数は `@part`、位置の探索・最適化は `@memo`。点取り・最適化をキャッシュの判定の前に書かない)。部品を足したら、変えずにもう 1 度表示して `[show] 開始から N 秒、キャッシュ 当たり a・作った b` が作った 0・数十秒以内であることを確かめてから報告する。
+  - 他のモデルのモジュールを借りるときは、`sys.modules` から消さない・同じ名前のモジュールを作らない(speedup.md の 6)。
+  - `show` が表示までの秒数を `output/viewer_registry/timing.jsonl` に残し、Stop hook `.claude/hooks/slow_show_guard.py` が、60 秒を超えた表示・引けないキャッシュの依存があれば終了を止めて原因を調べさせる。
 - 寸法・注記を重ねるときは `claude_cad.annotation`(詳細は `.claude/skills/claude_cad_general/references/annotation.md`)。
 - 生成物(STEP/STL/DXF)は `output/` に出力する(git管理外)。
 - リポジトリを分けずに続けるため、大きいバイナリを履歴に積まない(PDF・画像・動画は1版ごとに丸ごと増える)。

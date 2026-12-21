@@ -1,7 +1,61 @@
 # 計算・表示を速くする工夫
 
 形を直して表示し直すたびに、モデル全体を作り直さない。model202611 で作り込んだ工夫(`cad/model202611/worklog.md` の #2・#4、
-`cad/valves/worklog.md`)と、model_a103 で分かったつまずき(2026-12-13)をまとめる。新しいモデルを始めるときは、最初からこの形で書く。
+`cad/valves/worklog.md`)と、model_a103 で分かったつまずき(2026-12-13)、model_horner で分かったつまずき(2026-12-21)をまとめる。
+新しいモデルを始めるときは、最初からこの形で書く(**0 のチェックリスト**)。
+
+## 0. 部品を作るときの書き方(必須。頼まれた部品は最初からこの形で書く)
+
+ユーザーに「速くして」と言われてから直すのではない。部品・支柱・桂・管を足すコードは、**最初から**次の形で書く
+(model202611・model_a103・model_horner で、そのたびに言われてから直した。2026-12-21 に一般化)。
+
+### 0.1 ひな形
+
+```python
+from shape_cache import memo, part   # cad/valves/ocp/shape_cache.py
+
+@memo("horner_f4_brace_point")       # 位置・向きの探索(芯線の点取り・最適化・brentq)は数値として覚える
+def f4_brace_point():
+    w = TB.f4_centerline()
+    ...                              # 点を何千取っても、2 回目からは 0 秒
+    return C, T
+
+@part("horner_f4_bell_brace")        # 部品を返す関数はまるごと包む(引数がキー、形の引数は指紋)
+def f4_bell_brace():
+    C, T = f4_brace_point()
+    with m202611.borrowed():         # 他のモデルの作り方を借りる(6)
+        import f_slide_braces as FSB
+        out, info = FSB.back_to_back("brace_f4_bell", TB.f4_centerline(), 6.4, bell(), Y)
+    return dict(out)
+```
+
+- **関数の外(キャッシュの判定の前)に重いことを書かない。** 芯線を作る・点を取る・最適化・大きな形の `fingerprint` は全部 `@part` / `@memo` の関数の中。
+  horner では支柱の位置を決める 3 万点の `position_at` を判定の前に書き、表示のたびに 24 秒かかった。
+- 依存は自動で記録される(中で動いた cad/・src/ の関数のソース、読んだ定数、データファイル、argv)。キーを手で作らない。
+  引数で渡す形は指紋になる。毎回変わる値(時刻・乱数)を引数にしない。浮動小数は丸めてから渡す。
+- builder を内側の関数・ラムダにしない(それを含む関数のソースで代表され、1 行直すと全部作り直しになる)。`@part` は関数をそのまま使う。
+- 部品の関数を書いたら、**同じプロセスで 2 回呼んで 2 回目が 0 秒台、別のプロセスでも当たる**ことを確かめてから表示する。
+- 表示は `claude_cad.viewer.show`。`[show] 開始から N 秒、キャッシュ 当たり a・作った b` を見る。部品を足したら、何も変えずにもう 1 度表示して
+  **作った 0・数十秒以内**を確かめてから報告する。60 秒を超えると Stop hook が止める(7)。
+
+### 0.2 これまでの工夫の一覧(どれも最初から入れる)
+
+| 工夫 | どこで分かったか |
+|---|---|
+| 部品ごとに shape_cache で覚え、使った関数・値・ファイルで当たり外れを決める | model202611(cad/valves/worklog)・a103 #56(142 → 38 秒) |
+| キーの浮動小数・形の指紋を 9 桁に丸める(実行ごとの最後の桁でキーが変わらない) | model202611 #4 (a)(g)(p) |
+| 確かめるだけの計算(断面の途切れ・距離・干渉)は `--check` のときだけ | model202611 #4 (d)(j)、CLAUDE.md |
+| 弧長で多数の点は `GCPnts_UniformAbscissa` の 1 回の走査(`position_at` を数千回呼ばない) | model202611 #4 (e)(100 → 2 秒) |
+| 曲線の全長は辺ごとに 1 度だけ(shape_cache が Edge.param_at を差し替え) | model202611 #4 (h) |
+| Bernstein 基底・Bezier の重みは (次数, 点数) ごとに 1 度だけ | model202611 #4 (f)(i) |
+| cKDTree の `query` に `distance_upper_bound` | model202611 #4 (i) |
+| 最適化の解(Nelder-Mead・differential_evolution・刻みの探索)は `memo_value` / `@memo` | model202611 #4 (c)(m)(o)、horner |
+| 組立にすでにある部品は作り直さず渡す(同じ形を 2 度作らない) | model202611 #4 (k) |
+| 管の掃引は辺ごと、プロセスの中で同じ U 字は 1 度だけ(`with_solid=False`) | model202611 #4 (l)(n) |
+| import・起動は常駐の `warm.py` で省く | cad/valves(2) |
+| 点群の平面の法線は `np.linalg.svd(..., full_matrices=False)` | horner(100 秒) |
+| 何十回も呼ばれる置き方の行列(`bell_matrix`)・芯線の作図は `@memo` | horner(13 秒) |
+| 他のモデルのモジュールは消さず・パスも戻さず借りる、名前を重ねない | horner(6) |
 
 ## 1. 形のキャッシュ(shape_cache)
 
@@ -41,6 +95,9 @@
   離れている組は飛ばす。
 - 部品の組の干渉をまとめて調べるときは `claude_cad.clash`(bbox → 芯線のカプセル・三角形分割で下限 → 近い組だけ正確に。
   結果は形の SHA-1 で覚える)。
+- 点群の平面の法線を `np.linalg.svd(P - c)` で取るときは **`full_matrices=False`**(既定の True は N×N の行列まで作る。
+  model_horner の吹込管で、点数千の svd が 1 回の表示で計 100 秒かかっていた。2026-12-21)。
+- 表示のたびに何十回も呼ばれる置き方の行列など(`bell_matrix`)は `memo_value` で覚える(lru_cache だと依存が外側のキャッシュに伝わらない)。
 - 弧長で多数の点を取るときは `position_at` を数千回呼ばない(1 回ごとに全長を積分し直す)。GCPnts_UniformAbscissa で 1 回走査。
 
 ## 4. 管の作り方
@@ -57,3 +114,29 @@
 
 - 曲線の形の探索(Bézier の制御点の長さなど)は numpy の点列で行い、形は最後に 1 回だけ作る。
 - Bernstein 基底は (次数, 点数) ごとに 1 度だけ作る。
+
+## 6. 他のモデルのモジュールを借りるとき(2026-12-21、model_horner)
+
+model_horner は model202611 の部品の作り方(支柱・座・指掛け・吹込管の掃引など)を借りている。最初は借りる間だけ import のパスを足し、
+**出るときに借りたモジュールを `sys.modules` から全部消して**いた(同じ名前の mouthpipe を取り違えないため)。ところが shape_cache は、
+キャッシュを使ってよいかを「作るときに読んだ値((val, モジュール名, 名前))を引き直して」決める。消したモジュールはパスも外れていて引けず、
+「変わった」扱いになって **表示のたびに全部作り直し**、支柱 1 個を足して表示するのに約 10 分かかった。
+
+- **借りたモジュールは消さない。import のパスも戻さない**(後ろに足したままにする。`cad/model_horner/ocp/m202611.py` の `install()`)。
+  キャッシュの判定は、新しいプロセスでは借りる前に走る。そのときパスに無いと引けない。
+- shape_cache は、import のパスに無いモジュールでも、`cad/`・`src/` の下に同じ名前の `.py` がただ 1 つなら、そのフォルダをパスの後ろに足して読む
+  (ほかのモジュールが読まれたときにだけパスに入る brace_core・finger_hook などのため)。だから**モジュールの名前はリポジトリの中で重ねない**のがよい。
+- **名前を重ねない**。依存はモジュール名で覚えるので、借りる側と借りられる側に同じ名前の `.py` があると取り違える
+  (horner の `mouthpipe.py` は `horner_mouthpipe.py` に改名)。`borrowed()` は最初に名前の重なりを調べて止める(`check_names`)。
+- model_a103 の `valve_layout._model202611_path` は、名前が重なるモジュールだけ消している(同じ問題を起こしうる。触るときは直す)。
+- 依存の値が引けないと、shape_cache は SHAPE_CACHE_LOG が無くても `[shape_cache] 警告: 依存の値 … を引けない` を出す。これが出たら必ず直す。
+
+## 7. 漏れを防ぐ仕組み(2026-12-21)
+
+- `claude_cad.viewer.show` が表示のたびに「開始から表示までの秒数・キャッシュの当たり/作った数・作り直した理由・引けない依存」を出し、
+  `output/viewer_registry/timing.jsonl` に足す。
+- Stop hook `.claude/hooks/slow_show_guard.py`: 前の確認より後の記録に、60 秒(`SLOW_SHOW_S`)を超えた表示か引けない依存があれば、
+  1 度だけ終了を止めて原因を調べさせる。変えた部品の作り直しだけで遅かったなら、その旨と秒数をユーザーに書いて終えてよい。
+- PostToolUse hook `.claude/hooks/speedup_reminder.py`(Write・Edit): cad/ の下で表示・組立の `.py` が shape_cache を使っていない、
+  または `sys.modules` から消す書き方があるときに知らせる。
+- shape_cache の `summary()`: このプロセスの当たり外れ。
