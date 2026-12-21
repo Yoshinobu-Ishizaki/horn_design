@@ -364,11 +364,88 @@ def mouthpipe_bell_braces(mp_cl, mp_wall, plate):
     return list(cached("horner_mouthpipe_bell_braces", key, ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
 
 
+def f2_branch1_brace():
+    """[(名前, 形)]: F 管 2(C 字)と 1番管の間の支柱(座 0.7 × 2 と芯。2026-12-21 ユーザー指示「F 管 2 と 1番管の最近接位置あたりにも支柱。
+    支柱芯がそれぞれの表面に(ほぼ)直交するように位置や角度を選ぶ」)。2 本の芯線の最近接の 2 点 A(F 管 2)・B(1番管)を結ぶ線
+    (両方の接線に直交 = 共通垂線)を芯の軸にするので、芯はどちらの管の表面にも直交する。作りは f_slide_braces.brace_between
+    (それぞれの局所の円筒に座、芯 = 座の頂点の間)。1番管の半径はその場の断面から測る(テーパー)。"""
+    from build123d import Bezier
+    from scipy.optimize import minimize
+    from shape_cache import cached, fingerprint
+
+    import bell_place as BP
+    import body_layout as BL
+    import slides as SL
+    import valve_layout as VL
+
+    M, _, branch = _bell_inputs()
+    p, d = (np.array(v) for v in VL.v3_f1_135_exit())
+    s0 = p + VL.F2_V3_STRAIGHT * d
+    e = np.array([VL.F_DETOUR_STRAIGHT_X[0], float(SL.f2_axes()[1][0][1]), VL.F_DETOUR_FERRULE_Z])
+    de = np.array([1.0, 0.0, 0.0])
+    a, b, p3, p4 = VL.F2_CURVE
+    Q = [s0, s0 + a * d, s0 + 2 * a * d, np.array(p3), np.array(p4), e - 2 * b * de, e - b * de, e]
+    c2 = Bezier(*[tuple(float(x) for x in q) for q in Q])
+    c1 = BP.apply(BL.branch1_wire(), M)
+
+    def build():
+        # 芯線どうしの最近接(点列で当たりを付けて、連続のパラメータで詰める)
+        u = np.linspace(0, 1, 801)
+        P2 = np.array([tuple(c2.position_at(x)) for x in u])
+        P1 = np.array([tuple(c1.position_at(x)) for x in np.linspace(0, 1, 4001)])
+        D = np.linalg.norm(P2[:, None] - P1[None], axis=2)
+        i, j = np.unravel_index(np.argmin(D), D.shape)
+        f = lambda v: float(np.linalg.norm(np.array(tuple(c2.position_at(v[0]))) - np.array(tuple(c1.position_at(v[1])))))  # noqa: E731
+        r = minimize(f, [u[i], j / 4000], method="Nelder-Mead", options={"xatol": 1e-9, "fatol": 1e-9, "maxiter": 4000})
+        A, B = (np.array(tuple(c.position_at(x))) for c, x in ((c2, r.x[0]), (c1, r.x[1])))
+        ta, tb = (np.array(tuple(c.tangent_at(x))) for c, x in ((c2, r.x[0]), (c1, r.x[1])))
+        ta, tb = ta / np.linalg.norm(ta), tb / np.linalg.norm(tb)
+        uu = (B - A) / np.linalg.norm(B - A)
+        with model202611():
+            import f_slide_braces as FSB
+
+            rb = FSB.local_outer_r(branch, B, tb)
+            shapes, info = FSB.brace_between("brace_f2_branch1", A, ta, 6.4, B, tb, rb, FSB.T_SEAT, 0.0)
+        ang = [float(np.degrees(np.arccos(abs(uu @ t)))) for t in (ta, tb)]
+        print(f"F tube 2 - branch 1 brace: A {np.round(A, 3).tolist()} (F tube 2 C u {r.x[0]:.4f}), B {np.round(B, 3).tolist()} (branch 1 OD {2 * rb:.3f}), "
+              f"centrelines {np.linalg.norm(B - A):.3f} apart, surface gap {np.linalg.norm(B - A) - 6.4 - rb:.3f}; core axis to the tangents {ang[0]:.3f} / {ang[1]:.3f} deg; "
+              f"core {info['core_len']:.3f}")
+        return dict(shapes)
+
+    key = [VL.F2_CURVE, np.round(np.asarray(M, float), 9).tolist(), fingerprint(branch)]
+    return list(cached("horner_f2_branch1_brace", key, ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
+
+
+def f_slide_branch1_brace():
+    """[(名前, 形)]: F 管抜差の外管 2 と 1番管の間の支柱(2026-12-21 ユーザー指示「F 管抜差外管 2 と 1番管にも支柱。例によって X 位置はベル内円中心に揃える」)。
+    model202611 の f_brace_branch1 と同じ: 平面 x = ベルの曲げ内側の円の中心の x(horner は body_layout.BELL_X)で、f_slide_braces.brace
+    (それぞれの断面から局所の円筒を求め、外管の軸の点から 1番管の軸の点へ向かう線の上に、座 0.7 × 2 と芯)。外管の半径は 6.8。"""
+    from shape_cache import cached, fingerprint
+
+    import body_layout as BL
+    import slides as SL
+
+    _, _, branch = _bell_inputs()
+    tube = dict(SL.outer_ferrules())["f_slide_outer_tube_2"]
+    x = float(BL.BELL_X)
+
+    def build():
+        with model202611():
+            import f_slide_braces as FSB
+
+            shapes, info = FSB.brace("f_brace_branch1", tube, branch, x, ra=6.8)
+        print(f"F slide outer 2 - branch 1 brace at x {x:g}: A {np.round(info['A'], 3).tolist()}, B {np.round(info['B'], 3).tolist()}, branch 1 OD {2 * info['rb']:.3f}, "
+              f"core {info['core_len']:.3f}")
+        return dict(shapes)
+
+    return list(cached("horner_f_slide_branch1_brace", [x, fingerprint(tube), fingerprint(branch)], ROOT / "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py", build).items())
+
+
 def parts():
     import mouthpipe as HMP
 
     mp = mouthpipe_parts_extra()
-    out = bell_parts_extra() + mp + finger_hook() + branch1_bell_brace()
+    out = bell_parts_extra() + mp + finger_hook() + branch1_bell_brace() + f2_branch1_brace() + f_slide_branch1_brace()
     hp = dict(HMP.parts())
     plate = dict(out)["bell_body_plate"]
     out += mouthpipe_bell_braces(hp["mouthpipe_centerline"], hp["mouthpipe_wall"], plate)
