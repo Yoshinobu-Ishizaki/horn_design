@@ -381,7 +381,9 @@ def build():
     import valve_layout as VL
 
     parts, names = VL.build()
-    for n, s in bell_parts() + SL.inner_tubes() + SL.bows() + SL.f2_outer_ferrules() + TB.body_tubes() + MP.parts():
+    import fittings as FT
+
+    for n, s in bell_parts() + FT.parts() + SL.inner_tubes() + SL.bows() + SL.outer_ferrules() + TB.body_tubes() + MP.parts():
         parts.append(s)
         names.append(n)
     return parts, names

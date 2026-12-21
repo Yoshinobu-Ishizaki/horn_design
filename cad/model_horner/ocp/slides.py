@@ -172,6 +172,28 @@ F2_BOW_H, F2_BOW_RMIN = 26.0, 14.0
 OUTER_INSERT, OUTER_GAP, FERRULE_L, FERRULE_ON_BOW = 4.0, 1.0, 10, 4.0
 
 
+def outer_ferrules() -> list[tuple[str, object]]:
+    """主管抜差・F 管抜差の桂と外管(2026-12-21 ユーザー指示「桂・外管を付けていきます」)と F 管抜差 2 の桂と外管(f2_outer_ferrules)。
+    組み方は f2_outer_ferrules と同じ(抜き量 0)。"""
+    from build123d import Plane
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    from ferrule import ferrule
+    from outer_tube import outer_tube
+
+    out = []
+    on_inner = FERRULE_L - FERRULE_ON_BOW
+    for name, (ys, _, sgn) in SLIDES.items():
+        a = -float(sgn)  # 頭 → 開いた端の向き(X 成分)
+        for i, y in enumerate(ys, start=1):
+            z = BPL.A * y + BPL.B
+            xh = head_x(name, i)
+            ln = inner_len(name, i) + OUTER_GAP + OUTER_INSERT - on_inner
+            out.append((f"{name}_ferrule_{i}", Plane(origin=(xh - a * FERRULE_ON_BOW, y, z), z_dir=(a, 0.0, 0.0)) * ferrule(FERRULE_L)))
+            out.append((f"{name}_outer_tube_{i}", Plane(origin=(xh + a * on_inner, y, z), z_dir=(a, 0.0, 0.0)) * outer_tube(ln)))
+    return out + f2_outer_ferrules()
+
+
 def f2_outer_ferrules() -> list[tuple[str, object]]:
     """F 管抜差 2 の桂と外管(頭は +X)。"""
     from build123d import Plane

@@ -1,0 +1,303 @@
+"""model_horner の付属部品(2026-12-21 ユーザー指示「ベルには補強板、吹込管には補強管、補強座、吹込桂。ベルと1番管の間に支柱。ベルスクリューも」)。
+Dahlia(model202611)の部品の作り方を、horner のベルの置き方(body_layout.bell_matrix)と吹込管(mouthpipe.centerline)に当てる。
+- ベルスクリュー: cad/bellscrew の bellscrew_thread.build(detail=False)(外形)を M で置く。
+- ベルの補強板: bell_assy の bell_body_plate.build_plate(M, ベル)(ベル胴の頂点 A に笹葉形の板を wrap で貼る)。
+- ベルと1番管の間の支柱: bell_assy の bell_stay_seat.build(M, 1番管, ベル, ベルスクリュー)(ベルスクリューの細い端の上の座と、座から 1番管への支柱)。
+- 吹込管の補強管・吹込桂: mouthpipe_sleeve と同じ寸法(入口から芯線に沿って 100 の円錐管、厚み 0.4。桂は外径 11・長さ 12、V 溝の飾り線)。
+- 吹込管の補強座: mouthpipe_plate と同じ作り(吹込管の外面に厚み 0.4 の半割りの板、吹込管平面の +Z の側、太い端を 20° で斜めに切る)。
+  範囲は、入口の側の端が沿う区間の終わりから END_PAST_FOLLOW(Dahlia の 18 と同じ)、芯線の長さ PLATE_LEN(Dahlia と同じ)。
+202611 のモジュールは、名前が horner のもの(mouthpipe など)とぶつかるので、作る間だけ import のパスに入れて、終わったら外す。
+"""
+
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT / "cad/bell03/ocp", ROOT / "src"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+PLATE_LEN = 137.359  # 補強座の芯線の長さ。Dahlia と同じ(model202611 の mouthpipe worklog #25: 芯線 219.725 → 357.083)。2026-12-21 ユーザー指示「吹込補強座が長すぎ。座の範囲に相当する吹込管の芯線長さを Dahlia に合わせる」(前は沿う区間の始まり −10 から、193.871)
+END_PAST_FOLLOW = 18.0  # 補強座: 沿う区間の終わりから入口の側へ(Dahlia と同じ)
+
+
+@contextmanager
+def model202611():
+    """202611 のモジュールを使う間だけ、import のパスを入れ、同じ名前の horner のモジュールを退ける。"""
+    saved_path, saved_mods = list(sys.path), dict(sys.modules)
+    try:
+        sys.path.insert(0, str(ROOT / "cad/model202611"))
+        import model_paths
+
+        model_paths.add()
+        names = {p.stem for d in model_paths.dirs() for p in Path(d).glob("*.py") if "model202611" in str(d)}
+        for k in names:
+            sys.modules.pop(k, None)
+        yield
+    finally:
+        sys.path[:] = saved_path
+        for k in set(sys.modules) - set(saved_mods):
+            del sys.modules[k]
+        sys.modules.update(saved_mods)
+
+
+def _bell_inputs():
+    import body_layout as BL
+
+    d = dict(BL.bell_parts())
+    return BL.bell_matrix(), d["bell03_bell_wall"], d["bell03_branch1_wall"]
+
+
+def bellscrew(M):
+    import bell_place as BP
+    from shape_cache import cached
+
+    with model202611():
+        import bellscrew_thread as BT
+
+        screw = cached("bellscrew_outer", [BT.Y_SPLIT, BT.ARC_R, BT.D_BOT, BT.D_TOP], ROOT / "cad/bellscrew/ocp/bellscrew_thread.py",
+                       lambda: BT.build(detail=False)[0])
+    return BP.apply(screw, M)
+
+
+def _pts(e, n=101):
+    return np.array([tuple(e.position_at(t)) for t in np.linspace(0, 1, n)])
+
+
+def c1_c2_design_y(M, seat, bell, branch):
+    """bell_stay_seat.c1_c2 と同じ形を作るが、C2 を取る範囲(上は C1 の上の端、下はベルスクリューの細い端の端面)を、ワールドの Y でなく
+    ベルの設計の y(ベルの軸の向き)で取る。Dahlia はベルを 15° 回しているだけなのでワールドの Y でも取れたが、horner は 30° 回すので、
+    ワールドの Y の範囲では 1番管とベル芯線の平面の交線が外れる(2026-12-21 ユーザー指摘「(-21.65, -161.67, 77.26) 周辺のベル平面との交線が取れるはず」)。
+    C1 は座の外側の面(座の外向きの法線 n の側の、長さ 1 を超える交線)、C2 は C1 に最も近い線(点列の最近点で選ぶ)。"""
+    import bell_place as BP
+    import bellscrew_thread as BT
+    from build123d import Box, Pos, Wire
+    from mouthpipe_stay import bell_plane, section_edges
+
+    import bell_stay_seat as BSS
+
+    Mi = np.linalg.inv(np.asarray(M, float))
+    o, nb = bell_plane(M)
+    _, n, _, _, _, _, _, _ = BSS.seat_frame(M, bell)
+    e1 = [e for f in seat.faces() for e in section_edges(f, o, nb) if e.length > 1]
+    if not e1:
+        raise ValueError("C1: no edge on the seat")
+    c1 = max(e1, key=lambda e: float(np.array(tuple(e.center())) @ n))
+    P1 = _pts(c1)
+    yd = (P1 @ Mi[:3, :3].T + Mi[:3, 3])[:, 1]
+    y0, y1 = float(yd.min()), float(yd.max())
+    lo = max(BT.Y_SPLIT + BT.ABOVE, y0 - 100.0)
+    big = 2000.0
+    win = BP.apply(Pos(0, (lo + y1) / 2, 0) * Box(big, y1 - lo, big), M)
+    cut = []
+    for f in branch.faces():
+        for e in section_edges(f, o, nb):
+            r = e & win
+            cut += [x for x in r.edges() if x.length > 1e-6] if r is not None else []
+    if not cut:
+        raise ValueError(f"C2: branch 1 does not meet the bell plane in design y {lo:.1f}..{y1:.1f}")
+    groups = []
+    for x in cut:
+        ends = [np.array(tuple(v)) for v in (x.start_point(), x.end_point())]
+        for g in groups:
+            if any(np.linalg.norm(a - np.array(tuple(b))) < 1e-4 for a in ends for gg in g for b in (gg.start_point(), gg.end_point())):
+                g.append(x)
+                break
+        else:
+            groups.append([x])
+    near = [min(float(np.linalg.norm(_pts(x)[:, None] - P1[None], axis=2).min()) for x in g) for g in groups]
+    g = groups[int(np.argmin(near))]
+    c2 = Wire(g) if len(g) > 1 else g[0]
+    print(f"seat C1 (design y {y0:.3f}..{y1:.3f}), C2: branch 1 x bell plane in design y {lo:.1f}..{y1:.1f}, {len(groups)} lines, "
+          f"len {c2.length:.3f}, ends {np.round(list(c2.start_point()), 3).tolist()} {np.round(list(c2.end_point()), 3).tolist()}")
+    return c1, c2
+
+
+def bell_parts_extra():
+    """[(名前, 形)]: ベルスクリュー、ベルの補強板、支柱座と支柱。"""
+    from shape_cache import cached, fingerprint
+
+    M, bell, branch = _bell_inputs()
+    screw = bellscrew(M)
+    Mk = np.round(np.asarray(M, float), 9).tolist()
+    with model202611():
+        import bell_body_plate as BBP
+        import bell_stay_seat as BSS
+
+        plate = cached("horner_bell_body_plate", [Mk, fingerprint(bell)], ROOT / "cad/model202611/bell_assy/ocp/bell_body_plate.py",
+                       lambda: BBP.build_plate(M, bell))
+        key = [Mk] + [fingerprint(x) for x in (bell, screw, branch)]
+        src = ROOT / "cad/model202611/bell_assy/ocp/bell_stay_seat.py"
+        BSS.c1_c2 = c1_c2_design_y  # C2 の範囲を設計の y で取る
+        try:
+            seat = cached("horner_bell_stay_seat", key + ["c2 design y"], src, lambda: BSS.build(M, branch, bell, screw))
+            out = [("bell_stay_seat", seat[0]), ("seat_stay", seat[4])]
+        except ValueError as e:
+            # 2026-12-21: horner の 1番管はベル芯線の平面の中で座の高さの範囲に来ないので、Dahlia の支柱の作り方(C2)が使えない。座だけ出す
+            print(f"stay seat: stay not built ({e}); seat only")
+
+            def seat_only():
+                P, n, v, u, _, _, _, bface = BSS.seat_frame(M, bell)
+                return BSS.build_seat(bface, P, n, v, u)
+
+            out = [("bell_stay_seat", cached("horner_bell_stay_seat_only", key, src, seat_only))]
+    return [("bellscrew", screw), ("bell_body_plate", plate)] + out + [branch1_ferrule(branch)]
+
+
+def branch1_ferrule(branch):
+    """1番管と 1番管補助管(への字の管)の継ぎ目の桂(2026-12-21 ユーザー指示「1番管とその補助管のつなぎ目にも桂」)。L8、幅の中央を継ぎ目に。
+    1番管の端の外径が桂の内径 12.8 より太ければ、内径をその外径に広げる(model202611 の WIDE_BORE と同じ)。"""
+    from build123d import Align, Cylinder, Location, Plane, Vector
+
+    import valve_layout as VL
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+
+    (_, _, _, p3), d = VL.he_tube_path()
+    p, t = np.array(p3), np.array(d)
+    # 1番管の端の円は B スプラインなので、閉じた辺のうち外形の箱の中心が継ぎ目にあるものの周長から半径を出す
+    rs = [e.length / (2 * np.pi) for e in branch.edges() if e.is_closed and np.linalg.norm(np.array(tuple(e.bounding_box().center())) - p) < 0.05]
+    r = max(rs) if rs else FE.ID / 2
+    L = VL.VALVE_FERRULE_L
+    g = FE.ferrule(L)
+    if r > FE.ID / 2 + 1e-6:
+        g = g - Cylinder(r, L, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    print(f"branch 1 ferrule: joint {np.round(p, 3).tolist()}, branch 1 end OD {2 * r:.3f} ({len(rs)} circles), ferrule ID {max(2 * r, FE.ID):.3f}")
+    return ("ferrule_branch1_he_tube", Location(Plane(origin=Vector(*(p - L / 2 * t)), z_dir=Vector(*t))) * g)
+
+
+def mouthpipe_parts_extra():
+    """[(名前, 形)]: 吹込管の補強管、吹込桂、補強座。"""
+    from build123d import Axis, Compound, Keep, Location, Plane, Polyline, Vector, Wire, make_face, revolve, split
+    from shape_cache import cached
+
+    import mouthpipe as HMP
+
+    w = HMP.centerline()
+    P = np.array([[v.X, v.Y, v.Z] for v in w.vertices()] + [[q.X, q.Y, q.Z] for q in (w.position_at(t) for t in np.linspace(0, 1, 41))])
+    with model202611():
+        import ferrule as FE
+        import mouthpipe_plate as MPL
+        import mouthpipe_sleeve as MS
+        import mouthpipe_try as MT
+
+        from claude_cad.vss import variable_pipe_law
+
+        # 補強管と吹込桂(mouthpipe_sleeve.hook と同じ)
+        if w.edges()[-1].length < MS.SLEEVE_L:
+            raise ValueError(f"entry straight {w.edges()[-1].length:.3f} is shorter than the sleeve {MS.SLEEVE_L}")
+        q, t = w.position_at(1.0), w.tangent_at(1.0)
+        t = Vector(t.X, t.Y, t.Z).normalized()
+        d0, d1, _, _ = MS.sleeve_dims()
+        SL, SW = MS.SLEEVE_L, MS.SLEEVE_WALL
+        sec = Polyline((d0 / 2, 0, 0), (d1 / 2, 0, SL), (d1 / 2 + SW, 0, SL), (d0 / 2 + SW, 0, 0), close=True)
+        loc = Location(Plane(origin=Vector(q), z_dir=-t))
+        sleeve = loc * revolve(make_face(sec), axis=Axis.Z)
+        ro = lambda z: (d0 + (d1 - d0) * z / SL) / 2 + SW  # noqa: E731
+        R, zb, bw, bh = MS.RCV_OD / 2, FE.BEAD_OFFSET, FE.BEAD_W / 2, FE.BEAD_H
+        rsec = Polyline((ro(0), 0, 0), (R, 0, 0), (R, 0, zb - bw), (R - bh, 0, zb), (R, 0, zb + bw), (R, 0, MS.RCV_L), (ro(MS.RCV_L), 0, MS.RCV_L), close=True)
+        rcv = loc * revolve(make_face(rsec), axis=Axis.Z)
+
+        # 補強座(mouthpipe_plate.hook と同じ作り、範囲は horner の芯線の沿う区間から)
+        L = [e.length for e in w.edges()]  # thick straight, join, follow, entry
+        Ltot = w.length
+        s1 = L[0] + L[1] + L[2] + END_PAST_FOLLOW
+        s0 = s1 - PLATE_LEN
+        nrm = np.linalg.svd(P - P.mean(axis=0))[2][2]
+        nrm = nrm if nrm[2] > 0 else -nrm
+        org = P.mean(axis=0)
+        segs = MPL.sub_edges(w, s0, s1)
+
+        def build():
+            walls = []
+            for sa, e in segs:
+                ss = np.linspace(0.0, e.length, MPL.N_SEC)
+                od = MT.bore(Ltot - (sa + ss)) + 2 * MT.WALL_MP
+                kw = {} if e.geom_type.name == "LINE" else {"binormal": tuple(float(x) for x in nrm)}
+                inner, _ = variable_pipe_law(Wire([e]), ss, od, solid=True, **kw)
+                outer, _ = variable_pipe_law(Wire([e]), ss, od + 2 * MPL.PLATE_T, solid=True, **kw)
+                half = split(outer - inner, bisect_by=Plane(origin=Vector(*org), z_dir=Vector(*nrm)), keep=Keep.TOP)
+                walls += list(half.solids())
+            plate = Compound(walls)
+            q0v, t0v = w.position_at(s0 / Ltot), w.tangent_at(s0 / Ltot)
+            t0 = np.array([t0v.X, t0v.Y, t0v.Z]) / t0v.length
+            t0 = t0 - (t0 @ nrm) * nrm
+            t0 /= np.linalg.norm(t0)
+            ri0 = float(MT.bore(Ltot - s0)) / 2 + MT.WALL_MP
+            A = np.array([q0v.X, q0v.Y, q0v.Z]) + ri0 * nrm
+            th = np.deg2rad(MPL.BEVEL_DEG)
+            pn = np.cross(np.cross(t0, nrm), np.cos(th) * t0 - np.sin(th) * nrm)
+            if pn @ (30.0 * t0) < 0:
+                pn = -pn
+            cut = Plane(origin=Vector(*A), z_dir=Vector(*pn))
+            return Compound([s for x in plate.solids() for s in split(x, bisect_by=cut, keep=Keep.TOP).solids()])
+
+        key = [np.round(P, 9).tolist(), round(Ltot, 9), round(s0, 9), round(s1, 9), MPL.PLATE_T, MPL.BEVEL_DEG, MT.WALL_MP, MPL.N_SEC]
+        plate = cached("horner_mouthpipe_plate", key, __file__, build)
+    print(f"mouthpipe plate: centerline {s0:.3f} -> {s1:.3f} from the thick end (follow {L[0] + L[1]:.3f} .. {L[0] + L[1] + L[2]:.3f}); "
+          f"sleeve {SL:g} on the entry straight {L[3]:.3f}")
+    return [("mouthpipe_sleeve", sleeve), ("mouthpipe_receiver_ferrule", rcv), ("mouthpipe_plate", plate)]
+
+
+FINGER_U_DAHLIA = 0.5511  # Dahlia の指掛けの、平面 x = −70 とベル芯線の交点の芯線のパラメータ
+
+
+def finger_hook():
+    """[(名前, 形)]: 小指掛け(2026-12-21 ユーザー指示「小指掛けも作成」)。cad/basic_parts/ocp/finger_hook_on_assy.hook をそのまま
+    (a103 の _b_finger_hook と同じ: 位置は平面 x = LINE_X とベル芯線の交点から決まり、台座はベルの外面に wrap、台は台座で切る)。"""
+    from shape_cache import cached
+
+    M, bell, _ = _bell_inputs()
+
+    def build():
+        with model202611():
+            sys.path.insert(0, str(ROOT / "cad/basic_parts/ocp"))
+            import finger_hook_on_assy as FHA
+
+            # horner はベルを 30° 回すので、平面 x = LINE_X とベル芯線が 2 か所(u 0.175 と 0.591)で交わる。Dahlia の交点(u 0.551、1 か所)に
+            # 近い方を使う(2026-12-21)
+            orig = FHA.bell_point
+            FHA.bell_point = lambda M_, xh: [min(orig(M_, xh), key=lambda r: abs(r[0] - FINGER_U_DAHLIA))]
+            _, shapes, names, _ = FHA.hook(M, None, [("bell03_bell_wall", bell)], plate=False)
+        return dict(zip(names, shapes))
+
+    return list(cached("horner_finger_hook", [np.round(np.asarray(M, float), 9).tolist()], ROOT / "cad/basic_parts/ocp/finger_hook_on_assy.py", build).items())
+
+
+# 吹込管の支柱のベル側の線を切る y(ワールド)。Dahlia は y ≥ −10(ワールド)で切る。ベルの回転(Dahlia 15°、horner 30°)に合わせ、Dahlia の切る点
+# (155.044, −10.012, 55.837)をベルの設計の座標 (316.236, 270.962, 0) に戻して horner の置き方で移した点 (142.073, 52.014, 53.392) の y
+# (2026-12-21 ユーザー指示「ベルにつく範囲をベルの回転に合わせて相対的に変更。もっと Y を上げる。全体として V 字型に、吹込管につく部分とベルにつく部分の長さがほぼ均等に」)
+STAY_BELL_Y_MIN = 52.014
+
+
+def mouthpipe_stay(mp):
+    """[(名前, 形)]: 吹込管(補強管)とベルの間の支柱(2026-12-21 ユーザー指示「吹込管とベルの間の支柱も作成」)。
+    model202611 の mouthpipe_stay.build(M, 部品, ベル)をそのまま。mp: mouthpipe_parts_extra() と吹込管(mouthpipe.parts())の (名前, 形)。"""
+    from shape_cache import cached, fingerprint
+
+    M, bell, _ = _bell_inputs()
+    d = dict(mp)
+    with model202611():
+        import mouthpipe_stay as MPS
+
+        MPS.BELL_Y_MIN = STAY_BELL_Y_MIN
+        key = [STAY_BELL_Y_MIN] + [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in [bell] + [d[k] for k in MPS.STAY_INPUTS]]
+        stay, _ = cached("horner_mouthpipe_stay", key, ROOT / "cad/model202611/body_assy/mouthpipe/ocp/mouthpipe_stay.py", lambda: MPS.build(M, d, bell))
+    return [("mouthpipe_stay", stay)]
+
+
+def parts():
+    import mouthpipe as HMP
+
+    mp = mouthpipe_parts_extra()
+    out = bell_parts_extra() + mp + finger_hook()
+    try:
+        out += mouthpipe_stay(mp + HMP.parts())
+    except Exception as e:  # まだ horner の置き方に合っていなければ、支柱だけ出さない
+        print(f"mouthpipe stay: not built ({type(e).__name__}: {e})")
+    return out

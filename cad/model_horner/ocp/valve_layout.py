@@ -361,6 +361,42 @@ def lever_bases() -> dict:
     return out
 
 
+# 植込組立の桂(2026-12-21 ユーザー指示「植込周りレベルでの桂も付けて」「V3 の C 字枝管とその先の直管、V4 の C 字枝管とその先の F 管 4 との接続部の桂も」):
+# L8、飾り線は両側、幅の中央を継ぎ目に(model202611 の valve12_ferrules・a103 と同じ)。継ぎ目は、植込の枝管と管の端の円(外径 12.8)の中心が一致する所
+# (scratch joints.py で求めた。第 1・2、第 2・3 の F の階はレバー支持台の桂 LEVER_JOINTS、F 管 1・2 の継ぎ目は f_detour_ferrule_1 があるので除く)。名前 → (点, 管軸)
+VALVE_FERRULE_L = 8
+VALVE_FERRULE_JOINTS = {
+    "v23_B": ((-17.5, 10.0, 34.0), (1.0, 0.0, 0.0)),
+    "v12_B": ((17.5, 10.0, 34.0), (1.0, 0.0, 0.0)),
+    "v1_j_tube": ((52.5, 10.0, 34.0), (1.0, 0.0, 0.0)),
+    "v1_f_tube_3": ((52.5, 10.0, 17.0), (1.0, 0.0, 0.0)),
+    "v3c_straight": ((-32.798939, 26.941074, 34.0), (1.0, 0.0, 0.0)),
+    "v3_f_tube_2": ((-47.374369, 12.374369, 17.0), (-0.707107, 0.707107, 0.0)),
+    "v4_straight": ((52.5, 26.941074, 34.0), (1.0, 0.0, 0.0)),
+    "v4c_f_tube_4": ((72.201061, 63.882149, 51.0), (1.0, 0.0, 0.0)),
+    "v4_he_tube": ((57.625631, 49.315443, 34.0), (-0.707107, 0.707107, 0.0)),
+    "v4_main_aux": ((58.621142, 19.356014, 55.211064), (0.0, -0.827494, 0.561475)),
+    "v4_j_tube": ((87.5, 26.941074, 51.0), (1.0, 0.0, 0.0)),
+}
+
+
+def valve_ferrules() -> dict:
+    """{名前: 形}: 植込組立の桂(VALVE_FERRULE_JOINTS)。"""
+    import numpy as np
+    from build123d import Location, Plane, Vector
+
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
+
+    f = FE.ferrule(VALVE_FERRULE_L)
+    out = {}
+    for k, (p, t) in VALVE_FERRULE_JOINTS.items():
+        t = np.array(t) / np.linalg.norm(t)
+        o = np.array(p) - VALVE_FERRULE_L / 2 * t
+        out[f"ferrule_{k}"] = Location(Plane(origin=Vector(*o), z_dir=Vector(*t))) * f
+    return out
+
+
 def lever_holder_location():
     """第 1〜3 のレバーホルダの Location(a103 の levers123_holder_location と同じ: レバー支持台の孔の中心、板の −Z の面の上)。"""
     sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
@@ -440,6 +476,9 @@ def build():
         parts.append(sh)
         names.append(n)
     for n, sh in lever_bases().items():
+        parts.append(sh)
+        names.append(n)
+    for n, sh in valve_ferrules().items():
         parts.append(sh)
         names.append(n)
     return parts, names
