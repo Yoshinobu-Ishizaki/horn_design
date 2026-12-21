@@ -102,8 +102,40 @@ def lever_links(levers=LINK_LEVERS):
     return out
 
 
+def v4_offset():
+    """model202611 の第 4 植込 → horner の第 4 植込の平行移動 (dx, dy, dz)(valve_layout の第 4 の置き方と同じ)。"""
+    import valve_layout as VL
+
+    return (VL.V4_X - VL.V4_X_202611, VL.V4_Y, VL.V4_DZ)
+
+
+def v4_ball_a():
+    """第 4 の回転子側のベアリングの球の中心 A(model202611 の cad/lever の lever4.ball_a を v4_offset だけ動かす。回転子は +REVOLVER123_EXTRA)。"""
+    import lever4 as L4
+
+    return tuple(float(a + o) for a, o in zip(L4.ball_a(), v4_offset()))
+
+
+@part("horner_rotor4")
+def rotor4():
+    """[(名前, 形)]: 第 4 植込のローター・中ブタ・バルブキャップ・回転子(両側に腕)・ストッパーゴム・ストッパー(cad/rotor の rotor_assy.parts の
+    valve4、−90° 回した形)を horner の第 4 の位置へ。回転子側のベアリングの玉も(2026-12-21 ユーザー指示「先に V4 に回転子とベアリングを載せた方が
+    設計しやすいかも?」)。回転子の高さは第 1〜3 と同じ +REVOLVER123_EXTRA(setup)。"""
+    from build123d import Pos
+
+    import bearing as BR
+    import rotor_assy as RA
+
+    d = Pos(*v4_offset())
+    out = [(n, d * sh) for n, sh, _ in RA.parts(["valve4"])]
+    a = v4_ball_a()
+    out.append(("valve4_lever_bearing_ball", Pos(*a) * BR.bearing()))
+    print(f"rotor 4: moved by {v4_offset()}, rotor-side ball A {[round(v, 3) for v in a]}")
+    return out
+
+
 def parts():
-    return rotors() + lever_links()
+    return rotors() + lever_links() + rotor4()
 
 
 setup()

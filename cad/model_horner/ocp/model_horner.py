@@ -102,6 +102,11 @@ def build(pressed: bool = False):
     for n, sh in LVS.parts():
         parts.append(sh)
         names.append(n)
+    import horner_lever4 as HL4  # 第 4 レバーの芯線の、親指板の直線の先の曲線(2026-12-21)
+
+    for n, sh in HL4.parts():
+        parts.append(sh)
+        names.append(n)
     return parts, names
 
 
