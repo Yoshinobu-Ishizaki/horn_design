@@ -650,41 +650,43 @@ def mouthpipe_bb1r_brace(mp_wall):
 # 「a103 と同じ距離感で桂の上に乗せる。但し +Z に立てる」): a103 の _b_lever4_holder(桂の下、上面 = 桂の下端 − 1、背面は桂の中央から開きの側へ −4、
 # 掴み 8 × 8 を桂の外面で切る、内のり 13)を上下に返す: 下の足の下面 = 桂の上端 + LEVER4_HOLDER_LIFT、掴みはそこから下へ。開き(足の先の R4)は +Y。
 LEVER4_HOLDER_GAP = 18.0  # コの字の内のり(Dahlia と同じ 18。2026-12-21 ユーザー指示「コの字の内幅が 13 しかない。18 にする」。最初は a103 の 13)
-LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を桂の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
-LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、桂の中心にそろえる(a103 と同じ)
+LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を乗せる管(前は桂)の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
+LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、乗せる管の軸にそろえる(a103 と同じ)
 LEVER4_GRIP_W = 8.0  # 掴みの正方形の一辺(a103 と同じ 8 × 8)
+LEVER4_HOLDER_X = 35.0  # ホルダの幅(奥行き 8)の中心の x(第 3 → 第 4 の直管の上。2026-12-21 ユーザー指示 0 →「x=35 でした」)
 
 
 @part("horner_lever4_holder")
 def lever4_holder():
-    """[(名前, 形)]: 第 4 レバーホルダ(コの字は cad/lever_holder の lever4_holder、内のり LEVER4_HOLDER_GAP)と、1番管と補助管の継ぎ目の桂を掴む部分を一体に。
-    掴み: 桂の中心の真上の LEVER4_GRIP_W 角を、ホルダの下面から桂の中心の高さまで下へ押し出し、桂の外面(外径 13.6)で切る。"""
+    """[(名前, 形)]: 第 4 レバーホルダ(コの字は cad/lever_holder の lever4_holder、内のり LEVER4_HOLDER_GAP)と、乗せる管を掴む部分を一体に。
+    乗せる管: 第 3 → 第 4 の直管(valve_layout.v3_v4_straight、軸 X、外径 12.8)の x = LEVER4_HOLDER_X(2026-12-21 ユーザー指示
+    「レバー 4 ホルダの位置を V3 → V4 の直管の上に移動」「x = 35 を幅の中心に」。前は 1番管と補助管の継ぎ目の桂の上)。
+    掴み: 管の軸の真上の LEVER4_GRIP_W 角を、ホルダの下面から管の軸の高さまで下へ押し出し、管の外面で切る。"""
     from build123d import Align, Box, Cylinder, Location, Plane, Vector
 
     import valve_layout as VL
 
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
-    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
-    import ferrule as FE
     import lever4_holder as L4H
+    from knuckle import OD
 
-    (_, _, _, p3), d = VL.he_tube_path()
-    c, t = np.array(p3, float), np.array(d, float) / np.linalg.norm(d)  # 桂の中心(継ぎ目)と管軸(水平)
-    z_bot = c[2] + FE.OD / 2 + LEVER4_HOLDER_LIFT  # 下の足の下面
+    a = np.array(VL.c_knuckle_exit(-VL.PITCH, 0.0, 34.0), float)  # 直管の始まり(第 3 の C 字の出口)。軸は +X
+    c, t, r = np.array([LEVER4_HOLDER_X, a[1], a[2]]), np.array([1.0, 0.0, 0.0]), OD / 2
+    z_bot = c[2] + r + LEVER4_HOLDER_LIFT  # 下の足の下面
     zc = z_bot + L4H.T + LEVER4_HOLDER_GAP / 2  # 溝の中央
-    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK, zc])  # 単品の y = 0(背面)、奥行きの中央を桂の中心の x に
+    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder(LEVER4_HOLDER_GAP)
     hgt = z_bot - c[2]
     blk = Location(Plane(origin=Vector(c[0], c[1], c[2]), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * Box(
         LEVER4_GRIP_W, LEVER4_GRIP_W, hgt, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    cyl = Location(Plane(origin=Vector(*(c - 20.0 * t)), z_dir=Vector(*t))) * Cylinder(FE.OD / 2, 40.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    cyl = Location(Plane(origin=Vector(*(c - 20.0 * t)), z_dir=Vector(*t))) * Cylinder(r, 40.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
     g = blk - cyl
     out = h + g
     out = out.solids()[0] if len(out.solids()) == 1 else out
     pv = o + np.array([0.0, L4H.HEIGHT, 0.0])
-    print(f"lever 4 holder: on the branch 1 ferrule {np.round(c, 3).tolist()} (top z {c[2] + FE.OD / 2:.3f}), bottom face z {z_bot:.3f}, groove centre z {zc:.3f} "
+    print(f"lever 4 holder: on the V3-V4 straight at {np.round(c, 3).tolist()} (top z {c[2] + r:.3f}), bottom face z {z_bot:.3f}, groove centre z {zc:.3f} "
           f"(gap {LEVER4_HOLDER_GAP:g}), back face y {o[1]:.3f}, opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); grip {LEVER4_GRIP_W:g} square "
-          f"from z {z_bot:.3f} down, cut by the ferrule; {len(out.solids())} solid(s), valid {out.is_valid}")
+          f"from z {z_bot:.3f} down, cut by the tube; {len(out.solids())} solid(s), valid {out.is_valid}")
     return [("lever4_holder", out)]
 
 
