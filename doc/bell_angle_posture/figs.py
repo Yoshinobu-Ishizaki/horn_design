@@ -266,19 +266,24 @@ def instrument() -> None:
         ref = Rm @ np.array([0.0, 1.0])  # 回転角 0° のときの直管部の向き(バルブ部に固定。バルブ部と一緒に回って見える)
         bd = Rm @ proj(d)
         bd = bd / np.linalg.norm(bd)
-        L = 420.0
-        ax.plot(*np.array([rim - ref * 60, rim + ref * L]).T, "--", color="0.25", lw=1.2)
-        ax.plot(*np.array([rim - bd * 60, rim + bd * L]).T, "-", color="#b03020", lw=1.6)
+        # 基準の向きの線は第 2 レバーの中央を通す(2026-12-21 ユーザー指示)。ベルの直管部の向きを第 2 レバーへ平行に移し、そこに角度の弧
+        lv2 = np.concatenate([WD._verts(sh["lever2"]), WD._verts(sh["lever2_finger_plate"])])
+        c2 = rot(proj(0.5 * (lv2.min(0) + lv2.max(0))))
+        ax.plot(*np.array([c2 - ref * 330, c2 + ref * 110]).T, "--", color="0.25", lw=1.2)
+        ax.plot(*np.array([rim - bd * 60, rim + bd * 330]).T, "-", color="#b03020", lw=1.6)
+        ax.plot(*np.array([c2 - bd * 330, c2 + bd * 110]).T, ":", color="#b03020", lw=1.2)  # ベルの直管部の向きを第 2 レバーへ平行に移したもの
         ax.plot(*rim, "o", color="#b03020", ms=5)
+        ax.plot(*c2, "o", color="0.25", ms=4)
         ax.plot(0, 0, "ko", ms=4)
-        t0 = np.degrees(np.arctan2(ref[1], ref[0]))
-        t1 = np.degrees(np.arctan2(bd[1], bd[0]))
+        t0 = np.degrees(np.arctan2(-ref[1], -ref[0]))
+        t1 = np.degrees(np.arctan2(-bd[1], -bd[0]))
         lo, hi = min(t0, t1), max(t0, t1)
-        R = 0.6 * L
-        ax.add_patch(Arc(rim, 2 * R, 2 * R, theta1=lo, theta2=hi, color="#b03020", lw=1.5))
+        R = 230.0
+        ax.add_patch(Arc(c2, 2 * R, 2 * R, theta1=lo, theta2=hi, color="#b03020", lw=1.5))
         mid = np.radians((lo + hi) / 2)
-        ax.text(*(rim + (R + 24) * np.array([np.cos(mid), np.sin(mid)])), f"{ang:.0f}°", color="#b03020", fontsize=14,
+        ax.text(*(c2 + (R + 26) * np.array([np.cos(mid), np.sin(mid)])), f"{ang:.0f}°", color="#b03020", fontsize=14,
                 ha="center", va="center")
+        ax.text(*(c2 + np.array([10, 6])), "第 2 レバー", fontsize=8, color="0.25")
         ax.text(6, 8, "回転の中心", fontsize=8)
         ax.text(*(rim + np.array([10, -22])), "リムの中心", fontsize=8, color="#b03020")
         ax.set_title(f"ベルの回転角 {ang:.0f}°", fontsize=12)
@@ -288,10 +293,83 @@ def instrument() -> None:
         ax.set_xticks([])
         ax.set_yticks([])
     fig.text(0.5, 0.01, "-Z の側から見た図。吹込管の軸を横(マウスピースを左)にそろえた。黄: ベル・吹込管・マウスピース(3 つで同じ)。"
-             "灰色: バルブ部とレバー。灰色の破線: バルブ部に固定した基準の向き(回転角 0° の直管部)。赤の線: ベルの直管部の向き。",
+             "\n灰色: バルブ部とレバー。灰色の破線: 第 2 レバーの中央を通る、バルブ部に固定した基準の向き(回転角 0° の直管部の向き)。赤の線: ベルの直管部の向き(点線はそれを第 2 レバーへ平行に移したもの)。",
              ha="center", fontsize=9)
-    fig.tight_layout(rect=(0, 0.04, 1, 0.97))
+    fig.tight_layout(rect=(0, 0.06, 1, 0.97))
     fig.savefig(FIG / "bell_angles.png", dpi=90)
+    plt.close(fig)
+
+
+def joints() -> None:
+    """負担の点数の各項が、人体モデルのどの動きかを示す図。灰色 = 0°(楽な角度の基準)、肌色 = 正の向き、青 = 負の向き。"""
+    A = MK.Arm
+    base = MK.STANDING
+    elb90 = dict(elbow=90.0)
+
+    def arm(**kw):
+        return replace(base, arm_r=A(**{**dict(flex=0.0, abd=5.0, rot=0.0, elbow=5.0, pro=0.0), **kw}))
+
+    def hand(flex=0.0, dev=0.0, **kw):
+        p = arm(**kw)
+        return replace(p, arm_r=replace(p.arm_r, hand=replace(p.arm_r.hand, flex=flex, dev=dev)))
+
+    side, front, top = (0, 0), (0, 90), (90, -90)
+    sh = np.array([179.0, 0.0, 1345.0])  # 立ち姿勢の右肩
+    wr = np.array([204.0, 238.0, 1062.0])  # 肘 90° のときの右手首
+    panels = [
+        ("肩の屈曲", "正: 腕を前へ上げる / 負: 後ろへ引く。横から", arm(), arm(flex=60), arm(flex=-30), side, sh + [0, 100, -220], 380, False),
+        ("肩の外転", "正: 腕を横へ上げる。前から", arm(abd=5), arm(abd=60), None, front, sh + [120, 0, -220], 380, False),
+        ("肩の回旋", "正: 内旋(前腕が体の前を内側へ) / 負: 外旋。肘 90° で上から", arm(**elb90), arm(rot=45, **elb90), arm(rot=-35, **elb90), top,
+         np.array([120.0, 120.0, 1062.0]), 300, False),
+        ("肘の内角", "上腕と前腕のなす角。90° が楽(直角)。横から", arm(), arm(elbow=90), None, side, np.array([190.0, 100.0, 1130.0]), 330, False),
+        ("前腕の回内・回外", "正: 回内(手のひらが下へ) / 負: 回外(上へ)。肘 90° で前から(手の先の側)", arm(**elb90), arm(pro=60, **elb90),
+         arm(pro=-60, **elb90), (12, 90), wr + [0, 40, 0], 190, "spread"),
+        ("手首の屈曲・背屈", "正: 屈曲(手のひらの側へ) / 負: 背屈(甲の側へ)。肘 90° で上から", hand(**elb90), hand(flex=50, **elb90),
+         hand(flex=-50, **elb90), top, wr + [-20, 60, 0], 150, "arm"),
+        ("手首の尺屈・橈屈", "正: 尺屈(小指の側へ) / 負: 橈屈(親指の側へ)。肘 90° で横から", hand(**elb90), hand(dev=25, **elb90),
+         hand(dev=-20, **elb90), side, wr + [0, 60, -10], 150, "arm"),
+        ("胴の回旋・首の回旋", "正: 左肩が前、右肩が後ろ。頭は首で打ち消して前向き。上から", base, replace(base, twist=30), None, top,
+         np.array([0.0, 0.0, 1300.0]), 230, "whole"),
+    ]
+    light = np.array([0.3, -0.5, 0.8]) / np.linalg.norm([0.3, -0.5, 0.8])
+    fig = plt.figure(figsize=(16, 8.8))
+    for k, (ttl, sub, p0, p1, p2, (el, az), c, R, whole) in enumerate(panels):
+        ax = fig.add_subplot(2, 4, k + 1, projection="3d", proj_type="ortho")
+        for pose, col, alpha in ((p0, (0.75, 0.75, 0.75), 0.35), (p2, (0.45, 0.6, 0.9), 0.75), (p1, (0.91, 0.72, 0.55), 0.95)):
+            if pose is None:
+                continue
+            parts = MK.build_manikin(pose)
+            if whole == "whole":
+                keys = [n for n in parts if not n.startswith(("leg", "pelvis"))]
+            elif whole == "spread":
+                keys = ["forearm_r", "hand_r"]
+            elif whole == "arm" or pose is not p1:
+                keys = ["upper_arm_r", "forearm_r", "hand_r"]
+            else:
+                keys = ["torso", "neck", "head", "upper_arm_r", "forearm_r", "hand_r"]
+            T = np.concatenate([_tris(parts[n], 3.0) for n in keys])
+            if whole == "spread":  # 前腕の回内・回外: 3 つを横に並べる(前から見て重ならないように)
+                off = {id(p0): 0.0, id(p1): -120.0, id(p2): 120.0}[id(pose)]
+                T = T + np.array([off, 0.0, 0.0])
+                lab = {id(p0): "0°", id(p1): "回内 +60°", id(p2): "回外 -60°"}[id(pose)]
+                ax.text(wr[0] + off, wr[1] + 200, wr[2] - 90, lab, fontsize=8, ha="center")
+            if whole == "whole":  # 胴の回旋: 両肩を結ぶ線
+                a, b = MK.arm_marks_np(pose, 1)["shoulder"], MK.arm_marks_np(pose, -1)["shoulder"]
+                ax.plot([a[0], b[0]], [a[1], b[1]], [1560, 1560], "-", color=np.array(col) * 0.6, lw=3, zorder=10)
+            n_ = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+            n_ /= np.linalg.norm(n_, axis=1)[:, None] + 1e-9
+            shd = 0.45 + 0.55 * np.abs(n_ @ light)
+            ax.add_collection3d(Poly3DCollection(T, facecolors=np.array(col)[None, :] * shd[:, None], edgecolor="none", alpha=alpha))
+        ax.set_xlim(c[0] - R, c[0] + R)
+        ax.set_ylim(c[1] - R, c[1] + R)
+        ax.set_zlim(c[2] - R, c[2] + R)
+        ax.set_box_aspect((1, 1, 1))
+        ax.view_init(el, az)
+        ax.set_axis_off()
+        ax.set_title(f"{ttl}\n{sub}", fontsize=9)
+    fig.text(0.5, 0.01, "右腕で示す。灰色: 0°(基準)、肌色: 正の向き、青: 負の向き。体は +Y を向き、右手側が +X。", ha="center", fontsize=10)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(FIG / "joints.png", dpi=80)
     plt.close(fig)
 
 
@@ -353,6 +431,7 @@ def main() -> None:
     if "--no-views" not in sys.argv:
         views(data)
     instrument()
+    joints()
 
 
 if __name__ == "__main__":
