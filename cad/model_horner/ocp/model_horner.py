@@ -2,6 +2,7 @@
 
 総組立のレベルの部品:
 - 第 1〜3 のレバーホルダ(2026-12-20。cad/lever_holder、置き方は model_a103 と同じ: レバー支持台の孔に合わせる)。第 4 用はまだない。
+- 第 1 植込の回転子まわりと、第 1 レバーのベアリング・連絡棒(2026-12-21。levers.py、a103 と同じ作り)。
 - 第 1 レバー・指板・鍵管(2026-12-20。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
 
     uv run python cad/model_horner/ocp/model_horner.py
@@ -96,6 +97,11 @@ def build(pressed: bool = False):
     for n, sh in lever_parts(hloc):
         parts.append(press(sh, hloc) if pressed else sh)
         names.append(n)
+    import levers as LVS  # 第 1 植込の回転子まわり、第 1 レバーのベアリング・連絡棒(2026-12-21。押した姿勢は未対応)
+
+    for n, sh in LVS.parts():
+        parts.append(sh)
+        names.append(n)
     return parts, names
 
 
@@ -108,5 +114,7 @@ def main():
     show(*parts, names=names, reset_camera=Camera.KEEP)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__":  # モジュール名をそろえる(__main__ のままだと shape_cache の依存の名前が変わる。speedup.md の 1)
+    import model_horner
+
+    model_horner.main()
