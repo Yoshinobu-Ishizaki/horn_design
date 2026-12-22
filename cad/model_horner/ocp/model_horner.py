@@ -102,9 +102,11 @@ def build(pressed: bool = False):
     for n, sh in LVS.parts():
         parts.append(sh)
         names.append(n)
-    import horner_lever4 as HL4  # 第 4 レバーの芯線の、親指板の直線の先の曲線(2026-12-21)
+    # 第 4 レバーの芯線の曲線(horner_lever4、2026-12-21)は表示の計算から外した(2026-12-22 ユーザー指示「レバーの曲線を計算から切り離す」)。
+    # ホルダ・第 4 の向きを変えるたびに曲線を解き直して 5〜8 分かかるため。曲線は第 4 の Z 反転に合わせて作り直す(TODO.md)。
+    import horner_lever4 as HL4  # 代わりに、ホルダの溝の高さから親指板へ L 字に下がる芯線(2026-12-22、計算は軽い)
 
-    for n, sh in HL4.parts():
+    for n, sh in HL4.l_parts() + HL4.l_solids():  # 芯線と、鍵管・φ4 の丸棒(2026-12-22)
         parts.append(sh)
         names.append(n)
     return parts, names

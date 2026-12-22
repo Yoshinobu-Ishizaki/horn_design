@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "src"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from shape_cache import memo  # noqa: E402
+from shape_cache import memo, part  # noqa: E402
 
 END_XY = (70.0, 10.0)  # 曲線の終わりの XY(レバー側の玉の中心の真下)
 PASS = 2.5  # ホルダの軸からの最近接距離(XY)
@@ -202,3 +203,148 @@ def parts():
     print(f"lever 4 curve: energy {info['energy']:.5f}, pass {info['min_pass']:.3f} at theta {info['theta_deg']:.2f} deg (t {info['t_q']:.3f}), "
           f"a {info['a']:.3f}, b {info['b']:.3f}, straight {info['line_l']:.3f}, end dir {info['end_dir_deg']:.2f} deg, aux tube gap {info['he_gap']:.3f}, {info['message']}")
     return [("lever4_centerline", w)]
+
+
+# L 字の曲線(2026-12-22 ユーザー指示「4 ホルダの中間の高さから 4 レバー指板の部分まで +X 側から見て L 字に下がる曲線でつないでみて」):
+# 親指板の直線の端 S(z 40)から、直線の向き u の鉛直面で半径 L_R の円弧で真下へ曲げ、鉛直の直線で下がり、半径 L_R の円弧で水平に戻して
+# ホルダの軸(fittings.lever4_holder_axis)の、溝の中央の高さの点 H へ水平の直線。+X から見ると、鉛直の線と水平の線の L 字(角は R L_R)。
+# 下の円弧と水平の直線は、鉛直の直線の下端から H へ向かう鉛直面の中。上の SLSQP の曲線(solve)とは別で、表示の計算は軽い。
+L_R = 8.0  # 2 つの曲げの半径(芯線)。Bezier 1 本で L 字にすると角の最小 R が 2〜3 になるため、円弧でつなぐ
+L_PLATE = 10.0  # 親指板の直線の長さ(先端はそのまま、S を +Y 側へ)。18 → 10(2026-12-22 ユーザー指示「曲がっている部分が 1 番管補助管に刺さっているので
+# Y を + 側に動かす。指板直線が短くなって良い」: 補助管は y 60.173・z 34 を −X へ、外径 12.8 で面は y 66.573 まで。鉛直の直線の y は S の y − 8·0.906 = 70.82、
+# 丸棒(φ4)の面は y 68.82 で、補助管の面から約 2.2。18 のときは鉛直の直線が y 63.57 で補助管を貫いていた)
+
+
+# 倒した L 字(2026-12-22 ユーザー指示「ホルダから出る直線を (48.5, 58.5) を通るように変更」→「edge1, 2 を edge0 を軸にして回転して +X 側に倒し、
+# その edge2 の末端とホルダ軸を結ぶようにしては?」): edge0 = 親指板の直線、edge1 = 上の円弧、edge2 = 下がる直線、edge3 = 下の円弧、edge4 = ホルダへの水平な直線。
+# edge1・2 を edge0 の軸(親指板の直線)まわりに +X 側へ L_TILT 度倒す(edge2 は真下から +X 側へ傾く)。edge2 の末端から半径 L_R の円弧(edge2 の向きと
+# 水平な向き −w を含む平面)で水平に戻し、ホルダの軸 H から L_THROUGH を通る直線(向き w)の上、z = 溝の中央に下りる。倒す角度と edge2 の長さは、
+# この 2 つの条件(z と直線の上)で解く(l_tilt)。z 40 で横に振る案は曲げ半径が 1〜2 にしかならず、やめた
+L_THROUGH = (48.5, 58.5)  # ホルダから出る直線が通る点(XY)
+
+
+def _l_frame():
+    """(tip, u, S, H, w): 親指板の直線の先端と向き、edge0 の終わり S、ホルダの軸の点 H(溝の中央)、ホルダから L_THROUGH への水平な向き w。"""
+    import fittings as FT
+
+    tip, s = (np.array(q, float) + np.array(FT.LEVER1_SHIFT_DAHLIA) for q in FT.LEVER4_LINE_DAHLIA)
+    u = (s - tip) / np.linalg.norm(s - tip)
+    h = np.array(FT.lever4_holder_axis(), float)
+    w = np.array([L_THROUGH[0] - h[0], L_THROUGH[1] - h[1], 0.0])
+    return tip, u, tip + L_PLATE * u, h, w / np.linalg.norm(w)
+
+
+def _l_geo(th, l2, u, s, w):
+    """倒す角度 th(rad)・edge2 の長さ l2 での (t1, c1, e1, q, n2, phi, e3): edge2 の向き、上の円弧の中心・終わり、edge2 の末端、下の円弧の中心の向き・角度・終わり。"""
+    z = np.array([0.0, 0.0, 1.0])
+    m = -np.cross(u, z)  # 水平で u に直交する +X 側の向き
+    t1 = -math.cos(th) * z + math.sin(th) * m
+    c1 = s + L_R * t1
+    e1 = c1 + L_R * u
+    q = e1 + l2 * t1
+    cphi = float(t1 @ -w)
+    phi = math.acos(max(-1.0, min(1.0, cphi)))
+    n2 = -w - cphi * t1
+    n2 /= np.linalg.norm(n2)
+    e3 = q + L_R * (math.sin(phi) * t1 + (1 - math.cos(phi)) * n2)
+    return t1, c1, e1, q, n2, phi, e3
+
+
+@memo("horner_lever4_tilt")
+def l_tilt():
+    """(倒す角度 rad, edge2 の長さ): 下の円弧の終わりが z = H の z で、H から w の向きの直線の上に来る解(fsolve)。"""
+    from scipy.optimize import fsolve
+
+    _, u, s, h, w = _l_frame()
+
+    def f(x):
+        e3 = _l_geo(x[0], x[1], u, s, w)[-1]
+        d = e3[:2] - h[:2]
+        return [e3[2] - h[2], d[0] * w[1] - d[1] * w[0]]
+
+    x, _, ok, msg = fsolve(f, [0.4, 10.0], full_output=True)
+    assert ok == 1 and x[1] > 0, msg
+    return float(x[0]), float(x[1])
+
+
+# 分岐(2026-12-22 ユーザー指示「L 字で −Z に出したカーブはやめる。代わりに 1 つめのカーブの根本の直線部から直接 −Z 側に分岐した直線を生やす。y = 60 から」):
+# ホルダへ向かう水平な直線(z は溝の中央)の上の y = BRANCH_Y の点から、真下(−Z)へ z BRANCH_END_Z まで。末端の z は前の線と同じ −3.5。
+# 倒した L 字では水平な直線が y 58.623 から始まるので、y 60 は下の円弧の上になる → 直線の上の L_THROUGH の点(y 58.5)に移した
+BRANCH_Y = L_THROUGH[1]
+BRANCH_END_Z = -3.5
+
+
+def l_curve():
+    """(Wire, 分岐の Wire, 情報): edge0 親指板の直線(先端 → S)、edge1 上の円弧、edge2 倒した直線、edge3 下の円弧、edge4 ホルダの軸 H への水平な直線と、
+    水平な直線の y = BRANCH_Y から −Z への分岐。"""
+    from build123d import Line, ThreePointArc, Wire
+
+    tip, u, s, h, w = _l_frame()
+    th, l2 = l_tilt()
+    t1, c1, e1, q, n2, phi, e3 = _l_geo(th, l2, u, s, w)
+    c2 = q + L_R * n2
+    r = math.sqrt(0.5)
+    mid2 = c2 + L_R * (math.sin(phi / 2) * t1 - math.cos(phi / 2) * n2)  # 下の円弧の中点
+
+    def T(v):
+        return tuple(map(float, v))
+
+    w_ = Wire([
+        Line(T(tip), T(s)),
+        ThreePointArc(T(s), T(c1 + L_R * (r * u - r * t1)), T(e1)),
+        Line(T(e1), T(q)),
+        ThreePointArc(T(q), T(mid2), T(e3)),
+        Line(T(e3), T(h)),
+    ])
+    assert h[1] < BRANCH_Y < e3[1], (h, e3)  # 分岐の点は水平な直線の上
+    b0 = e3 + (BRANCH_Y - e3[1]) / (h[1] - e3[1]) * (h - e3)
+    b1 = np.array([b0[0], b0[1], BRANCH_END_Z])
+    branch = Wire([Line(T(b0), T(b1))])
+    info = {"plate": L_PLATE, "S": s, "H": h, "tilt": math.degrees(th), "edge2": l2, "e1": e1, "q": q, "e3": e3, "phi": math.degrees(phi),
+            "horizontal": float(np.linalg.norm(h - e3)), "length": w_.length, "b0": b0, "b1": b1}
+    return w_, branch, info
+
+
+def l_parts():
+    """[(名前, 芯線)]: 第 4 レバーの芯線(親指板の直線 + 倒した L 字)と、−Z への分岐の直線。"""
+    w, branch, info = l_curve()
+    print(f"lever 4 tilted L: thumb plate straight {info['plate']:g} to S {np.round(info['S'], 3).tolist()}, tilt {info['tilt']:.3f} deg to +X, R {L_R:g}, "
+          f"edge2 {info['edge2']:.3f} ({np.round(info['e1'], 3).tolist()} -> {np.round(info['q'], 3).tolist()}), lower arc {info['phi']:.2f} deg to "
+          f"{np.round(info['e3'], 3).tolist()}, straight {info['horizontal']:.3f} through {L_THROUGH} to H {np.round(info['H'], 3).tolist()}; "
+          f"length {info['length']:.3f}; branch {np.round(info['b0'], 3).tolist()} -> {np.round(info['b1'], 3).tolist()} ({branch.length:.3f})")
+    return [("lever4_centerline", w), ("lever4_branch", branch)]
+
+
+# 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」):
+# 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3・長さ 18)を、軸をホルダの軸(Z)に、長さの中央を溝の中央(H)に置く
+# (model202611 の valve12_ferrules と同じ置き方)。丸棒は芯線(親指板の直線 + 倒した L 字)と分岐の直線に沿う φ ROD_R·2 を 1 つにし、鍵管の外面で切る。
+@part("horner_lever4_rod")
+def l_solids():
+    """[(名前, 形)]: 第 4 レバーの鍵管と丸棒、指板。"""
+    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, sweep
+
+    sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+    import key_tube as K
+    import lever2 as L
+
+    w, branch, info = l_curve()
+    h = info["H"]
+    key = Pos(*map(float, h)) * Pos(0, 0, -L.THICK / 2) * K.key_tube()
+    prof = Plane(origin=w.position_at(0), z_dir=w.tangent_at(0)) * Circle(ROD_R)
+    rod = sweep(prof, path=w, transition=Transition.RIGHT)
+    bprof = Plane(origin=branch.position_at(0), z_dir=branch.tangent_at(0)) * Circle(ROD_R)
+    rod = rod + sweep(bprof, path=branch)
+    rod = rod - Pos(*map(float, h)) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+    rod = rod.solids()[0] if len(rod.solids()) == 1 else rod
+    # 指板(2026-12-22 ユーザー指示「指板を face0 に接触させて配置。直線部のみに乗せる」): cad/lever の lever4.finger_plate(Dahlia と同じ形:
+    # ⌀30 の円筒面の長円、長さ FP_L 25・幅 FP_W 14・厚さ FP_T 1.5、丸棒の +X 側の面(face0、親指板の直線の円筒)に線で接する)。芯線は親指板の直線だけを
+    # 渡すので、指板は直線と円弧の継ぎ目から FP_GAP 1 の所から先端の側へ(円弧には乗らない。直線 10 より長い分は先端の先へ出る。Dahlia も直線 18 の先へ出る)
+    import lever4 as LV4
+    from build123d import Wire
+
+    fp, _ = LV4.finger_plate(Wire([w.edges()[0]]))
+    print(f"lever 4 rod: phi {2 * ROD_R:g} along the centreline and the branch, cut by the key tube (OD {L.HOLE_D:g}, ID {K.ID:g}, length {K.LENGTH:g}, "
+          f"axis ({h[0]:.3f}, {h[1]:.3f}), centre z {h[2]:.3f}); {len(rod.solids())} solid(s), valid {rod.is_valid}, volume {rod.volume:.2f}")
+    print(f"lever 4 finger plate: L {LV4.FP_L:g}, W {LV4.FP_W:g}, cylinder D {LV4.FP_CYL_D:g}, T {LV4.FP_T:g}, from {LV4.FP_GAP:g} past the end of the "
+          f"thumb plate straight (length {w.edges()[0].length:.3f}) toward the tip; valid {fp.is_valid}")
+    return [("lever4_key_tube", key), ("lever4_rod", rod), ("lever4_finger_plate", fp)]

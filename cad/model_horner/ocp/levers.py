@@ -116,6 +116,21 @@ def v4_ball_a():
     return tuple(float(a + o) for a, o in zip(L4.ball_a(), v4_offset()))
 
 
+def v4_ball_a_placed():
+    """第 4 の回転子側の玉の中心 A(Vector): 反転(VL.v4_flip)・移動・回転子と同じ回転(ROTOR4_FLAT_CW)をした後(2026-12-22)。"""
+    from build123d import Pos, Rot
+
+    import lever4 as L4
+    import valve_layout as VL
+
+    ax = Pos(VL.V4_X, VL.V4_Y, 0)
+    return (ax * Rot(0, 0, ROTOR4_FLAT_CW) * ax.inverse() * Pos(*v4_offset()) * VL.v4_flip() * Pos(*L4.ball_a())).position
+
+
+ROTOR4_FLAT_CW = -45.0  # 第 4 のローターの軸のかまぼこ切り欠き・回転子・回転子側の玉を、−Z(軸の先の側)から見て時計回りに回す角度(2026-12-22 に 45、同日「ローターの回転子と切り欠きを時計回りに 90 度」→「反対方向だった」で −90)
+ROTOR4_STOPPER_CW = -45.0  # 第 4 のストッパー・ストッパーゴムを、−Z から見て時計回りに回す角度(逆方向に 45°、2026-12-22)
+
+
 @part("horner_rotor4")
 def rotor4():
     """[(名前, 形)]: 第 4 植込のローター・中ブタ・バルブキャップ・回転子(両側に腕)・ストッパーゴム・ストッパー(cad/rotor の rotor_assy.parts の
@@ -124,18 +139,66 @@ def rotor4():
     from build123d import Pos
 
     import bearing as BR
+    import lever4 as L4
     import rotor_assy as RA
+    import valve_layout as VL
 
-    d = Pos(*v4_offset())
+    # 2026-12-22 ユーザー指示「反転により当然、キャップや回転子も反対に付きます」: ケース(VL.v4_case)と同じ反転(VL.v4_flip)をしてから動かす
+    d = Pos(*v4_offset()) * VL.v4_flip()
     out = [(n, d * sh) for n, sh, _ in RA.parts(["valve4"])]
-    a = v4_ball_a()
-    out.append(("valve4_lever_bearing_ball", Pos(*a) * BR.bearing()))
-    print(f"rotor 4: moved by {v4_offset()}, rotor-side ball A {[round(v, 3) for v in a]}")
+    # ローターの軸のかまぼこ切り欠きを、軸の先の側(−Z)から見て時計回りに ROTOR4_FLAT_CW 度(2026-12-22 ユーザー指示「4 ローターのかまぼこ切り欠きを
+    # 時計回しに 45 度する」)。−Z から見て時計回り = ワールドの +Z まわりに +45°。v4_flip(X 軸まわりの 180°)で、ローターの単品の Z まわりは
+    # ワールドでは向きが逆になるので、単品では −45°(rotor.FLAT_ROT_V4 −90° → −135°)。
+    # 回転子・回転子側の玉も同じだけ回す(同日「回転子も合わせて回転」)。ストッパー・ストッパーゴムは逆向きに ROTOR4_STOPPER_CW(同日「ストッパーは逆方向に 45 度」。
+    # −Z から見て反時計回り = ワールドの +Z まわり −45°)。どちらも第 4 の軸(ワールドの (V4_X, V4_Y))まわり
+    import rotor as R
+    import valve_row as VR
+    from build123d import Rot
+
+    ax = Pos(VL.V4_X, VL.V4_Y, 0)
+
+    def spin(cw):  # −Z から見て時計回りに cw 度 = ワールドの +Z まわり +cw
+        return ax * Rot(0, 0, cw) * ax.inverse()
+
+    for i, (n, sh) in enumerate(out):
+        if n == "valve4_rotor":
+            out[i] = (n, d * Pos(VR.VALVES["valve4"], 0, 0) * R.rotor(R.FLAT_ROT_V4 - ROTOR4_FLAT_CW))
+        elif n == "valve4_revolver":
+            out[i] = (n, spin(ROTOR4_FLAT_CW) * sh)
+        elif n in ("valve4_stopper", "valve4_stopper_rubber_1", "valve4_stopper_rubber_2"):
+            out[i] = (n, spin(-ROTOR4_STOPPER_CW) * sh)
+    p = v4_ball_a_placed()  # 玉は上下に対称(球を ±Z で切った形)なので、位置だけ動かす
+    out.append(("valve4_lever_bearing_ball", Pos(p) * BR.bearing()))
+    print(f"rotor 4: flipped and moved by {v4_offset()}, rotor-side ball A {[round(v, 3) for v in (p.X, p.Y, p.Z)]}")
     return out
 
 
+@part("horner_lever4_link")
+def lever4_link():
+    """[(名前, 形)]: 第 4 レバーのベアリングと連絡棒(2026-12-22 ユーザー指示「ベアリングと連絡棒を配置。z = −3.5 にベアリングを乗せる」)。
+    レバー側の玉 B: 第 4 レバーの分岐の直線の末端(z −3.5 の端面、horner_lever4.BRANCH_END_Z)に切り口の面を当てて下に吊る(中心は z −3.5 − BALL_H)。
+    回転子側の玉 A は rotor4 の玉(v4_ball_a_placed)。外輪+軸と φ3 の連絡棒は第 1〜3 と同じ(bearing_on_valve2._link_shapes、まっすぐ)。"""
+    import numpy as np
+    from build123d import Pos
+
+    import bearing as BR
+    import bearing_on_valve2 as BV
+    import horner_lever4 as HL4
+
+    _, _, info = HL4.l_curve()
+    b1 = info["b1"]
+    a = v4_ball_a_placed()
+    la = Pos(a)
+    lb = Pos(float(b1[0]), float(b1[1]), float(b1[2]) - BR.BALL_H)
+    oa, ob, rod = BV._link_shapes(la, lb)
+    pa, pb = np.array(list(la.position)), np.array(list(lb.position))
+    print(f"lever4 link: rotor-side ball A {np.round(pa, 3).tolist()}, lever-side ball B {np.round(pb, 3).tolist()} (cut face z {b1[2]:g}), "
+          f"A-B {np.linalg.norm(pb - pa):.3f}, rod {np.linalg.norm(pb - pa) - 2 * BR.ROD_END:.3f}")
+    return [("valve4_lever_bearing_outer", oa), ("lever4_bearing_ball", lb * BR.bearing()), ("lever4_bearing_outer", ob), ("lever4_link_rod", rod)]
+
+
 def parts():
-    return rotors() + lever_links() + rotor4()
+    return rotors() + lever_links() + rotor4() + lever4_link()
 
 
 setup()

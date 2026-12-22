@@ -4,6 +4,8 @@
   ワールドの座標は model202611 と同じ: 第 3 / 第 2 / 第 1 が x = -35 / 0 / +35、軸は Z、ケースの開口(蓋)の側が Z = 0 の面、
   枝管の階は F 管が Z 17・B♭ 管が Z 34。抜差は -Y 側へ伸びる。
 第 4: 形は model202611 と同じ(ケースと枝管 6 本。cad/valves/ocp/valve_row.py・all_slides.valve4_knuckles)。
+  ケースは反転せずに置く(ネック・フランジ = レバー側が −Z、蓋の側が +Z。2026-12-22。枝管の位置と向きはそのままで、孔の階と角度をケースの座標で付け替え、
+  枝管の内端は反転しないケースの内径で切り直す。v4_case・v4_bore_cut)。
   ただし 2 階右下(315°)の枝管は +X を向く 45° 枝管(valve4_knuckle.knuckle_2f_right)にする(2026-12-20)。
   2 階の右上(45°)の孔はやめて左上(135°)に明け、枝管は 1 本目の先から右へ C 字に曲がって +X を向く
   円弧(R 9、135°)と直線 5 にする。1 本目の長さは、第 3 の出口の Y を第 4 の 1 階左下の出口の Y にそろえて決め、第 4 も同じ形(2026-12-20)。
@@ -108,16 +110,52 @@ def c_d1(exit_y=C_EXIT_Y, r=C_ARC_R, y0=0.0):
     return (exit_y - y0 - r - s * r) / s
 
 
+V4_CASE_DZ = 4.0  # 反転しないケースの座標の z → model202611 の第 4 の座標の Z(ケースの下の段 z 13 → 1 階 Z 17、上の段 z 30 → 2 階 Z 34)
+
+
 def v4_case():
-    """第 4 のケース(孔 6 個、model202611 の第 4 の位置)。valve_row.valve4_case と同じ変換(反転して x = 70 に置く)。"""
+    """第 4 のケース(孔 6 個、model202611 の第 4 の位置)。
+    2026-12-22 ユーザー指示「第 4 植込の Z 方向を反転。植込組立から見た枝管の位置や向きは変えない。バルブケースのみ」:
+    第 1〜3(と 202611 の第 4)はケースを反転して置く(ネック・フランジ = レバー側が +Z)が、第 4 は反転せずに置く(レバー側が −Z、
+    蓋の側が +Z)。Z まわりに 180° 回して、ストッパーの取付けの穴は前と同じ 135°・225° に置く(ワールドの角度 φ はケースの角度 φ − 180°)。
+    階はケースの z 13 / 30 が 1 階(Z 17)/ 2 階(Z 34)。ケースは Z −7(ネックの先)〜 51(上端)、horner では +17 で Z 10 〜 68。
+    (それまでは valve_row.valve4_case と同じ変換: 反転して x = 70 に置き、1 階がケースの z 30、2 階が z 13)"""
     from build123d import Pos, Rot
 
     from valve_case import valve_case
-    from valve_row import Z_TOP
 
-    to_local = lambda angs: [(180.0 - a) % 360.0 for a in angs]
-    case = valve_case(openings={Z_TOP - 17.0: to_local(V4_HOLES_WORLD["F1"]), Z_TOP - 34.0: to_local(V4_HOLES_WORLD["F2"])})
-    return Pos(V4_X_202611, 0, Z_TOP) * Rot(0, 180, 0) * case
+    to_local = lambda angs: [(a - 180.0) % 360.0 for a in angs]
+    case = valve_case(openings={17.0 - V4_CASE_DZ: to_local(V4_HOLES_WORLD["F1"]), 34.0 - V4_CASE_DZ: to_local(V4_HOLES_WORLD["F2"])})
+    return Pos(V4_X_202611, 0, V4_CASE_DZ) * Rot(0, 0, 180) * case
+
+
+def v4_flip():
+    """反転したケース(valve_row の第 4 の置き方)→ 反転しないケース(v4_case)の、model202611 の第 4 の座標での剛体の変換(2026-12-22)。
+    (x, y, z) → (x, −y, 47 + V4_CASE_DZ − z): 第 4 の軸(y = 0)を通り Z (47 + V4_CASE_DZ) / 2 = 25.5 の X 軸まわりの 180°。
+    ローター・蓋・回転子などケースに付く部品をこれで動かすと、ケースと同じ関係のまま反対の側に付く。"""
+    from build123d import Pos, Rot
+
+    zc = (47.0 + V4_CASE_DZ) / 2
+    return Pos(0, 0, zc) * Rot(180, 0, 0) * Pos(0, 0, -zc)
+
+
+def v4_bore_cut(shapes):
+    """第 4 の枝管(model202611 の第 4 の座標)から、反転しないケース(v4_case)の内径の内側を引く。
+    bore_cut.bore_cone は反転したケースの向き(+Z へ細くなる)なので、ここでは +Z へ太くなる円錐台(両端は bore_cut.MARGIN 延ばす)。"""
+    from build123d import Align, Cone, Pos
+
+    import bore_cut
+    import valve_case as VC
+
+    m, tan = bore_cut.MARGIN, math.tan(math.radians(VC.TAPER_DEG))
+    z0, z1 = VC.Z_BORE_END + V4_CASE_DZ, VC.Z_TOP + V4_CASE_DZ  # 3.5, 51
+    r0, r1 = VC.R_BORE_END - m * tan, VC.R_TOP_IN + m * tan
+    cone = Pos(V4_X_202611, 0, z0 - m) * Cone(r0, r1, z1 - z0 + 2 * m, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    out = []
+    for k in shapes:
+        c = k - cone
+        out.append(c.solids()[0] if len(c.solids()) == 1 else c)
+    return out
 
 
 V4_F1_225_EXIT_Y = V4_Y - 10.0  # 第 4 の 1 階左下の 45° 枝管(-X 向き)の出口の端面の中心の Y(第 4 の軸から -10)
@@ -443,28 +481,31 @@ def build():
     ks4, nms4 = list(valve4_knuckles()), list(V4_NAMES)
     # 2 階右下(315°)は +X を向く 45° 枝管にする(2026-12-20 ユーザー指示。202611 はねじった枝管 mirrored_twisted_knuckle_2f)
     i = nms4.index("valve4_knuckle_F2_315_twisted_mirror")
-    ks4[i] = bore_cut.cut([V.knuckle_2f_right()], V4_X_202611)[0]
+    ks4[i] = v4_bore_cut([V.knuckle_2f_right()])[0]
     nms4[i] = "valve4_knuckle_F2_315_45deg_plusx"
     # 1 階左下(225°)は -X を向く 45° 枝管にする(2026-12-20 ユーザー指示。202611 はねじった枝管 twisted_knuckle)。
     # 1 本目 225°、時計回りに 45° 折れて 2 本目が 180°。knuckle() は反時計回りに折れるので局所 XZ 平面で鏡映する(valve_assy.place_knuckle と同じ)
     i = nms4.index("valve4_knuckle_F1_225_twisted")
-    ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 225.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
+    ks4[i] = v4_bore_cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 225.0) * knuckle(45.0).mirror(Plane.XZ)])[0]
     nms4[i] = "valve4_knuckle_F1_225_45deg_minusx"
     # 1 階左上(135°、1番管につながる)は 45° 斜め(135° 向き)のまっすぐな管にする。出口の端面は第 4 の中心から 17.5(2026-12-20 ユーザー指示。
     # 202611 は −X を向く 45° 枝管 connect_knuckle)
     from knuckle import S_START, straight_tube
 
     i = nms4.index("valve4_knuckle_F1_135_45deg")
-    ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 135.0) * straight_tube(S_START, V4_F1_135_TUBE_END)], V4_X_202611)[0]
+    ks4[i] = v4_bore_cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 135.0) * straight_tube(S_START, V4_F1_135_TUBE_END)])[0]
     nms4[i] = "valve4_tube_F1_135"
     # 1 階右下(315°)の孔はやめ、右上(45°)の +X を向く 45° 枝管にする(2026-12-20 ユーザー指示)。1 本目 45°、時計回りに 45° 折れて 0°
     i = nms4.index("valve4_knuckle_F1_315_45deg_plusx")
-    ks4[i] = bore_cut.cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 45.0) * knuckle(45.0).mirror(Plane.XZ)], V4_X_202611)[0]
+    ks4[i] = v4_bore_cut([Pos(V4_X_202611, 0, 17.0) * Rot(0, 0, 45.0) * knuckle(45.0).mirror(Plane.XZ)])[0]
     nms4[i] = "valve4_knuckle_F1_45_45deg_plusx"
     # 2 階右上(45°)の孔はやめ、左上(135°)の C 字の枝管にする(2026-12-20 ユーザー指示)
     i = nms4.index("valve4_knuckle_F2_45_twisted")
-    ks4[i] = bore_cut.cut([v4_c_knuckle()], V4_X_202611)[0]
+    ks4[i] = v4_bore_cut([v4_c_knuckle()])[0]
     nms4[i] = "valve4_knuckle_F2_135_c_plusx"
+    # 2 階左下(225°)は 202611 の枝管のまま(反転したケースの内径で切ってある)。反転しないケースの内径で切り直す(2026-12-22)
+    i = nms4.index("valve4_knuckle_F2_225_twisted")
+    ks4[i] = v4_bore_cut([ks4[i]])[0]
     parts += [T * k for k in ks4]
     names += nms4
     parts += [j_tube(), v3_v4_straight(), he_tube()]
