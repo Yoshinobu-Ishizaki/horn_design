@@ -111,15 +111,18 @@ def v4_offset():
     return (VL.V4_X - VL.V4_X_202611, VL.V4_Y, VL.V4_DZ)
 
 
-def v4_ball_a_placed():
-    """第 4 の回転子側の玉の中心 A(Vector): 反転(VL.v4_flip)・移動・回転子と同じ回転(ROTOR4_FLAT_CW)をした後(2026-12-22)。"""
+def v4_ball_a_placed(opposite=False):
+    """第 4 の回転子側の玉の中心 A(静止、Vector): 反転(VL.v4_flip)・移動・回転子と同じ回転(ROTOR4_FLAT_CW)をした後(2026-12-22)。
+    opposite: 連絡棒を回転子の反対側の腕(足のない側)につなぐとき(2026-12-23 ユーザー指示「連絡棒は回転子の反対側の足の上につなげてローターを逆回しにすることがある」)。
+    ローターの静止はもう一方の止まり(足つきのときの押し切り)なので、反対側の腕は足つきの静止から 90 + 180° の向き(225°)。押すと時計回りに 135° まで。"""
     from build123d import Pos, Rot
 
     import lever4 as L4
     import valve_layout as VL
 
     ax = Pos(VL.V4_X, VL.V4_Y, 0)
-    return (ax * Rot(0, 0, ROTOR4_FLAT_CW) * ax.inverse() * Pos(*v4_offset()) * VL.v4_flip() * Pos(*L4.ball_a())).position
+    turn = ROTOR4_FLAT_CW + (ROTOR4_PRESS + 180.0 if opposite else 0.0)
+    return (ax * Rot(0, 0, turn) * ax.inverse() * Pos(*v4_offset()) * VL.v4_flip() * Pos(*L4.ball_a())).position
 
 
 ROTOR4_PASS_ROT_B = 90.0  # 第 4 のローターの B 管の階(単品の Z_B 34。反転して horner では −Z 側の 1 階、Z 34)の通路を Z まわりに回す角度(2026-12-22)
@@ -148,6 +151,7 @@ def _rotor4(flat_rot):
     return body.solids()[0] if len(body.solids()) == 1 else body
 
 
+ROTOR4_PRESS = 90.0  # 第 4 レバーを押し切ったときのローターの回転の大きさ(Dahlia と同じ 90°)。連絡棒を足つきの腕につなぐと +Z から見て反時計回り、反対側の腕だと時計回り
 ROTOR4_FLAT_CW = -90.0  # 第 4 のローターの軸のかまぼこ切り欠き・回転子・回転子側の玉を、ワールドの +Z まわりに回す角度(0 = v4_flip しただけ、玉は軸から +45° の向き)。
 # −90 で玉は静止 −45° → 押し切り +45°(+X をはさんで対称)。2026-12-23 に四節リンクで決めた(伝達角の sin の積の最小 0.67。それまで −45: 玉は 0° → 90°)
 ROTOR4_STOPPER_CW = 0.0  # 第 4 のストッパー・ストッパーゴムを逆向きに回す角度。足が −45° 〜 +45° を動くので、反転しただけの向き(ゴム ±73.96°、取付けの穴 135°・225° = ケースの穴)
@@ -231,18 +235,16 @@ def lever4_link():
     return [("valve4_lever_bearing_outer", oa), ("lever4_bearing_ball", lb * BR.bearing()), ("lever4_bearing_outer", ob), ("lever4_link_rod", rod)]
 
 
-ROTOR4_PRESS = 90.0  # 第 4 レバーを押し切ったときのローターの回転(+Z から見て反時計回り。親指は指板を −X へ押し、レバーは鍵管の軸まわりに反時計回り。Dahlia と同じ 90°)
-
-
 def _rot2(q, c, deg):
     t = np.radians(deg)
     return c + np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]]) @ (np.asarray(q, float) - c)
 
 
-def lever4_press(rotor_deg=ROTOR4_PRESS):
+def lever4_press(rotor_deg=ROTOR4_PRESS, opposite=False):
     """第 4 レバーを押してローターが rotor_deg 回ったときの (レバーの回転 deg, 鍵管の軸 P, 第 4 の軸 V, 情報)。
     四節リンク: レバー側の玉 B(horner_lever4.L_B)は P のまわり、回転子側の玉 A は V のまわりに回り(どちらも Z 軸、z は変わらない)、A–B の長さは一定。
     ローターを 1° ずつ回して、前の角度の近くの解を追う。情報: 静止と rotor_deg での XY の角(連絡棒と P–B、連絡棒と V–A。90° がいちばん力が伝わる)、
+    opposite: 連絡棒を反対側の腕につないだとき(v4_ball_a_placed。ローターは時計回り)。
     途中の 2 つの角の sin の積の最小 eff_min、指板の中央のストローク(HL4.PLATE_C、弧の長さ)。"""
     import bearing as BR
     import fittings as FT
@@ -251,7 +253,7 @@ def lever4_press(rotor_deg=ROTOR4_PRESS):
     from scipy.optimize import brentq
 
     b = np.array([*HL4.L_B, HL4.BRANCH_END_Z - BR.BALL_H])
-    a = np.array(list(v4_ball_a_placed()))
+    a = np.array(list(v4_ball_a_placed(opposite)))
     p, v = np.array(FT.lever4_holder_axis()[:2]), np.array([VL.V4_X, VL.V4_Y])
     lxy = float(np.linalg.norm(b[:2] - a[:2]))
 
@@ -260,7 +262,7 @@ def lever4_press(rotor_deg=ROTOR4_PRESS):
 
     ph, eff = 0.0, []
     for th in np.linspace(0.0, rotor_deg, max(2, int(abs(rotor_deg)) + 1)):
-        a2 = _rot2(a[:2], v, th)
+        a2 = _rot2(a[:2], v, -th if opposite else th)
         ph = brentq(lambda d: np.linalg.norm(_rot2(b[:2], p, d) - a2) - lxy, ph - 2.0, ph + 2.0)
         b2 = _rot2(b[:2], p, ph)
         eff.append(np.sin(np.radians(ang(b2 - a2, b2 - p))) * np.sin(np.radians(ang(a2 - b2, a2 - v))))
@@ -269,32 +271,65 @@ def lever4_press(rotor_deg=ROTOR4_PRESS):
                                  press_pb=ang(b2 - a2, b2 - p), press_va=ang(a2 - b2, a2 - v), eff_min=float(min(eff)), eff_mean=float(np.mean(eff)), stroke=stroke)
 
 
-def lever4_pressed(named, rotor_deg=ROTOR4_PRESS):
-    """[(名前, 形)] の第 4 レバー・ローターまわりを、ローターが rotor_deg 回るまで押した姿勢(lever4_press)に動かす。連絡棒と 2 つの外輪+軸は、動かした玉の位置で作り直す。"""
-    from build123d import Axis
+def lever4_pressed(named, rotor_deg=ROTOR4_PRESS, opposite=False):
+    """[(名前, 形)](静止、連絡棒は足つきの腕)の第 4 レバー・ローターまわりを、ローターが rotor_deg 回るまで押した姿勢(lever4_press。0 なら静止)に動かす。
+    opposite: 連絡棒を反対側の腕につなぐ(ローターと回転子の静止は、足つきの押し切りと同じ向き)。連絡棒と 2 つの外輪+軸は、動かした玉の位置で作り直す。"""
+    from build123d import Axis, Pos
 
+    import bearing as BR
 
-    ph, p, v, info = lever4_press(rotor_deg)
+    ph, p, v, info = lever4_press(rotor_deg, opposite)
     lever = {"lever4_centerline", "lever4_key_tube", "lever4_rod", "lever4_finger_plate", "lever4_bearing_ball"}
-    rotor = {"valve4_rotor", "valve4_revolver", "valve4_lever_bearing_ball"}
+    turn = ROTOR4_PRESS - rotor_deg if opposite else rotor_deg  # 足つきの静止からのローターの回転
     oa, ob, rod = _link4_shapes(info["a2"], info["b2"])
-    remade = {"valve4_lever_bearing_outer": oa, "lever4_bearing_outer": ob, "lever4_link_rod": rod}
+    remade = {"valve4_lever_bearing_outer": oa, "lever4_bearing_outer": ob, "lever4_link_rod": rod,
+              "valve4_lever_bearing_ball": Pos(*map(float, info["a2"])) * BR.bearing()}
     out = []
     for n, sh in named:
         if n in lever:
             sh = sh.rotate(Axis((float(p[0]), float(p[1]), 0.0), (0, 0, 1)), ph)
-        elif n in rotor:
-            sh = sh.rotate(Axis((float(v[0]), float(v[1]), 0.0), (0, 0, 1)), rotor_deg)
+        elif n in {"valve4_rotor", "valve4_revolver"}:
+            sh = sh.rotate(Axis((float(v[0]), float(v[1]), 0.0), (0, 0, 1)), turn)
         elif n in remade:
             sh = remade[n]
         out.append((n, sh))
-    print(f"lever 4 pressed: rotor +{rotor_deg:g} deg -> lever {ph:.3f} deg, stroke at the finger plate centre {info['stroke']:.2f}; XY angle link / (key tube axis - lever ball): rest {info['rest_pb']:.2f}, "
-          f"pressed {info['press_pb']:.2f} (90 is best); link / (rotor axis - rotor ball): rest {info['rest_va']:.2f}, pressed {info['press_va']:.2f}; sin*sin min {info['eff_min']:.3f}, mean {info['eff_mean']:.3f}")
+    print(f"lever 4 pressed, link on the {'opposite' if opposite else 'foot'} arm: rotor {'-' if opposite else '+'}{rotor_deg:g} deg -> lever {ph:.3f} deg, stroke {info['stroke']:.2f}; "
+          f"link length {np.linalg.norm(info['b'] - info['a']):.3f}; link / (key tube axis - lever ball) {info['rest_pb']:.1f} -> {info['press_pb']:.1f}, "
+          f"link / (rotor axis - rotor ball) {info['rest_va']:.1f} -> {info['press_va']:.1f}; sin*sin min {info['eff_min']:.3f}, mean {info['eff_mean']:.3f}")
+    return out
+
+
+LEVER_NUT = ((6.0, 2.0), (8.0, 2.0), (6.0, 2.0))  # レバーの軸のナット: 軸の向きに並ぶ (直径, 幅)。model_a103 の valve_layout.LEVER_NUT と同じ
+LEVER_NUT_HOLE = 3.0  # 軸の通る孔(ホルダの孔 φ3 と同じ。ねじは作らない)
+
+
+@part("horner_lever_nuts")
+def lever_nuts():
+    """[(名前, 形)]: 第 1〜3 レバーの軸のナット 2 つ(2026-12-23 ユーザー指示「1-3 のレバー芯棒のナットを配置してみて」)。形と置き方は model_a103 の
+    _b_lever_nuts と同じ: ホルダの軸(局所の X、y 0・z TOP_R)の両端の外側に 1 個ずつ、端面をホルダに当てる。
+    (a103 の valve_layout は horner と同じモジュール名なので import せず、値をここに持つ)"""
+    from build123d import Align, Cylinder, Location, Plane, Pos
+
+    import lever_holder as LH
+    import valve_layout as VL
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    z, nut = 0.0, None
+    for d, w in LEVER_NUT:
+        c = Pos(0, 0, z) * Cylinder(d / 2, w, align=al)
+        nut = c if nut is None else nut + c
+        z += w
+    nut = nut - Cylinder(LEVER_NUT_HOLE / 2, z, align=al)
+    h = VL.lever_holder_location()
+    out = [(f"lever_nut_{i}", h * Location(Plane(origin=(x, 0, LH.TOP_R), z_dir=(1, 0, 0))) * nut) for i, x in ((1, -z), (2, LH.DEPTH))]
+    for n, sh in out:
+        b = sh.bounding_box()
+        print(f"{n}: x {b.min.X:.3f}..{b.max.X:.3f}, y {b.min.Y:.3f}..{b.max.Y:.3f}, z {b.min.Z:.3f}..{b.max.Z:.3f}, valid {sh.is_valid}")
     return out
 
 
 def parts():
-    return rotors() + lever_links() + rotor4() + lever4_link()
+    return lever_nuts() + rotors() + lever_links() + rotor4() + lever4_link()
 
 
 setup()
