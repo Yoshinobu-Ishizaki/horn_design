@@ -419,19 +419,29 @@ VALVE_FERRULE_JOINTS = {
 
 
 def valve_ferrules() -> dict:
-    """{名前: 形}: 植込組立の桂(VALVE_FERRULE_JOINTS)。"""
+    """{名前: 形}: 植込組立の桂(VALVE_FERRULE_JOINTS)。v4_straight は −X 側へ伸ばして、端を第 4 レバーホルダの −X 側の面(幅 8)にそろえる
+    (2026-12-23 ユーザー指示「ferrule-v4-straight は長さを伸ばしてその −X 側の端をホルダ 4 の −X 側に揃える」。ホルダはこの桂を掴む。飾り線は両端から 2)。"""
     import numpy as np
     from build123d import Location, Plane, Vector
 
     sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
     import ferrule as FE
+    import fittings as FT
+    import lever4_holder as L4H
 
     f = FE.ferrule(VALVE_FERRULE_L)
     out = {}
     for k, (p, t) in VALVE_FERRULE_JOINTS.items():
         t = np.array(t) / np.linalg.norm(t)
         o = np.array(p) - VALVE_FERRULE_L / 2 * t
-        out[f"ferrule_{k}"] = Location(Plane(origin=Vector(*o), z_dir=Vector(*t))) * f
+        g = f
+        if k == "v4_straight":  # 管軸は +X
+            x1 = o[0] + VALVE_FERRULE_L
+            o[0] = FT.LEVER4_HOLDER_X - L4H.DEPTH / 2
+            n = float(x1 - o[0])
+            g = FE.ferrule(n, beads=[FE.BEAD_OFFSET_BOTH, n - FE.BEAD_OFFSET_BOTH])
+        out[f"ferrule_{k}"] = Location(Plane(origin=Vector(*o), z_dir=Vector(*t))) * g
     return out
 
 

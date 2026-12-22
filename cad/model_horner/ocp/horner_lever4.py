@@ -254,7 +254,7 @@ def _pipe(w):
 
 
 # 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」。分岐は 2026-12-23 にやめた):
-# 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3・長さ 18)を、軸をホルダの軸(Z)に、長さの中央を溝の中央(H)に置く。
+# 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3)を、長さはホルダの溝の内のり(fittings.LEVER4_HOLDER_GAP。2026-12-23 に 18 → 13)で、軸をホルダの軸(Z)に、長さの中央を溝の中央(H)に置く。
 # 指板(同日「指板を face0 に接触させて配置」「Dahlia と同じ位置へ」): cad/lever の lever4.finger_plate に仮の直線 FP_LINE を渡す。
 @part("horner_lever4_rod")
 def l_solids():
@@ -262,16 +262,18 @@ def l_solids():
     from build123d import Align, Cylinder, Pos
 
     sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+    import fittings as FT
     import key_tube as K
     import lever2 as L
     import lever4 as LV4
 
     w, info = l_curve()
     at = Pos(*map(float, info["H"]))
-    key = at * Pos(0, 0, -L.THICK / 2) * K.key_tube()
-    rod = _pipe(w) - at * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+    n, al = FT.LEVER4_HOLDER_GAP, (Align.CENTER, Align.CENTER, Align.CENTER)
+    key = at * (Cylinder(L.HOLE_D / 2, n, align=al) - Cylinder(K.ID / 2, n, align=al))
+    rod = _pipe(w) - at * Cylinder(L.HOLE_D / 2, 100, align=al)
     rod = rod.solids()[0] if len(rod.solids()) == 1 else rod
     fp, _ = LV4.finger_plate(finger_plate_line())
-    print(f"lever 4 rod: phi {2 * ROD_R:g}, cut by the key tube (OD {L.HOLE_D:g}, length {K.LENGTH:g}); {len(rod.solids())} solid(s), {len(rod.faces())} faces, "
+    print(f"lever 4 rod: phi {2 * ROD_R:g}, cut by the key tube (OD {L.HOLE_D:g}, length {n:g}); {len(rod.solids())} solid(s), {len(rod.faces())} faces, "
           f"valid {rod.is_valid}, volume {rod.volume:.2f}; finger plate valid {fp.is_valid}")
     return [("lever4_key_tube", key), ("lever4_rod", rod), ("lever4_finger_plate", fp)]

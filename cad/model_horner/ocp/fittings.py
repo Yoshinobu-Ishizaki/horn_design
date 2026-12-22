@@ -650,22 +650,23 @@ def mouthpipe_bb1r_brace(mp_wall):
 # 第 4 レバーホルダ(2026-12-21 ユーザー指示「第 4 レバー用のホルダを設計。1番管補助管を繋ぐ桂の上に乗せる。U 字の円弧側を +Y に向ける」
 # 「a103 と同じ距離感で桂の上に乗せる。但し +Z に立てる」): a103 の _b_lever4_holder(桂の下、上面 = 桂の下端 − 1、背面は桂の中央から開きの側へ −4、
 # 掴み 8 × 8 を桂の外面で切る、内のり 13)を上下に返す: 下の足の下面 = 桂の上端 + LEVER4_HOLDER_LIFT、掴みはそこから下へ。開き(足の先の R4)は +Y。
-LEVER4_HOLDER_GAP = 18.0  # コの字の内のり(Dahlia と同じ 18。2026-12-21 ユーザー指示「コの字の内幅が 13 しかない。18 にする」。最初は a103 の 13)
+LEVER4_HOLDER_GAP = 13.0  # コの字の内のり(18 → 13: 2026-12-23 ユーザー指示「1-3 レバー側に嵌めるナットが 4 ホルダーの高さのせいではめられないので 13 にする。−Z 側の張り出しを落とす」。
+# 管の側の足はそのまま、−Z 側の足だけ上がる。溝の中央 z 14.6 → 17.1、鍵管も 13。それまでは Dahlia と同じ 18。2026-12-21 ユーザー指示「コの字の内幅が 13 しかない。18 にする」。最初は a103 の 13)
 LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を乗せる管(前は桂)の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
-LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、乗せる管の軸にそろえる(a103 と同じ)
 LEVER4_PIVOT_Y = 54.0  # ホルダの軸(= 鍵管の軸、足の先の R4 の中心)の y(2026-12-22 ユーザー指示「指板先端のストロークを小さくするために、4 ホルダーを Dahlia のように
 # コの字を突き出すタイプにして、軸の Y 値をもっと + 側に」。値は 2026-12-23 に四節リンクで決めた: 指板の中央のストロークが Dahlia の 11.1 と同じくらいになる位置。
-# それまでは管の軸から +11 の 37.941 で、ローター 90° のストロークが 2 倍以上)。背面は y 43、管の軸の −LEVER4_HOLDER_BACK からそこまで、管の側の足と同じ板(厚さ 3・幅 8)を伸ばす
+# それまでは管の軸から +11 の 37.941 で、ローター 90° のストロークが 2 倍以上)。背面は y 43
 LEVER4_HOLDER_SIDE = -1  # ホルダを乗せる側: +1 は管の +Z 側(上)、−1 は −Z 側(下)。2026-12-22 ユーザー指示「第 4 レバーホルダも Z の方向を逆にして。今ついている直管の −Z 側に乗せる」
 # (第 4 植込のケース・回転子を Z で反転したのに合わせる。コの字は Z に対称なので向きはそのまま、位置だけ管の下へ)。それまでは +1
 LEVER4_HOLDER_X = 40.0  # ホルダの幅(奥行き 8)の中心の x(第 3 → 第 4 の直管の上。2026-12-21 ユーザー指示 0 →「x=35 でした」→ 2026-12-22「ホルダの X 位置を +10」で 45 →「4 ホルダの X 位置を −5」で 40)
 
 
-def _lever4_c_grip(ri):
+def _lever4_c_grip(ri, bar=0.0):
     """管(半径 ri)を両側から掴む C(cad/lever_base と同じ形: 円の中心から見て C_ANGLE 160°、厚さ中央 C_T_MID 3・端 C_T_END 0.5、
     外形は偏心円。管軸の方向に幅 WIDTH 8、厚さの方向から見て半楕円で切る)。局所座標は lever_base と同じ(管軸 Z、幅 z 0〜8、C の中央は +Y)。
-    lever_base は桂(⌀13.6)を掴むが、ここは管(⌀12.8)を直に掴むので、半径だけ ri にする(lever_base のモジュールの値は書き換えない)。"""
-    from build123d import CenterArc, EllipticalCenterArc, Face, Line, Plane, Wire, extrude
+    bar > 0 なら、lever_base の板と同じ厚さ BAR_T の付け根(C の中 ri + 1 から C の頂点の外 bar まで)を、C と一緒に半楕円で切る。
+    lever_base の値は桂(⌀13.6)用で、桂を掴むときは ri = 6.8(lever_base の C と同じ形になる)。"""
+    from build123d import Align, Box, CenterArc, EllipticalCenterArc, Face, Line, Plane, Pos, Wire, extrude
 
     import lever_base as LB
 
@@ -691,6 +692,8 @@ def _lever4_c_grip(ri):
         Line((b, top), (b, hi)),
     ])
     side = Plane(origin=(0, 0, b), x_dir=(0, 0, -1), z_dir=(1, 0, 0)).location * Face(w)
+    if bar > 0:
+        body = body + Pos(0, ri + 1.0, 0) * Box(LB.BAR_T, LB.C_T_MID - 1.0 + bar, LB.WIDTH, align=(Align.CENTER, Align.MIN, Align.MIN))
     out = body & extrude(side, 2 * ri + 4, both=True)
     return out.solids()[0] if len(out.solids()) == 1 else out
 
@@ -712,19 +715,21 @@ def lever4_holder_axis():
 @part("horner_lever4_holder")
 def lever4_holder():
     """[(名前, 形)]: 第 4 レバーホルダ(コの字は cad/lever_holder の lever4_holder、内のり LEVER4_HOLDER_GAP)と、乗せる管を掴む部分を一体に。
-    乗せる管: 第 3 → 第 4 の直管(valve_layout.v3_v4_straight、軸 X、外径 12.8)の x = LEVER4_HOLDER_X(2026-12-21 ユーザー指示
-    「レバー 4 ホルダの位置を V3 → V4 の直管の上に移動」「x = 35 を幅の中心に」。前は 1番管と補助管の継ぎ目の桂の上)。
-    2026-12-22: 管の −Z 側に吊る(LEVER4_HOLDER_SIDE)。
-    掴み(2026-12-22 ユーザー指示「管を掴む部分は 1-3 支持台とおなじく、管を両側から掴む」): lever_base と同じ C(_lever4_c_grip)で、
-    C の中央をホルダの側(下に吊るときは −Z)に向け、幅 8 の中央を x = LEVER4_HOLDER_X に。C の頂点(管の面から 3)はホルダの管の側の足
-    (管の面から LEVER4_HOLDER_LIFT 1 〜 4)の中に入って一体になる。それまでは管の軸の真上(真下)の 8 × 8 を管の面で切った片側の掴み。
-    2026-12-23: コの字を +Y へ突き出す(軸の y は LEVER4_PIVOT_Y)。管の側の足を、背面から管の軸の −LEVER4_HOLDER_BACK まで −Y へ伸ばした 1 枚の板が腕になる。"""
-    from build123d import Align, Box, Location, Plane, Pos, Vector
+    掴む相手: 第 3 → 第 4 の直管と第 4 の枝管の継ぎ目の桂 ferrule_v4_straight(外径 13.6。valve_layout.valve_ferrules で −X 側の端をホルダの −X 側の面まで伸ばす。
+    2026-12-23 ユーザー指示「4 ホルダは直管ではなく、伸ばした桂を掴む」。前は直管 ⌀12.8 を直に掴んでいた)。
+    コの字は桂の −Z 側(LEVER4_HOLDER_SIDE)で +Y へ突き出す(軸の y は LEVER4_PIVOT_Y)。
+    板と掴み(同日ユーザー指示「edge25 から +Z 側に斜めにおろして、直管は斜めの角度から両側を掴むようにして、支持台と同じように厚さ 3mm の板が掴む部分に対称に
+    分かれるように」「ホルダの板部分は X から見たら常に厚さ 3mm」): 背面と管の側の足の内面の高さの角 Q(edge25)を下の面が通り、板の中心線が桂の中心を通る、
+    厚さ 3・幅 8 の斜めの板。先は lever_base と同じ C(_lever4_c_grip)で、C の中央を板の向きにそろえるので、板は C に対称に分かれる。足の外面とは角で折れてつながる
+    (どちらの板も厚さ 3)。桂の飾り線の所は、支持台と同じく桂の形で引く。"""
+    from build123d import Face, Location, Plane, Polyline, Vector, Wire, extrude
 
     import valve_layout as VL
 
     sys.path.insert(0, str(ROOT / "cad/lever_holder/ocp"))
     sys.path.insert(0, str(ROOT / "cad/lever_base/ocp"))
+    sys.path.insert(0, str(ROOT / "cad/tubes/ocp"))
+    import ferrule as FE
     import lever4_holder as L4H
     import lever_base as LB
     from knuckle import OD
@@ -736,17 +741,28 @@ def lever4_holder():
     zc = z_bot + sg * (L4H.T + LEVER4_HOLDER_GAP / 2)  # 溝の中央
     o = np.array([c[0], LEVER4_PIVOT_Y - L4H.HEIGHT, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder(LEVER4_HOLDER_GAP)
-    # C の局所: 管軸 Z → +X、C の中央 +Y → ホルダの側(sg·Z)、幅 z 0〜8 の中央を x = LEVER4_HOLDER_X に
-    g = Location(Plane(origin=Vector(c[0] - LB.WIDTH / 2, c[1], c[2]), x_dir=Vector(0, sg, 0), z_dir=Vector(1, 0, 0))) * _lever4_c_grip(r)
-    y0 = c[1] - LEVER4_HOLDER_BACK  # 腕(管の側の足の延長)の −Y 側の端
-    arm = Pos(c[0], y0, z_bot + sg * L4H.T / 2) * Box(L4H.DEPTH, o[1] + L4H.T - y0, L4H.T, align=(Align.CENTER, Align.MIN, Align.CENTER))
-    out = h + arm + g
+    # 斜めの板(YZ 断面。(y, s)、s は桂の中心からホルダの側へ測った z): 中心線は桂の中心から角 th、下(ホルダの側)の面が角 Q を通る
+    hw, t = L4H.DEPTH / 2, L4H.T
+    q = np.array([o[1] - c[1], r + LEVER4_HOLDER_LIFT + t])  # 背面の y と、管の側の足の内面
+    th = math.atan2(q[1], q[0]) - math.asin(t / 2 / float(np.linalg.norm(q)))
+    d, n = np.array([math.cos(th), math.sin(th)]), np.array([math.sin(th), -math.cos(th)])  # 板の向き、板の上の面の側の法線
+    root = FE.R + LB.C_T_MID  # 斜めの板は C の頂点から先(付け根は _lever4_c_grip の bar で C と一緒に切る)
+    s_leg = q[1] - t  # 足の外面
+    up = d * ((s_leg - t / 2 * n[1]) / d[1]) + t / 2 * n  # 板の上の面と足の外面の交点(折れの角)
+    sec = [root * d - t / 2 * n, q, np.array([q[0] + t, q[1]]), np.array([q[0] + t, s_leg]), up, root * d + t / 2 * n]
+    ps = [(float(c[0] - hw), float(c[1] + p[0]), float(c[2] + sg * p[1])) for p in sec]
+    plate = extrude(Face(Wire(Polyline(*ps, close=True).edges())), 2 * hw, dir=(1, 0, 0))
+    # C の局所: 管軸 Z → +X、C の中央 +Y → 板の向き、幅 z 0〜8 の中央を x = LEVER4_HOLDER_X に
+    dw = Vector(0, float(d[0]), float(sg * d[1]))
+    g = Location(Plane(origin=Vector(c[0] - LB.WIDTH / 2, c[1], c[2]), x_dir=dw.cross(Vector(1, 0, 0)), z_dir=Vector(1, 0, 0))) * _lever4_c_grip(FE.R, bar=1.0)
+    fer = VL.valve_ferrules()["ferrule_v4_straight"]
+    out = h + plate + g - fer
     out = out.solids()[0] if len(out.solids()) == 1 else out
     pv = o + np.array([0.0, L4H.HEIGHT, 0.0])
-    print(f"lever 4 holder: {'on' if sg > 0 else 'under'} the V3-V4 straight at {np.round(c, 3).tolist()} (tube face z {c[2] + sg * r:.3f}), "
-          f"holder face on the tube side z {z_bot:.3f}, groove centre z {zc:.3f} "
-          f"(gap {LEVER4_HOLDER_GAP:g}), arm y {y0:.3f} to the back face y {o[1]:.3f}, opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); "
-          f"C grip {LB.C_ANGLE:g} deg around the tube (apex z {c[2] + sg * (r + LB.C_T_MID):.3f}); {len(out.solids())} solid(s), valid {out.is_valid}")
+    print(f"lever 4 holder: grips the ferrule v4_straight (OD {2 * FE.R:g}) at {np.round(c, 3).tolist()} with the C ({LB.C_ANGLE:g} deg) centred on a plate "
+          f"T{t:g} W{2 * hw:g} sloping {math.degrees(th):.2f} deg from Y; plate lower face through (y {o[1]:.3f}, z {c[2] + sg * q[1]:.3f}), bend at y {c[1] + up[0]:.3f}; "
+          f"groove centre z {zc:.3f} (gap {LEVER4_HOLDER_GAP:g}), opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); "
+          f"{len(out.solids())} solid(s), valid {out.is_valid}, volume {out.volume:.1f}")
     return [("lever4_holder", out)]
 
 
