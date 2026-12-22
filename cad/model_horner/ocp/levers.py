@@ -211,7 +211,7 @@ def _link4_shapes(a, b):
 @part("horner_lever4_link")
 def lever4_link():
     """[(名前, 形)]: 第 4 レバーのベアリングと連絡棒(2026-12-22 ユーザー指示「ベアリングと連絡棒を配置。z = −3.5 にベアリングを乗せる」)。
-    レバー側の玉 B: 第 4 レバーの分岐の直線の末端(z −3.5 の端面、horner_lever4.BRANCH_END_Z)に切り口の面を当てて下に吊る(中心は z −3.5 − BALL_H)。
+    レバー側の玉 B: 第 4 レバーの芯線の末端(z −3.5 の端面、horner_lever4.BRANCH_END_Z)に切り口の面を当てて下に吊る(中心は z −3.5 − BALL_H)。
     回転子側の玉 A は rotor4 の玉(v4_ball_a_placed)。外輪+軸と φ3 の連絡棒は第 1〜3 と同じ(bearing_on_valve2._link_shapes、まっすぐ)。"""
     import numpy as np
     from build123d import Pos
@@ -219,7 +219,7 @@ def lever4_link():
     import bearing as BR
     import horner_lever4 as HL4
 
-    _, _, info = HL4.l_curve()
+    _, info = HL4.l_curve()
     b1 = info["b1"]
     a = v4_ball_a_placed()
     la = Pos(a)
@@ -275,7 +275,7 @@ def lever4_pressed(named, rotor_deg=ROTOR4_PRESS):
 
 
     ph, p, v, info = lever4_press(rotor_deg)
-    lever = {"lever4_centerline", "lever4_branch", "lever4_key_tube", "lever4_rod", "lever4_finger_plate", "lever4_bearing_ball"}
+    lever = {"lever4_centerline", "lever4_key_tube", "lever4_rod", "lever4_finger_plate", "lever4_bearing_ball"}
     rotor = {"valve4_rotor", "valve4_revolver", "valve4_lever_bearing_ball"}
     oa, ob, rod = _link4_shapes(info["a2"], info["b2"])
     remade = {"valve4_lever_bearing_outer": oa, "lever4_bearing_outer": ob, "lever4_link_rod": rod}

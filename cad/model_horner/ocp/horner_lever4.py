@@ -4,12 +4,10 @@
 1. 鍵管の軸の位置 2. 4 レバーの形状(ベアリング接続部の枝の出し位置)3. ローター回転子の基本の向き を同時に検討」):
 - 鍵管の軸 P(fittings.lever4_holder_axis)= (40, 54)、レバー側の玉 B の XY = L_B (75, 61)、回転子側の玉 A は第 4 の軸 V から 9 で、静止 −45° → 押し切り +45°
   (levers.ROTOR4_FLAT_CW)。ローター 90° でレバー約 21°、指板の中央のストローク約 11(Dahlia 11.1)、2 つの伝達角の sin の積の最小 0.67(Dahlia 0.41)。
-  B を P から親指板へ向かう直線の上に置く(枝を真下に出すだけの)形では、ストロークと伝達角の両方は満たせない(連絡棒の引く向きが P–B に直交しない)ので、
-  枝は根元の直線から +X 側へ出す。
-- 芯線: 親指板の直線(z 40)→ 8 次ベジェ(l_spline)→ 点 E → 根元の直線 → 鍵管の軸 H(E と H は溝の中央の高さ)。
-- 枝: E で芯線から接線方向に分かれ、水平な円弧(R L_BR)で B の側へ曲がり、直線、鉛直面の円弧(R L_BV)で真下へ曲がって玉の座(z BRANCH_END_Z)まで。
-  親指 → 玉 B は折れ目のない 1 本の棒の流れで、根元の直線は鍵管につなぐ支え。
-これまでの形(ホルダの軸を (2.5) で回り込む SLSQP の曲線、L 字、(48.5, 58.5) を通る直線)は git の履歴(180868f)と worklog。
+- 芯線(1 本、枝なし。2026-12-23 ユーザー指示「分岐を止めて XY から見て L 字に曲がる部分の芯線が φ5 に接するように」): 親指板の直線(z 40)→ 8 次ベジェ(l_spline)
+  → 点 E → 鍵管の外面(φ5)に芯線が外から接する水平な円弧(z は溝の中央。Dahlia の円弧と同じつなぎ方)→ 直線 → 鉛直面の円弧(R L_BV)で真下へ → 玉の座(z BRANCH_END_Z)。
+  丸棒の鍵管と重なる部分は φ5 で切る。XY での L 字の角は多少鋭角にしてよい(同)。
+これまでの形(根元の直線と枝・ホルダの軸を 2.5 で回り込む SLSQP の曲線・L 字)は git の履歴と worklog。
 """
 
 from __future__ import annotations
@@ -22,7 +20,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "src"):
+for _p in (HERE, ROOT / "cad/valves/ocp", ROOT / "src", ROOT / "cad/lever/ocp"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -34,18 +32,18 @@ PLATE_C = (46.66, 83.06)  # 指板の中央(XY)。ストロークを測る点(le
 
 L_B = (75.0, 61.0)  # レバー側の玉の中心の XY
 BRANCH_END_Z = -3.5  # 玉の座(枝の末端の面)の z(2026-12-22 ユーザー指示「z = −3.5 にベアリングを乗せる」)
-L_BR = 8.0  # 枝の水平な円弧の芯線の R
-L_BV = 8.0  # 枝を真下へ曲げる円弧の芯線の R
+L_BV = 8.0  # 玉の座へ真下に曲げる円弧の芯線の R
 
 L_DEG = 8
 L_NT = 300
 L_SPLINE_RMIN = 8.0  # スプラインの最小曲げ半径
 L_FP_GAP, L_FP_RAMP = 1.0, 8.0  # 指板の面と丸棒の面の間(S からの長さ L_FP_RAMP までは 0 から 2 乗で増やす。S では指板に接する)
-L_TUBE_GAP = 1.5  # 補助管・フェルール・1番管の面と丸棒の面の間の下限(静止から押し切りまでの L_PRESS_N 個の姿勢で)
+L_TUBE_GAP = 2.5  # 補助管・フェルール・1番管の面と丸棒の面の間の下限(静止から押し切りまでの L_PRESS_N 個の姿勢で)
 L_PRESS_N = 5
 L_PLATE_RANGE = (8.0, 12.0)  # 指板と接する親指板の直線の長さの範囲(2026-12-22 ユーザー指示「指板と接触する直線部はさらに短くしても良い」。短いほど曲げは楽になるが、接合の長さに 8 は残す)
-L_ROOT_RANGE = (12.0, 20.0)  # 根元の直線(E → H)の長さの範囲。12 より短いと、枝の円弧が鍵管に近づきすぎる
-L_ROOT_DIR = (60.0, 95.0)  # 根元の直線の向き(H → E、+X から、度)の範囲。95 を超えると、押し切ったときに根元が第 1 レバーの指板(x 28.5 まで)の側へ寄る
+L_ARC_R = (8.0, 14.0)  # 鍵管に接する水平な円弧の芯線の R の範囲
+L_ARC_DIR = (0.0, 90.0)  # 鍵管の軸から円弧の中心への向き(+X から、度)の範囲。Dahlia は 30
+L_ARC_MARGIN = 15.0  # 接点が円弧の両端からこの角度(度)以上内側
 FERRULE_R, FERRULE_X = 6.9, 36.0  # 1番管と補助管の継ぎ目のフェルールの半径と、その +X 側の端(それより −X 側は 1番管も含めてこの半径で見る)
 
 
@@ -121,11 +119,37 @@ def _rot_z(pts, c, deg):
     return (pts - c3) @ R.T + c3
 
 
-@memo("horner_lever4_spline2")
+def l_arc(h, r, dr, a0):
+    """鍵管に接する円弧と、その先の玉の座への線。h: ホルダの軸の点 H、r: 円弧の R、dr: 軸 → 円弧の中心の向き、a0: 円弧の始まり E の角(中心から見て。どちらも rad)。
+    中心は軸から r + 鍵管の半径。+Z から見て反時計回りに進み、角 dr + π の点で鍵管の外面に接し、接線が B の真上を通る角 a1 で終わる。
+    戻り値: 点の辞書(e, arc_mid, t, f, bend_mid, d, end)、E での進む向き、a1、T からの直線の長さ。"""
+    import lever2 as L
+
+    d = r + L.HOLE_D / 2
+    o = h[:2] + d * np.array([math.cos(dr), math.sin(dr)])
+    b = np.array(L_B)
+    v = b - o
+    dist = float(np.linalg.norm(v))
+    a1 = math.atan2(v[1], v[0]) - math.acos(min(1.0, r / dist)) + 2 * math.pi
+
+    def at(a):
+        return np.array([o[0] + r * math.cos(a), o[1] + r * math.sin(a), h[2]])
+
+    t = at(a1)
+    n = float(np.linalg.norm(b - t[:2]))
+    g = np.array([*((b - t[:2]) / n), 0.0])
+    c, z = np.array([*b, h[2]]), np.array([0.0, 0.0, 1.0])
+    f = c - L_BV * g
+    k = math.sqrt(0.5)
+    pts = dict(e=at(a0), arc_mid=at((a0 + a1) / 2), t=t, f=f, bend_mid=f - L_BV * z + L_BV * k * (g + z), d=c - L_BV * z, end=np.array([*b, BRANCH_END_Z]))
+    return pts, np.array([-math.sin(a0), math.cos(a0), 0.0]), a1, n - L_BV
+
+
+@memo("horner_lever4_spline3")
 def l_spline():
-    """(制御点 9 × 3, 情報)。親指板の直線の端 S → 根元の直線の端 E の 8 次ベジェ(両端は G2、曲率 0)。長さ × ∫κ² ds が最小になるよう SLSQP で探す。
-    変数: 親指板の直線の長さ・根元の直線の XY の向きと長さ・a・b・中の 3 点。条件: 最小 R、指板との間、補助管・フェルール・1番管との間
-    (静止から押し切り(levers.lever4_press)までの L_PRESS_N 個の姿勢)。"""
+    """(制御点 9 × 3, 情報)。親指板の直線の端 S → 円弧の始まり E の 8 次ベジェ(両端は曲率 0)と、鍵管に接する円弧(l_arc)。
+    変数: 親指板の直線の長さ、円弧の R・中心の向き・始まりの角、a・b・中の 3 点。(S から玉の座の上までの長さ)× ∫κ² ds が最小になるよう SLSQP で探す。
+    条件: 最小 R、指板との間、補助管・フェルール・1番管との間(静止から押し切り(levers.lever4_press)までの L_PRESS_N 個の姿勢)、接点が円弧の中。"""
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
 
@@ -143,94 +167,76 @@ def l_spline():
     hr = np.where(he[:, 0] < FERRULE_X, FERRULE_R, 6.4)
     ph = LVS.lever4_press()[0]
 
-    def ends(x):
-        w = np.array([math.cos(x[1]), math.sin(x[1]), 0.0])
-        return tip + x[0] * u, w, h + x[2] * w
-
     def ctrl(x):
-        s, w, e = ends(x)
-        return _l_ctrl(x[3:], s, u, e, w)
+        pts, w, _, _ = l_arc(h, x[1], x[2], x[3])
+        return _l_ctrl(x[4:], tip + x[0] * u, u, pts["e"], -w)
 
     def tube(c):
         return (np.linalg.norm(c[:, None] - he[None], axis=2) - hr).min(axis=1) - ROD_R
 
     def cons(x):
         c, k, _, sl = _l_eval(ctrl(x))
+        _, _, a1, line = l_arc(h, x[1], x[2], x[3])
+        touch, m = x[2] + math.pi, math.radians(L_ARC_MARGIN)
         q, sq = c[::3], sl[::3]
-        return np.concatenate([kp.query(q)[0] - ROD_R - L_FP_GAP * np.clip(sq / L_FP_RAMP, 0, 1) ** 2]
+        return np.concatenate([[touch - m - x[3], a1 - m - touch, line - 1.0],
+                               kp.query(q)[0] - ROD_R - L_FP_GAP * np.clip(sq / L_FP_RAMP, 0, 1) ** 2]
                               + [tube(_rot_z(q, h, a)) - L_TUBE_GAP for a in np.linspace(0, ph, L_PRESS_N)] + [1 / L_SPLINE_RMIN - k[::2]])
 
     def energy(x):
         _, k, ds, _ = _l_eval(ctrl(x))
-        return float(np.sum(k**2 * ds) * ds.sum())
+        _, _, a1, line = l_arc(h, x[1], x[2], x[3])
+        turn = a1 - x[3]
+        return float((np.sum(k**2 * ds) + turn / x[1]) * (ds.sum() + turn * x[1] + line))
 
-    x0 = [L_PLATE_RANGE[0], 1.35, 15.0, 6.0, 6.0]
-    s, _, e = ends(x0)
-    x0 += list(np.concatenate([s + (e - s) * f + np.array([-6.0, 3.0, 0.0]) * math.sin(math.pi * f) for f in (0.25, 0.5, 0.75)]))
-    lo, hi = np.minimum(s, e) - [25, 15, 8], np.maximum(s, e) + [20, 18, 8]
-    bnd = [L_PLATE_RANGE, tuple(math.radians(v) for v in L_ROOT_DIR), L_ROOT_RANGE, (1, 15), (1, 15)] + [(float(lo[i % 3]), float(hi[i % 3])) for i in range(3 * (L_DEG - 5))]
-    r = minimize(energy, x0, method="SLSQP", constraints=[{"type": "ineq", "fun": cons}], bounds=bnd, options={"maxiter": 500, "ftol": 1e-8})
-    assert cons(r.x).min() > -2e-3, f"no feasible spline: {r.message}"
-    P = ctrl(r.x)
+    best = None
+    for dr0, a00 in ((45.0, 170.0), (60.0, 190.0)):
+        x0 = [L_PLATE_RANGE[0], 10.0, math.radians(dr0), math.radians(a00), 6.0, 6.0]
+        s, e = tip + x0[0] * u, l_arc(h, *x0[1:4])[0]["e"]
+        x0 += list(np.concatenate([s + (e - s) * f + np.array([-6.0, 3.0, 0.0]) * math.sin(math.pi * f) for f in (0.25, 0.5, 0.75)]))
+        lo, hi = np.minimum(s, e) - [25, 15, 8], np.maximum(s, e) + [20, 18, 8]
+        bnd = [L_PLATE_RANGE, L_ARC_R, tuple(math.radians(v) for v in L_ARC_DIR), (math.radians(110), math.radians(240)), (1, 15), (1, 15)]
+        bnd += [(float(lo[i % 3]), float(hi[i % 3])) for i in range(3 * (L_DEG - 5))]
+        r = minimize(energy, x0, method="SLSQP", constraints=[{"type": "ineq", "fun": cons}], bounds=bnd, options={"maxiter": 500, "ftol": 1e-8})
+        print(f"  lever 4 spline from {dr0:g}/{a00:g}: {r.fun:.4f}, margin {cons(r.x).min():.4f}, {r.message}", flush=True)
+        if cons(r.x).min() > -2e-3 and (best is None or r.fun < best.fun):
+            best = r
+    assert best is not None, "no feasible spline"
+    x = best.x
+    P = ctrl(x)
     c, k, ds, sl = _l_eval(P)
-    return P, dict(energy=float(r.fun), min_r=float(1 / k.max()), length=float(ds.sum()), plate=float(r.x[0]), root_dir=float(np.degrees(r.x[1])), root=float(r.x[2]),
-                   plate_gap=float((kp.query(c[sl > L_FP_RAMP])[0] - ROD_R).min()), tube_gap=[float(tube(_rot_z(c, h, a)).min()) for a in np.linspace(0, ph, L_PRESS_N)],
-                   press_deg=float(ph), message=str(r.message))
-
-
-def l_branch(e, w):
-    """枝の芯線の点: (E, 円弧の中点, 円弧の終わり T, 鉛直の曲げの始まり F, 曲げの中点, 曲げの終わり D, 末端)。w は H → E の向き。
-    E での向きは −w(根元の直線と同じ、親指の側から来る向き)。+Z から見て反時計回りに R L_BR で曲がり、T から B の真上へ向かう。"""
-    d = -w[:2]
-    n = np.array([-d[1], d[0]])  # 進む向きの左
-    o = e[:2] + L_BR * n
-    b = np.array(L_B)
-    v = b - o
-    dist = float(np.linalg.norm(v))
-    # 反時計回りの円で、T の接線が B を通る点: 中心から見た T の角 = (B の角) − acos(R / 距離)
-    at = math.atan2(v[1], v[0]) - math.acos(L_BR / dist)
-    a0 = math.atan2(-n[1], -n[0])
-    turn = (at - a0) % (2 * math.pi)
-    P = lambda a: np.array([o[0] + L_BR * math.cos(a), o[1] + L_BR * math.sin(a), e[2]])  # noqa: E731
-    t = P(a0 + turn)
-    g = np.array([*(b - t[:2]), 0.0]) / np.linalg.norm(b - t[:2])
-    c = np.array([*b, e[2]])
-    z = np.array([0.0, 0.0, 1.0])
-    f, dn = c - L_BV * g, c - L_BV * z
-    m = f - L_BV * z + L_BV * (g * math.sin(math.pi / 4) + z * math.cos(math.pi / 4))
-    return e, P(a0 + turn / 2), t, f, m, dn, np.array([*b, BRANCH_END_Z]), math.degrees(turn)
+    _, _, a1, line = l_arc(h, x[1], x[2], x[3])
+    return P, dict(energy=float(best.fun), min_r=float(1 / k.max()), length=float(ds.sum()), plate=float(x[0]), arc=(float(x[1]), float(x[2]), float(x[3])),
+                   turn=math.degrees(a1 - x[3]), line=line, plate_gap=float((kp.query(c[sl > L_FP_RAMP])[0] - ROD_R).min()),
+                   tube_gap=[float(tube(_rot_z(c, h, a)).min()) for a in np.linspace(0, ph, L_PRESS_N)], press_deg=float(ph), message=str(best.message))
 
 
 def l_curve():
-    """(Wire, 枝の Wire, 情報): 親指板の直線(先端 → S)、スプライン(S → E)、根元の直線(E → H)と、E から玉の座への枝。"""
+    """(Wire, 情報): 第 4 レバーの芯線。親指板の直線(先端 → S)、スプライン(S → E)、鍵管に接する円弧、直線、真下への円弧、玉の座までの直線。"""
     from build123d import Bezier, Line, ThreePointArc, Wire
 
     tip, _, h = _l_frame()
     P, info = l_spline()
-    s, e = P[0], P[-1]
-    w = (e - h) / np.linalg.norm(e - h)
+    q = l_arc(h, *info["arc"])[0]
 
     def T(v):
         return tuple(map(float, v))
 
-    thumb = [Line(T(tip), T(s)), Bezier(*[T(p) for p in P])]
-    root = Line(T(h), T(e))
-    main = Wire(thumb + [Line(T(e), T(h))])
-    e0, m1, t, f, m2, dn, end, turn = l_branch(e, w)
-    arm = [ThreePointArc(T(e0), T(m1), T(t)), Line(T(t), T(f)), ThreePointArc(T(f), T(m2), T(dn)), Line(T(dn), T(end))]
-    branch = Wire(arm)
-    return main, branch, dict(info, through=Wire(thumb + arm), root_wire=Wire([root]), S=s, E=e, H=h, b1=end, turn=turn, main_len=main.length, branch_len=branch.length)
+    w = Wire([Line(T(tip), T(P[0])), Bezier(*[T(p) for p in P]), ThreePointArc(T(q["e"]), T(q["arc_mid"]), T(q["t"])), Line(T(q["t"]), T(q["f"])),
+              ThreePointArc(T(q["f"]), T(q["bend_mid"]), T(q["d"])), Line(T(q["d"]), T(q["end"]))])
+    return w, dict(info, S=P[0], E=P[-1], T=q["t"], H=h, b1=q["end"], total=w.length)
 
 
 def l_parts():
-    """[(名前, 芯線)]: 第 4 レバーの芯線と、玉の座への枝。"""
-    w, branch, i = l_curve()
+    """[(名前, 芯線)]: 第 4 レバーの芯線。"""
+    w, i = l_curve()
     r = lambda v: np.round(v, 3).tolist()  # noqa: E731
-    print(f"lever 4: thumb plate straight {i['plate']:.3f}, S {r(i['S'])} -> spline (length {i['length']:.3f}, min R {i['min_r']:.2f}) -> E {r(i['E'])} -> root straight "
-          f"{i['root']:.3f} at {i['root_dir']:.2f} deg -> H {r(i['H'])}; finger plate gap {i['plate_gap']:.3f}, tube gap from rest to pressed "
-          f"({i['press_deg']:.3f} deg) {np.round(i['tube_gap'], 2).tolist()}; branch: arc R{L_BR:g} {i['turn']:.2f} deg, down R{L_BV:g}, end {r(i['b1'])}, length {i['branch_len']:.3f}; "
-          f"main {i['main_len']:.3f}; {i['message']}")
-    return [("lever4_centerline", w), ("lever4_branch", branch)]
+    R, dr, a0 = i["arc"]
+    print(f"lever 4: thumb plate straight {i['plate']:.3f}, S {r(i['S'])} -> spline (length {i['length']:.3f}, min R {i['min_r']:.2f}) -> E {r(i['E'])} -> arc R{R:.3f} "
+          f"touching the key tube (centre at {math.degrees(dr):.2f} deg, from {math.degrees(a0):.2f} deg, turn {i['turn']:.2f} deg) -> T {r(i['T'])} -> straight {i['line']:.3f}, "
+          f"down R{L_BV:g}, end {r(i['b1'])}; total {i['total']:.3f}; finger plate gap {i['plate_gap']:.3f}, tube gap from rest to pressed ({i['press_deg']:.3f} deg) "
+          f"{np.round(i['tube_gap'], 2).tolist()}; {i['message']}")
+    return [("lever4_centerline", w)]
 
 
 def _pipe(w):
@@ -247,7 +253,7 @@ def _pipe(w):
     return Shape.cast(mk.Shape())
 
 
-# 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」):
+# 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」。分岐は 2026-12-23 にやめた):
 # 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3・長さ 18)を、軸をホルダの軸(Z)に、長さの中央を溝の中央(H)に置く。
 # 指板(同日「指板を face0 に接触させて配置」「Dahlia と同じ位置へ」): cad/lever の lever4.finger_plate に仮の直線 FP_LINE を渡す。
 @part("horner_lever4_rod")
@@ -260,14 +266,10 @@ def l_solids():
     import lever2 as L
     import lever4 as LV4
 
-    _, _, info = l_curve()
+    w, info = l_curve()
     at = Pos(*map(float, info["H"]))
     key = at * Pos(0, 0, -L.THICK / 2) * K.key_tube()
-    # 親指 → 玉の座の 1 本と、根元の直線を合わせる。根元の直線は E で接線方向に重なるので、足し算には許容誤差 1e-3 が要る(ないと形が壊れるか片方が消える)
-    through, root = _pipe(info["through"]), _pipe(info["root_wire"])
-    rod = through.fuse(root, tol=1e-3)
-    assert max(through.volume, root.volume) < rod.volume < through.volume + root.volume, "rod fuse failed"
-    rod = rod - at * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
+    rod = _pipe(w) - at * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
     rod = rod.solids()[0] if len(rod.solids()) == 1 else rod
     fp, _ = LV4.finger_plate(finger_plate_line())
     print(f"lever 4 rod: phi {2 * ROD_R:g}, cut by the key tube (OD {L.HOLE_D:g}, length {K.LENGTH:g}); {len(rod.solids())} solid(s), {len(rod.faces())} faces, "
