@@ -83,7 +83,7 @@ def press(shape, hloc, deg=LEVER123_PRESS):
     return shape.rotate(Axis((0.0, piv.Y, piv.Z), (1.0, 0.0, 0.0)), deg)
 
 
-def build(pressed: bool = False):
+def build(pressed: bool = False, pressed4: float = 0.0):
     import body_layout as BL
     import valve_layout as VL
 
@@ -109,6 +109,9 @@ def build(pressed: bool = False):
     for n, sh in HL4.l_parts() + HL4.l_solids():  # 芯線と、鍵管・φ4 の丸棒(2026-12-22)
         parts.append(sh)
         names.append(n)
+    if pressed4:  # 第 4 レバーを、ローターが pressed4 度回るまで押した姿勢(2026-12-22)
+        moved = LVS.lever4_pressed(list(zip(names, parts)), pressed4)
+        names, parts = [n for n, _ in moved], [sh for _, sh in moved]
     return parts, names
 
 
@@ -117,7 +120,8 @@ def main():
 
     from claude_cad.viewer import show
 
-    parts, names = build(pressed="--press" in sys.argv)
+    p4 = next((a for a in sys.argv[1:] if a.startswith("--press4")), None)  # --press4(押し切り 90°)か --press4=45 など
+    parts, names = build(pressed="--press" in sys.argv, pressed4=0.0 if p4 is None else float(p4.partition("=")[2] or 90.0))
     show(*parts, names=names, reset_camera=Camera.KEEP)
 
 

@@ -653,7 +653,9 @@ def mouthpipe_bb1r_brace(mp_wall):
 LEVER4_HOLDER_GAP = 18.0  # コの字の内のり(Dahlia と同じ 18。2026-12-21 ユーザー指示「コの字の内幅が 13 しかない。18 にする」。最初は a103 の 13)
 LEVER4_HOLDER_LIFT = 1.0  # 下の足の下面を乗せる管(前は桂)の上端から上げる量(a103 の「上面を桂の下端から 1 下げる」を上下に返したもの)
 LEVER4_HOLDER_BACK = 4.0  # 背面(コの字の底の板の外面)から開きの側(+Y)へ 4 の位置を、乗せる管の軸にそろえる(a103 と同じ)
-LEVER4_HOLDER_DY = 4.0  # ホルダ(掴みも)を +Y へ動かす量(背面は管の軸から −BACK + DY。2026-12-21 ユーザー指示「4 ホルダを +Y に 4mm 移動」)
+LEVER4_PIVOT_Y = 54.0  # ホルダの軸(= 鍵管の軸、足の先の R4 の中心)の y(2026-12-22 ユーザー指示「指板先端のストロークを小さくするために、4 ホルダーを Dahlia のように
+# コの字を突き出すタイプにして、軸の Y 値をもっと + 側に」。値は 2026-12-23 に四節リンクで決めた: 指板の中央のストロークが Dahlia の 11.1 と同じくらいになる位置。
+# それまでは管の軸から +11 の 37.941 で、ローター 90° のストロークが 2 倍以上)。背面は y 43、管の軸の −LEVER4_HOLDER_BACK からそこまで、管の側の足と同じ板(厚さ 3・幅 8)を伸ばす
 LEVER4_HOLDER_SIDE = -1  # ホルダを乗せる側: +1 は管の +Z 側(上)、−1 は −Z 側(下)。2026-12-22 ユーザー指示「第 4 レバーホルダも Z の方向を逆にして。今ついている直管の −Z 側に乗せる」
 # (第 4 植込のケース・回転子を Z で反転したのに合わせる。コの字は Z に対称なので向きはそのまま、位置だけ管の下へ)。それまでは +1
 LEVER4_HOLDER_X = 40.0  # ホルダの幅(奥行き 8)の中心の x(第 3 → 第 4 の直管の上。2026-12-21 ユーザー指示 0 →「x=35 でした」→ 2026-12-22「ホルダの X 位置を +10」で 45 →「4 ホルダの X 位置を −5」で 40)
@@ -701,10 +703,10 @@ def lever4_holder_axis():
     import lever4_holder as L4H
     from knuckle import OD
 
-    y_tube, z_tube = VL.c_knuckle_exit(-VL.PITCH, 0.0, 34.0)[1:]
+    z_tube = VL.c_knuckle_exit(-VL.PITCH, 0.0, 34.0)[2]
     sg = LEVER4_HOLDER_SIDE
     zc = z_tube + sg * (OD / 2 + LEVER4_HOLDER_LIFT + L4H.T + LEVER4_HOLDER_GAP / 2)
-    return LEVER4_HOLDER_X, y_tube - LEVER4_HOLDER_BACK + LEVER4_HOLDER_DY + L4H.HEIGHT, zc
+    return LEVER4_HOLDER_X, LEVER4_PIVOT_Y, zc
 
 
 @part("horner_lever4_holder")
@@ -715,8 +717,9 @@ def lever4_holder():
     2026-12-22: 管の −Z 側に吊る(LEVER4_HOLDER_SIDE)。
     掴み(2026-12-22 ユーザー指示「管を掴む部分は 1-3 支持台とおなじく、管を両側から掴む」): lever_base と同じ C(_lever4_c_grip)で、
     C の中央をホルダの側(下に吊るときは −Z)に向け、幅 8 の中央を x = LEVER4_HOLDER_X に。C の頂点(管の面から 3)はホルダの管の側の足
-    (管の面から LEVER4_HOLDER_LIFT 1 〜 4)の中に入って一体になる。それまでは管の軸の真上(真下)の 8 × 8 を管の面で切った片側の掴み。"""
-    from build123d import Location, Plane, Vector
+    (管の面から LEVER4_HOLDER_LIFT 1 〜 4)の中に入って一体になる。それまでは管の軸の真上(真下)の 8 × 8 を管の面で切った片側の掴み。
+    2026-12-23: コの字を +Y へ突き出す(軸の y は LEVER4_PIVOT_Y)。管の側の足を、背面から管の軸の −LEVER4_HOLDER_BACK まで −Y へ伸ばした 1 枚の板が腕になる。"""
+    from build123d import Align, Box, Location, Plane, Pos, Vector
 
     import valve_layout as VL
 
@@ -731,16 +734,18 @@ def lever4_holder():
     sg = LEVER4_HOLDER_SIDE
     z_bot = c[2] + sg * (r + LEVER4_HOLDER_LIFT)  # 管の側の足の外面(上に乗せるときは下の足の下面、下に吊るときは上の足の上面)
     zc = z_bot + sg * (L4H.T + LEVER4_HOLDER_GAP / 2)  # 溝の中央
-    o = np.array([c[0], c[1] - LEVER4_HOLDER_BACK + LEVER4_HOLDER_DY, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
+    o = np.array([c[0], LEVER4_PIVOT_Y - L4H.HEIGHT, zc])  # 単品の y = 0(背面)、奥行きの中央(幅の中心)を x = LEVER4_HOLDER_X に
     h = Location(Plane(origin=Vector(*o), x_dir=Vector(1, 0, 0), z_dir=Vector(0, 0, 1))) * L4H.lever4_holder(LEVER4_HOLDER_GAP)
     # C の局所: 管軸 Z → +X、C の中央 +Y → ホルダの側(sg·Z)、幅 z 0〜8 の中央を x = LEVER4_HOLDER_X に
     g = Location(Plane(origin=Vector(c[0] - LB.WIDTH / 2, c[1], c[2]), x_dir=Vector(0, sg, 0), z_dir=Vector(1, 0, 0))) * _lever4_c_grip(r)
-    out = h + g
+    y0 = c[1] - LEVER4_HOLDER_BACK  # 腕(管の側の足の延長)の −Y 側の端
+    arm = Pos(c[0], y0, z_bot + sg * L4H.T / 2) * Box(L4H.DEPTH, o[1] + L4H.T - y0, L4H.T, align=(Align.CENTER, Align.MIN, Align.CENTER))
+    out = h + arm + g
     out = out.solids()[0] if len(out.solids()) == 1 else out
     pv = o + np.array([0.0, L4H.HEIGHT, 0.0])
     print(f"lever 4 holder: {'on' if sg > 0 else 'under'} the V3-V4 straight at {np.round(c, 3).tolist()} (tube face z {c[2] + sg * r:.3f}), "
           f"holder face on the tube side z {z_bot:.3f}, groove centre z {zc:.3f} "
-          f"(gap {LEVER4_HOLDER_GAP:g}), back face y {o[1]:.3f}, opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); "
+          f"(gap {LEVER4_HOLDER_GAP:g}), arm y {y0:.3f} to the back face y {o[1]:.3f}, opening +Y, pivot (R{L4H.TOP_R:g} centre) ({pv[0]:.3f}, {pv[1]:.3f}); "
           f"C grip {LB.C_ANGLE:g} deg around the tube (apex z {c[2] + sg * (r + LB.C_T_MID):.3f}); {len(out.solids())} solid(s), valid {out.is_valid}")
     return [("lever4_holder", out)]
 
