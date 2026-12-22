@@ -127,6 +127,32 @@ def v4_ball_a_placed():
     return (ax * Rot(0, 0, ROTOR4_FLAT_CW) * ax.inverse() * Pos(*v4_offset()) * VL.v4_flip() * Pos(*L4.ball_a())).position
 
 
+ROTOR4_PASS_ROT_B = 90.0  # 第 4 のローターの B 管の階(単品の Z_B 34。反転して horner では −Z 側の 1 階、Z 34)の通路を Z まわりに回す角度(2026-12-22)
+
+
+def _rotor4(flat_rot):
+    """第 4 のローター(単品の座標)。cad/rotor の rotor.rotor と同じ作り方で、B 管の階の通路だけ ROTOR4_PASS_ROT_B 回す(2026-12-22 ユーザー指示「第 4 ローターの
+    ポートの方向を変更。−Z 側の階は 90 度回して、2 階と 1 階で 90 度向きの違うようにする」)。通路は XZ・YZ 平面に対称なので ±90° は同じ形。
+    rotor.py は第 1〜3・model202611・a103 と共通なので書き換えない。"""
+    from build123d import Align, Cone, Cylinder, Plane, Pos, Rot
+
+    import rotor as R
+
+    body = Pos(0, 0, R.Z0) * Cone(R.bore_r(R.Z0), R.bore_r(R.Z1), R.Z1 - R.Z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    z2 = R.shaft_end()
+    body = body + Pos(0, 0, R.Z1) * Cone(R.shaft_r(R.Z1), R.shaft_r(z2), z2 - R.Z1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    r2a, r2b = R.shaft2_r()
+    body = body + Pos(0, 0, R.Z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    body = body - Pos(0, 0, R.Z0) * (Cylinder(R.RELIEF_OD / 2, R.RELIEF_DEPTH, align=al) - Cylinder(R.RELIEF_ID / 2, R.RELIEF_DEPTH, align=al))
+    body = body - Pos(0, 0, R.Z1 - R.RELIEF_DEPTH) * (Cylinder(R.RELIEF2_OD / 2, R.RELIEF_DEPTH, align=al) - Cylinder(R.RELIEF_ID / 2, R.RELIEF_DEPTH, align=al))
+    body = body - R.flats(rot=flat_rot)
+    for z, rot in ((R.Z_F, 0.0), (R.Z_B, ROTOR4_PASS_ROT_B)):
+        pa = R.passage(z)
+        body = body - Rot(0, 0, rot) * (pa + pa.mirror(Plane.XZ))
+    return body.solids()[0] if len(body.solids()) == 1 else body
+
+
 ROTOR4_FLAT_CW = -45.0  # 第 4 のローターの軸のかまぼこ切り欠き・回転子・回転子側の玉を、−Z(軸の先の側)から見て時計回りに回す角度(2026-12-22 に 45、同日「ローターの回転子と切り欠きを時計回りに 90 度」→「反対方向だった」で −90)
 ROTOR4_STOPPER_CW = -45.0  # 第 4 のストッパー・ストッパーゴムを、−Z から見て時計回りに回す角度(逆方向に 45°、2026-12-22)
 
@@ -139,7 +165,6 @@ def rotor4():
     from build123d import Pos
 
     import bearing as BR
-    import lever4 as L4
     import rotor_assy as RA
     import valve_layout as VL
 
@@ -162,7 +187,7 @@ def rotor4():
 
     for i, (n, sh) in enumerate(out):
         if n == "valve4_rotor":
-            out[i] = (n, d * Pos(VR.VALVES["valve4"], 0, 0) * R.rotor(R.FLAT_ROT_V4 - ROTOR4_FLAT_CW))
+            out[i] = (n, d * Pos(VR.VALVES["valve4"], 0, 0) * _rotor4(R.FLAT_ROT_V4 - ROTOR4_FLAT_CW))
         elif n == "valve4_revolver":
             out[i] = (n, spin(ROTOR4_FLAT_CW) * sh)
         elif n in ("valve4_stopper", "valve4_stopper_rubber_1", "valve4_stopper_rubber_2"):

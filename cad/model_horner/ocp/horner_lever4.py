@@ -215,16 +215,23 @@ L_PLATE = 10.0  # 親指板の直線の長さ(先端はそのまま、S を +Y �
 # 丸棒(φ4)の面は y 68.82 で、補助管の面から約 2.2。18 のときは鉛直の直線が y 63.57 で補助管を貫いていた)
 
 
-# 倒した L 字(2026-12-22 ユーザー指示「ホルダから出る直線を (48.5, 58.5) を通るように変更」→「edge1, 2 を edge0 を軸にして回転して +X 側に倒し、
-# その edge2 の末端とホルダ軸を結ぶようにしては?」): edge0 = 親指板の直線、edge1 = 上の円弧、edge2 = 下がる直線、edge3 = 下の円弧、edge4 = ホルダへの水平な直線。
-# edge1・2 を edge0 の軸(親指板の直線)まわりに +X 側へ L_TILT 度倒す(edge2 は真下から +X 側へ傾く)。edge2 の末端から半径 L_R の円弧(edge2 の向きと
-# 水平な向き −w を含む平面)で水平に戻し、ホルダの軸 H から L_THROUGH を通る直線(向き w)の上、z = 溝の中央に下りる。倒す角度と edge2 の長さは、
-# この 2 つの条件(z と直線の上)で解く(l_tilt)。z 40 で横に振る案は曲げ半径が 1〜2 にしかならず、やめた
+# スプラインの曲がり(2026-12-22 ユーザー指示「−Z に分岐する部分は別として、4 レバーの曲がり部を一旦スプライン化。指板がベルに干渉したので、位置を −Y 側に
+# レバー直線部の斜めに沿って下げ Dahlia と同じ位置へ。スプライン化したカーブを修正して、直線から曲がるところで指板に干渉しないように一旦 −X 側に張り出して
+# から S 字に戻すようにする」): 親指板の直線の端 S から、ホルダへの直線の上の点 E(y L_SPLINE_END_Y)まで 8 次ベジェ 1 本。両端は G2(両端の 2 点ずつは直線の
+# 延長、間隔 a・b。曲率 0)、中の 3 点は自由。長さ × ∫κ² ds が最小になるよう SLSQP で探す(l_spline、@memo)。条件: 最小曲げ半径 ≥ L_SPLINE_RMIN、
+# 指板(Dahlia と同じ位置、FP_LINE)の面の点と芯線の間 ≥ 丸棒の半径 + L_FP_GAP(S からの芯線の長さ L_FP_RAMP までは 0 から 2 乗で増やす。S では指板に接する)、
+# 補助管(への字の管と、その先の 1番管の直線 25)の芯線との間 ≥ 6.4 + 丸棒の半径 + L_HE_GAP。結果は S から −X 側へ張り出して S 字で戻る。
+# それまでの倒した L 字(上の円弧・倒した直線・下の円弧、L_R 8)はやめた
 L_THROUGH = (48.5, 58.5)  # ホルダから出る直線が通る点(XY)
+L_SPLINE_END_Y = 60.0  # スプラインの終わり(ホルダへの直線の始まり)の y。直線の上に分岐(y 58.5)がある
+L_SPLINE_RMIN = 5.0
+L_FP_GAP, L_FP_RAMP = 1.0, 8.0
+L_HE_GAP = 1.5
+FP_LINE = 18.0  # 指板の位置を決める仮の直線の長さ(Dahlia の親指板の直線と同じ 18): 指板は先端から 18 − FP_GAP 1 の所から先端の先 8 まで(Dahlia と同じ位置)
 
 
 def _l_frame():
-    """(tip, u, S, H, w): 親指板の直線の先端と向き、edge0 の終わり S、ホルダの軸の点 H(溝の中央)、ホルダから L_THROUGH への水平な向き w。"""
+    """(tip, u, S, H, w): 親指板の直線の先端と向き、直線の終わり S、ホルダの軸の点 H(溝の中央)、ホルダから L_THROUGH への水平な向き w。"""
     import fittings as FT
 
     tip, s = (np.array(q, float) + np.array(FT.LEVER1_SHIFT_DAHLIA) for q in FT.LEVER4_LINE_DAHLIA)
@@ -234,94 +241,133 @@ def _l_frame():
     return tip, u, tip + L_PLATE * u, h, w / np.linalg.norm(w)
 
 
-def _l_geo(th, l2, u, s, w):
-    """倒す角度 th(rad)・edge2 の長さ l2 での (t1, c1, e1, q, n2, phi, e3): edge2 の向き、上の円弧の中心・終わり、edge2 の末端、下の円弧の中心の向き・角度・終わり。"""
-    z = np.array([0.0, 0.0, 1.0])
-    m = -np.cross(u, z)  # 水平で u に直交する +X 側の向き
-    t1 = -math.cos(th) * z + math.sin(th) * m
-    c1 = s + L_R * t1
-    e1 = c1 + L_R * u
-    q = e1 + l2 * t1
-    cphi = float(t1 @ -w)
-    phi = math.acos(max(-1.0, min(1.0, cphi)))
-    n2 = -w - cphi * t1
-    n2 /= np.linalg.norm(n2)
-    e3 = q + L_R * (math.sin(phi) * t1 + (1 - math.cos(phi)) * n2)
-    return t1, c1, e1, q, n2, phi, e3
+def _l_end():
+    """スプラインの終わり E(ホルダから L_THROUGH を通る直線の上、y L_SPLINE_END_Y、z は溝の中央)。"""
+    _, _, _, h, w = _l_frame()
+    return h + (L_SPLINE_END_Y - h[1]) / w[1] * w
 
 
-@memo("horner_lever4_tilt")
-def l_tilt():
-    """(倒す角度 rad, edge2 の長さ): 下の円弧の終わりが z = H の z で、H から w の向きの直線の上に来る解(fsolve)。"""
-    from scipy.optimize import fsolve
+def finger_plate_line():
+    """指板を置く仮の直線(先端 → 先端 + FP_LINE·u)の Wire。"""
+    from build123d import Line, Wire
 
-    _, u, s, h, w = _l_frame()
+    tip, u, _, _, _ = _l_frame()
+    return Wire([Line(tuple(map(float, tip)), tuple(map(float, tip + FP_LINE * u)))])
 
-    def f(x):
-        e3 = _l_geo(x[0], x[1], u, s, w)[-1]
-        d = e3[:2] - h[:2]
-        return [e3[2] - h[2], d[0] * w[1] - d[1] * w[0]]
 
-    x, _, ok, msg = fsolve(f, [0.4, 10.0], full_output=True)
-    assert ok == 1 and x[1] > 0, msg
-    return float(x[0]), float(x[1])
+L_DEG = 8
+L_NT = 300
+
+
+def _l_ctrl(x, s, u, e, w):
+    a, b = x[0], x[1]
+    mid = np.asarray(x[2:]).reshape(L_DEG - 5, 3)
+    return np.vstack([s, s + a * u, s + 2 * a * u, mid, e + 2 * b * w, e + b * w, e])
+
+
+def _l_eval(P):
+    """(点, 曲率, 区間の長さ, S からの長さ)。"""
+    t = np.linspace(0.0, 1.0, L_NT)
+    c = _bern(t, L_DEG) @ P
+    d1, d2 = _deriv(P, t, 1), _deriv(P, t, 2)
+    sp = np.linalg.norm(d1, axis=1)
+    k = np.linalg.norm(np.cross(d1, d2), axis=1) / sp**3
+    ds = sp / (L_NT - 1)
+    return c, k, ds, np.cumsum(ds) - ds[0]
+
+
+@memo("horner_lever4_spline")
+def l_spline():
+    """(制御点 9 × 3, 情報)。指板・補助管との間を条件にする(2026-12-22 ユーザー指示「指板に干渉しないように」)。"""
+    from scipy.optimize import minimize
+    from scipy.spatial import cKDTree
+
+    sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
+    import lever4 as LV4
+
+    _, u, s, _, w = _l_frame()
+    e = _l_end()
+    fp, face = LV4.finger_plate(finger_plate_line())
+    vs, _ = fp.tessellate(0.05)
+    grid = [face.position_at(a, b) for a in np.linspace(0, 1, 40) for b in np.linspace(0, 1, 20)]
+    kp = cKDTree(np.array([list(v) for v in list(vs) + grid]))
+    he = he_points()
+    he = np.vstack([he, np.linspace(he[-1], he[-1] + np.array([-25.0, 0.0, 0.0]), 30)])
+    kh = cKDTree(he)
+
+    def cons(x):
+        c, k, ds, sl = _l_eval(_l_ctrl(x, s, u, e, w))
+        dp, _ = kp.query(c)
+        dh, _ = kh.query(c)
+        need = ROD_R + L_FP_GAP * np.clip(sl / L_FP_RAMP, 0, 1) ** 2
+        return np.concatenate([dp - need, dh - (6.4 + ROD_R + L_HE_GAP), 1 / L_SPLINE_RMIN - k])
+
+    def energy(x):
+        _, k, ds, _ = _l_eval(_l_ctrl(x, s, u, e, w))
+        return float(np.sum(k**2 * ds) * ds.sum())
+
+    lo, hi = np.minimum(s, e) - [15, 15, 5], np.maximum(s, e) + [15, 15, 5]
+    bnd = [(1, 15), (1, 15)] + [(float(lo[i % 3]), float(hi[i % 3])) for i in range(3 * (L_DEG - 5))]
+    m = np.array([-1.0, 0.0, 0.0])
+    best = None
+    for amp in (4.0, 8.0):  # 初めの形: S から E への直線を −X へ amp だけふくらませる
+        x0 = [6.0, 6.0] + list(np.concatenate([s + (e - s) * f + m * amp * math.sin(math.pi * f) for f in (0.25, 0.5, 0.75)]))
+        r = minimize(energy, x0, method="SLSQP", constraints=[{"type": "ineq", "fun": cons}], bounds=bnd, options={"maxiter": 600, "ftol": 1e-9})
+        if cons(r.x).min() > -1e-4 and (best is None or r.fun < best.fun):
+            best = r
+    assert best is not None, "no feasible spline"
+    P = _l_ctrl(best.x, s, u, e, w)
+    c, k, ds, _ = _l_eval(P)
+    dp, _ = kp.query(c)
+    dh, _ = kh.query(c)
+    return P, dict(energy=float(best.fun), min_r=float(1 / k.max()), length=float(ds.sum()), a=float(best.x[0]), b=float(best.x[1]),
+                   plate_gap=float((dp - ROD_R).min()), he_gap=float((dh - 6.4 - ROD_R).min()), x_min=float(c[:, 0].min()), message=str(best.message))
 
 
 # 分岐(2026-12-22 ユーザー指示「L 字で −Z に出したカーブはやめる。代わりに 1 つめのカーブの根本の直線部から直接 −Z 側に分岐した直線を生やす。y = 60 から」):
 # ホルダへ向かう水平な直線(z は溝の中央)の上の y = BRANCH_Y の点から、真下(−Z)へ z BRANCH_END_Z まで。末端の z は前の線と同じ −3.5。
-# 倒した L 字では水平な直線が y 58.623 から始まるので、y 60 は下の円弧の上になる → 直線の上の L_THROUGH の点(y 58.5)に移した
+# 倒した L 字のときに水平な直線が y 58.623 から始まったので、直線の上の L_THROUGH の点(y 58.5)に移した(そのまま)
 BRANCH_Y = L_THROUGH[1]
 BRANCH_END_Z = -3.5
 
 
 def l_curve():
-    """(Wire, 分岐の Wire, 情報): edge0 親指板の直線(先端 → S)、edge1 上の円弧、edge2 倒した直線、edge3 下の円弧、edge4 ホルダの軸 H への水平な直線と、
-    水平な直線の y = BRANCH_Y から −Z への分岐。"""
-    from build123d import Line, ThreePointArc, Wire
+    """(Wire, 分岐の Wire, 情報): 親指板の直線(先端 → S)、スプライン(S → E)、ホルダの軸 H への水平な直線と、水平な直線の y = BRANCH_Y から −Z への分岐。"""
+    from build123d import Bezier, Line, Wire
 
     tip, u, s, h, w = _l_frame()
-    th, l2 = l_tilt()
-    t1, c1, e1, q, n2, phi, e3 = _l_geo(th, l2, u, s, w)
-    c2 = q + L_R * n2
-    r = math.sqrt(0.5)
-    mid2 = c2 + L_R * (math.sin(phi / 2) * t1 - math.cos(phi / 2) * n2)  # 下の円弧の中点
+    P, info = l_spline()
+    e = P[-1]
 
     def T(v):
         return tuple(map(float, v))
 
-    w_ = Wire([
-        Line(T(tip), T(s)),
-        ThreePointArc(T(s), T(c1 + L_R * (r * u - r * t1)), T(e1)),
-        Line(T(e1), T(q)),
-        ThreePointArc(T(q), T(mid2), T(e3)),
-        Line(T(e3), T(h)),
-    ])
-    assert h[1] < BRANCH_Y < e3[1], (h, e3)  # 分岐の点は水平な直線の上
-    b0 = e3 + (BRANCH_Y - e3[1]) / (h[1] - e3[1]) * (h - e3)
+    w_ = Wire([Line(T(tip), T(s)), Bezier(*[T(p) for p in P]), Line(T(e), T(h))])
+    assert h[1] < BRANCH_Y < e[1], (h, e)  # 分岐の点は水平な直線の上
+    b0 = e + (BRANCH_Y - e[1]) / (h[1] - e[1]) * (h - e)
     b1 = np.array([b0[0], b0[1], BRANCH_END_Z])
     branch = Wire([Line(T(b0), T(b1))])
-    info = {"plate": L_PLATE, "S": s, "H": h, "tilt": math.degrees(th), "edge2": l2, "e1": e1, "q": q, "e3": e3, "phi": math.degrees(phi),
-            "horizontal": float(np.linalg.norm(h - e3)), "length": w_.length, "b0": b0, "b1": b1}
+    info = dict(info, plate=L_PLATE, S=s, E=e, H=h, horizontal=float(np.linalg.norm(h - e)), total=w_.length, b0=b0, b1=b1)
     return w_, branch, info
 
 
 def l_parts():
-    """[(名前, 芯線)]: 第 4 レバーの芯線(親指板の直線 + 倒した L 字)と、−Z への分岐の直線。"""
+    """[(名前, 芯線)]: 第 4 レバーの芯線(親指板の直線 + スプライン + ホルダへの直線)と、−Z への分岐の直線。"""
     w, branch, info = l_curve()
-    print(f"lever 4 tilted L: thumb plate straight {info['plate']:g} to S {np.round(info['S'], 3).tolist()}, tilt {info['tilt']:.3f} deg to +X, R {L_R:g}, "
-          f"edge2 {info['edge2']:.3f} ({np.round(info['e1'], 3).tolist()} -> {np.round(info['q'], 3).tolist()}), lower arc {info['phi']:.2f} deg to "
-          f"{np.round(info['e3'], 3).tolist()}, straight {info['horizontal']:.3f} through {L_THROUGH} to H {np.round(info['H'], 3).tolist()}; "
-          f"length {info['length']:.3f}; branch {np.round(info['b0'], 3).tolist()} -> {np.round(info['b1'], 3).tolist()} ({branch.length:.3f})")
+    print(f"lever 4 spline: S {np.round(info['S'], 3).tolist()} -> E {np.round(info['E'], 3).tolist()}, length {info['length']:.3f}, "
+          f"min R {info['min_r']:.2f}, a {info['a']:.3f}, b {info['b']:.3f}, x min {info['x_min']:.2f}, finger plate gap {info['plate_gap']:.3f} "
+          f"(0 at S), aux tube surface gap {info['he_gap']:.3f}, {info['message']}; straight {info['horizontal']:.3f} through {L_THROUGH} to H "
+          f"{np.round(info['H'], 3).tolist()}; total {info['total']:.3f}; branch {np.round(info['b0'], 3).tolist()} -> {np.round(info['b1'], 3).tolist()}")
     return [("lever4_centerline", w), ("lever4_branch", branch)]
 
 
 # 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」):
 # 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3・長さ 18)を、軸をホルダの軸(Z)に、長さの中央を溝の中央(H)に置く
-# (model202611 の valve12_ferrules と同じ置き方)。丸棒は芯線(親指板の直線 + 倒した L 字)と分岐の直線に沿う φ ROD_R·2 を 1 つにし、鍵管の外面で切る。
+# (model202611 の valve12_ferrules と同じ置き方)。丸棒は芯線(親指板の直線 + スプライン + ホルダへの直線)と分岐の直線に沿う φ ROD_R·2 を 1 つにし、鍵管の外面で切る。
 @part("horner_lever4_rod")
 def l_solids():
     """[(名前, 形)]: 第 4 レバーの鍵管と丸棒、指板。"""
-    from build123d import Align, Circle, Cylinder, Plane, Pos, Transition, sweep
+    from build123d import Align, Circle, Cylinder, GeomType, Plane, Pos, Solid, Wire, sweep
 
     sys.path.insert(0, str(ROOT / "cad/lever/ocp"))
     import key_tube as K
@@ -330,21 +376,27 @@ def l_solids():
     w, branch, info = l_curve()
     h = info["H"]
     key = Pos(*map(float, h)) * Pos(0, 0, -L.THICK / 2) * K.key_tube()
-    prof = Plane(origin=w.position_at(0), z_dir=w.tangent_at(0)) * Circle(ROD_R)
-    rod = sweep(prof, path=w, transition=Transition.RIGHT)
+    # 直線は掃引、ベジェは曲線に直交する円 41 枚のロフト(ベジェの掃引は、ふつうは失敗し、Frenet だと S 字の変曲点で面がねじれて足し引きが壊れる)
+    rod = None
+    for ed in w.edges():
+        if ed.geom_type == GeomType.LINE:
+            se = sweep(Plane(origin=ed.position_at(0), z_dir=ed.tangent_at(0)) * Circle(ROD_R), path=ed)
+        else:
+            se = Solid.make_loft([Wire.make_circle(ROD_R, Plane(origin=ed.position_at(t), z_dir=ed.tangent_at(t))) for t in np.linspace(0, 1, 41)])
+        rod = se if rod is None else rod + se
     bprof = Plane(origin=branch.position_at(0), z_dir=branch.tangent_at(0)) * Circle(ROD_R)
     rod = rod + sweep(bprof, path=branch)
     rod = rod - Pos(*map(float, h)) * Cylinder(L.HOLE_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.CENTER))
     rod = rod.solids()[0] if len(rod.solids()) == 1 else rod
     # 指板(2026-12-22 ユーザー指示「指板を face0 に接触させて配置。直線部のみに乗せる」): cad/lever の lever4.finger_plate(Dahlia と同じ形:
-    # ⌀30 の円筒面の長円、長さ FP_L 25・幅 FP_W 14・厚さ FP_T 1.5、丸棒の +X 側の面(face0、親指板の直線の円筒)に線で接する)。芯線は親指板の直線だけを
-    # 渡すので、指板は直線と円弧の継ぎ目から FP_GAP 1 の所から先端の側へ(円弧には乗らない。直線 10 より長い分は先端の先へ出る。Dahlia も直線 18 の先へ出る)
+    # ⌀30 の円筒面の長円、長さ FP_L 25・幅 FP_W 14・厚さ FP_T 1.5、丸棒の +X 側の面(face0、親指板の直線の円筒)に線で接する)。
+    # 同日「指板がベルに干渉したので、位置を −Y 側にレバー直線部の斜めに沿って下げ Dahlia と同じ位置へ」: 仮の直線 FP_LINE 18(Dahlia の直線)を渡し、
+    # 先端から 17 の所から先端の先 8 まで(それまでは直線 10 の端から 1 の所から先端の先 16 まで)。直線 10 の先はスプラインが −X へ離れる
     import lever4 as LV4
-    from build123d import Wire
 
-    fp, _ = LV4.finger_plate(Wire([w.edges()[0]]))
+    fp, _ = LV4.finger_plate(finger_plate_line())
     print(f"lever 4 rod: phi {2 * ROD_R:g} along the centreline and the branch, cut by the key tube (OD {L.HOLE_D:g}, ID {K.ID:g}, length {K.LENGTH:g}, "
           f"axis ({h[0]:.3f}, {h[1]:.3f}), centre z {h[2]:.3f}); {len(rod.solids())} solid(s), valid {rod.is_valid}, volume {rod.volume:.2f}")
     print(f"lever 4 finger plate: L {LV4.FP_L:g}, W {LV4.FP_W:g}, cylinder D {LV4.FP_CYL_D:g}, T {LV4.FP_T:g}, from {LV4.FP_GAP:g} past the end of the "
-          f"thumb plate straight (length {w.edges()[0].length:.3f}) toward the tip; valid {fp.is_valid}")
+          f"virtual straight {FP_LINE:g} (Dahlia position) toward the tip; valid {fp.is_valid}")
     return [("lever4_key_tube", key), ("lever4_rod", rod), ("lever4_finger_plate", fp)]
