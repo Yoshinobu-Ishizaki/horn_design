@@ -33,16 +33,18 @@ KINK_R = 8.0  # 板の -X 側のくの字の折れの R
 X_ASSY, Y_ASSY, Z_ASSY = 42.5, 34.0, 40.0  # 組立での半円の中心の x・y、溝の中央の z(y 35 → 40 → 35 → 34、z 34 → 40 2026-12-06)
 
 
-def lever4_holder():
+def lever4_holder(gap=None):
+    """gap: 溝の内のり(None なら GAP)。モジュールの GAP を書き換えずに内のりを変えるときに渡す(書き換えると shape_cache の判定で値が合わず毎回作り直しになる。2026-12-21)。"""
     from build123d import Align, Box, Cylinder, Pos
 
+    gap = GAP if gap is None else gap
     a = (Align.CENTER, Align.MIN, Align.CENTER)
-    out = Box(DEPTH, HEIGHT, GAP + 2 * T, align=a)
-    out = out - Pos(0, T, 0) * Box(DEPTH + 2, HEIGHT, GAP, align=a)  # 溝
+    out = Box(DEPTH, HEIGHT, gap + 2 * T, align=a)
+    out = out - Pos(0, T, 0) * Box(DEPTH + 2, HEIGHT, gap, align=a)  # 溝
     disc = Cylinder(TOP_R, T, align=(Align.CENTER, Align.CENTER, Align.MIN)) & Box(2 * TOP_R, TOP_R, T, align=(Align.CENTER, Align.MIN, Align.MIN))
-    for z0 in (GAP / 2, -GAP / 2 - T):  # 足の先の半円(+Y)
+    for z0 in (gap / 2, -gap / 2 - T):  # 足の先の半円(+Y)
         out = out + Pos(0, HEIGHT, z0) * disc
-    out = out - Pos(0, HEIGHT, 0) * Cylinder(PIN_D / 2, GAP + 2 * T + 2)  # R4 の中心の軸の孔(2 枚の足を貫通)
+    out = out - Pos(0, HEIGHT, 0) * Cylinder(PIN_D / 2, gap + 2 * T + 2)  # R4 の中心の軸の孔(2 枚の足を貫通)
     return out.solids()[0]
 
 

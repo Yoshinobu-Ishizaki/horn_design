@@ -236,6 +236,44 @@ def _record_history(note: str, frame) -> None:
         history.set_last(path)
 
 
+_T_IMPORT = time.time()
+SLOW_SHOW_S = float(os.environ.get("SLOW_SHOW_S", "60"))  # これより遅い表示は、Stop hook(slow_show_guard.py)が原因を調べさせる
+
+
+def _process_start() -> float:
+    """このプロセスが始まった時刻(Linux は /proc、ほかは viewer を import した時刻)。"""
+    try:
+        stat = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()
+        btime = next(float(x.split()[1]) for x in Path("/proc/stat").read_text().splitlines() if x.startswith("btime"))
+        return btime + float(stat[19]) / os.sysconf("SC_CLK_TCK")
+    except Exception:  # noqa: BLE001
+        return _T_IMPORT
+
+
+def _record_timing(frame, n_objs: int) -> None:
+    """表示までの時間と shape_cache の当たり外れを出し、output/viewer_registry/timing.jsonl に足す(2026-12-21。表示が遅いのに気づかず
+    部品を足し続けたため。速くする工夫は .claude/skills/claude_cad_general/references/speedup.md)。"""
+    import sys
+
+    elapsed = time.time() - _process_start()
+    sc = sys.modules.get("shape_cache")
+    summ = sc.summary() if sc is not None and hasattr(sc, "summary") else None
+    script = frame.f_globals.get("__file__") if frame else None
+    rec = {"t": time.time(), "script": script, "argv": sys.argv[1:], "elapsed": round(elapsed, 1), "objects": n_objs, "cache": summ}
+    msg = f"[show] 開始から {elapsed:.1f} 秒"
+    if summ is not None:
+        msg += f"、キャッシュ 当たり {summ['hit']}・作った {len(summ['built'])}"
+        if summ["unresolved"]:
+            msg += f"、引けない依存 {len(summ['unresolved'])}"
+    if elapsed > SLOW_SHOW_S:
+        msg += f"(遅い: {SLOW_SHOW_S:g} 秒を超えた。2 回目も遅ければ speedup.md を見て直す)"
+    print(msg, flush=True)
+    d = registry_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    with open(d / "timing.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
 def show(*objs, names=None, note: str = "表示", **kwargs):
     """`ocp_vscode.show` と同じ(`note` だけ追加)。表示の前に、形と呼び出したスクリプトを記録する。
 
@@ -257,7 +295,12 @@ def show(*objs, names=None, note: str = "表示", **kwargs):
         port = resolve_viewer_port()
         if port is not None:
             kwargs["port"] = port
-    return _show(*objs, names=names, **kwargs)
+    out = _show(*objs, names=names, **kwargs)
+    try:
+        _record_timing(inspect.currentframe().f_back, len(objs))
+    except Exception as ex:  # noqa: BLE001
+        warnings.warn(f"表示の時間の記録に失敗: {type(ex).__name__}: {ex}", stacklevel=2)
+    return out
 
 
 AXES = {"x": 0, "y": 1, "z": 2}

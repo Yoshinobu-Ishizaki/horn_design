@@ -15,11 +15,18 @@
 
   cached(tag, params, root_file, builder, frame=None)   builder() は Shape か、Shape・数値の dict・list・tuple を返す。
   memo_value(tag, params, root_file, fn)                純粋な計算(数値・配列)の結果。
+  @part(tag) / @memo(tag)                              部品を返す関数・数値を返す関数をまるごと cached / memo_value で包むデコレータ
+                                                       (2026-12-21。新しい部品は必ずこれで書く。引数がキーになり、点取り・最適化も中に入る)。
   root_file は互換のために残してある(使わない)。
 
 確かめるとき: SHAPE_CACHE_VERIFY=1 で、当たっても作り直して外形の範囲と体積を比べ、違えば警告する。
 キャッシュを使わないとき: NO_SHAPE_CACHE=1。
 依存の一覧: `uv run python cad/valves/ocp/shape_cache.py deps <tag>`、無効になったエントリ: `... stale`。
+
+いつも出す警告と記録(2026-12-21 追加。model_horner で、借りたモジュールを捨てていたため依存の値が引けず、表示のたびに全部作り直して約 10 分かかった):
+  - 依存の値(val)のモジュールが import できない・名前が無いとき(「変わった」とは別)は、SHAPE_CACHE_LOG が無くても 1 度だけ stderr に出す。
+    原因はたいてい、借りたモジュールを sys.modules から消している・import のパスを外している・別のモデルと同じ名前のモジュールがある。
+  - 当たり・作った数と、作り直した理由を summary() で返す(claude_cad.viewer.show が表示の時間と一緒に出し、output/viewer_registry/timing.jsonl に残す)。
 """
 
 import ast
@@ -427,10 +434,42 @@ def _traced(fn):
 _VALID = {}
 
 
+_BY_STEM = None
+
+
+def _find_module_file(modname):
+    """cad/・src/ の下で、名前が modname の .py がただ 1 つならその場所(2 つ以上・無ければ None)。"""
+    global _BY_STEM
+    if _BY_STEM is None:
+        _BY_STEM = {}
+        for base in (ROOT / "cad", ROOT / "src"):
+            for f in base.rglob("*.py"):
+                _BY_STEM.setdefault(f.stem, []).append(f)
+    fs = _BY_STEM.get(modname.split(".")[-1], [])
+    return fs[0] if len(fs) == 1 and "." not in modname else None
+
+
+def _import_for_check(modname):
+    """依存の判定のためにモジュールを読む。import のパスに無ければ(借りる前・ほかのモジュールがパスを足す前の新しいプロセス)、
+    cad/・src/ の下の同じ名前のただ 1 つの .py をそのフォルダごとパスの後ろに足して読む(2026-12-21。finger_hook・brace_core が
+    判定のときに引けず、毎回作り直しになっていた)。"""
+    try:
+        return importlib.import_module(modname)
+    except ModuleNotFoundError as ex:
+        if ex.name != modname:
+            raise
+        f = _find_module_file(modname)
+        if f is None:
+            raise
+        if str(f.parent) not in sys.path:
+            sys.path.append(str(f.parent))
+        return importlib.import_module(modname)
+
+
 def _resolve(modname, attr):
     m = sys.modules.get(modname)
     if m is None:
-        m = importlib.import_module(modname)
+        m = _import_for_check(modname)
     v = m
     for a in attr.split("."):
         v = getattr(v, a)
@@ -447,7 +486,11 @@ def _dep_ok(d) -> bool:
         if kind == "fn":
             ok = _fn_hash(str(ROOT / d[1]) if not os.path.isabs(d[1]) else d[1], d[2]) == d[3]
         elif kind == "val":
-            v = _resolve(d[1], d[2])
+            try:
+                v = _resolve(d[1], d[2])
+            except (ImportError, AttributeError) as ex:
+                _unresolved(d[1], d[2], ex)
+                raise
             ok = _simple(v) and _sh(v) == d[3]
         elif kind == "file":
             p = str(ROOT / d[1]) if not os.path.isabs(d[1]) else d[1]
@@ -464,6 +507,24 @@ def _dep_ok(d) -> bool:
     if kind != "argv":
         _VALID[k] = ok
     return ok
+
+
+SUMMARY = {"hit": 0, "built": [], "reasons": {}, "unresolved": []}  # このプロセスの当たり外れ(summary())
+
+
+def _unresolved(mod, attr, ex):
+    k = f"{mod}.{attr}"
+    if k in SUMMARY["unresolved"]:
+        return
+    SUMMARY["unresolved"].append(k)
+    print(f"[shape_cache] 警告: 依存の値 {k} を引けない({type(ex).__name__}: {ex})。このままだと毎回作り直しになる。"
+          "借りたモジュールを sys.modules から消していないか・import のパスを外していないか・同じ名前のモジュールが別にないか"
+          "(.claude/skills/claude_cad_general/references/speedup.md の 6)", file=sys.stderr, flush=True)
+
+
+def summary():
+    """このプロセスで cached・memo_value が当たった数、作った tag、作り直した理由(tag → 変わった依存)、引けなかった依存。"""
+    return {"hit": SUMMARY["hit"], "built": list(SUMMARY["built"]), "reasons": dict(SUMMARY["reasons"]), "unresolved": list(SUMMARY["unresolved"])}
 
 
 def _first_bad(deps):
@@ -603,6 +664,7 @@ def cached(tag, params, root_file, builder, frame=None):  # noqa: ARG001  root_f
             bad = _first_bad(deps)
             if bad is not None:
                 _log(f"{tag}: {e.name} は使えない({bad[:3]} が変わった)")
+                SUMMARY["reasons"].setdefault(tag, str(bad[:3]))
                 continue
             for s in _ACTIVE:
                 s.update(deps)
@@ -614,8 +676,10 @@ def cached(tag, params, root_file, builder, frame=None):  # noqa: ARG001  root_f
                 if _signature(fresh) != _signature(out):
                     print(f"[shape_cache] VERIFY MISMATCH {tag} ({e.name}): 覚えた形と作り直した形が違う", file=sys.stderr, flush=True)
             _log(f"{tag}: 当たり({e.name})")
+            SUMMARY["hit"] += 1
             return out
     _log(f"{tag}: 作る({d.name})")
+    SUMMARY["built"].append(tag)
     deps, out = _traced(builder)
 
     saved = []
@@ -645,12 +709,15 @@ def memo_value(tag, params, root_file, fn):  # noqa: ARG001
             bad = _first_bad(deps)
             if bad is not None:
                 _log(f"memo {tag}: {e.name} は使えない({bad[:3]} が変わった)")
+                SUMMARY["reasons"].setdefault(f"memo {tag}", str(bad[:3]))
                 continue
             for s in _ACTIVE:
                 s.update(deps)
             _log(f"memo {tag}: 当たり({e.name})")
+            SUMMARY["hit"] += 1
             return pickle.loads((e / "value.pkl").read_bytes())
     _log(f"memo {tag}: 計算する")
+    SUMMARY["built"].append(f"memo {tag}")
     deps, v = _traced(fn)
 
     def write(e):
@@ -659,6 +726,41 @@ def memo_value(tag, params, root_file, fn):  # noqa: ARG001
 
     _store(d, deps, write)
     return v
+
+
+def _deco(kind, tag):
+    import functools
+
+    def deco(fn):
+        t = tag or f"{fn.__module__}.{fn.__qualname__}"
+
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            params = [list(args), sorted(kwargs.items())]
+            b = functools.partial(fn, *args, **kwargs)
+            return cached(t, params, None, b) if kind == "part" else memo_value(t, params, None, b)
+
+        wrapper.uncached = fn
+        return wrapper
+
+    return deco
+
+
+def part(tag=None):
+    """部品を作る関数をまるごと cached で包むデコレータ(2026-12-21)。引数(形は指紋)と、中で実際に使った関数・値・ファイルで当たり外れを決める。
+    位置を決めるための芯線の点取り・最適化も関数の中に書けば、当たったときは何もしない。返すのは形か、形の dict・list・tuple。
+
+        @part("horner_f4_bell_brace")
+        def f4_bell_brace():
+            ...  # 点取り・探索・形づくり、全部ここ
+
+    tag を省くと「モジュール名.関数名」。モジュールはスクリプトとして直接実行しない(__main__ になると依存の名前が変わる)。"""
+    return _deco("part", tag)
+
+
+def memo(tag=None):
+    """数値・配列を返す純粋な計算をまるごと memo_value で包むデコレータ(置き方の行列・最適化の解など)。"""
+    return _deco("memo", tag)
 
 
 # ---- 形の幾何計算のキャッシュ(import しただけで有効になる)----------------------------

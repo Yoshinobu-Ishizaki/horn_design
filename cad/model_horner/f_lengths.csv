@@ -1,0 +1,21 @@
+id,name,length_mm,cumulative_mm,note
+bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wire
+branch1,1番管(1番管補助管の端まで),609.374,1450.009,body_layout.branch1_wire
+he_tube,1番管補助管(への字),29.635,1479.644,直線 5 + R 25・45° + 直線 5
+v4_1f_F,第 4 1 階(F): 左上のまっすぐな管 + ポート + 右上の 45° 枝管,33.840,1513.484,17.5・K 21.642
+f2_slide,F 管抜差 2(隙間 2 + 中管 1・2 + 頭),170.675,1684.159,"隙間 1・1、中管 25・35、u_bow(72.000, h 26, rmin 14) 108.675"
+f_tube_1,F 管 1(直線 5 + S 字 + 桂の右の直線),89.045,1773.204,valve_layout F1_*
+f_tube_2,F 管 2(桂の左の直線 + C 字 + 直線 5),194.224,1967.428,C 字 146.724(valve_layout F2_CURVE)
+valves321_F,第 3 → 第 2 → 第 1 の F の階(1 階),109.805,2077.233,第 3 の左上はまっすぐな管 17.5、ほか K
+f_tube_3,F 管 3(low),163.300,2240.533,tubes.f3_centerline
+f_slide,F 管抜差(隙間 2 + 中管 1・2 + 頭),204.764,2445.297,中管 55・40、頭は u_bow(60)(まだ形なし)
+f_tube_4,F 管 4,308.107,2753.403,tubes.f4_centerline
+v4_2f_F,第 4 2 階(F): 左上の C 字の枝管 + ポート + 左下のねじった枝管,60.810,2814.214,C 42.520・Kt 23.592
+main_aux,主管補助管(直線 + G2 + 直線),50.542,2864.756,tubes.main_aux_tube
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2865.756,tubes.MAIN_AUX_GAP
+main_slide_inner,主管抜差: 中管 1,30.000,2895.756,slides.inner_len
+main_bow,主管頭 U(直管 5×2 込み),107.764,3003.520,u_bow(60)
+main_slide_inner2,主管抜差: 中管 2,45.000,3048.520,slides.inner_len
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3049.520,mouthpipe.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),599.590,3649.110,mouthpipe.centerline
+mouthpiece_out,マウスピースの飛び出し,46.000,3695.110,model202611 と同じ

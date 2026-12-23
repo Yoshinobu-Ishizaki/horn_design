@@ -420,7 +420,7 @@ def water_key_base(w, q, F, sH):
     レバー管の長さ(LEVER_TUBE_L)の分の内側(|z| < L/2)は、その平らな面から BASE_T を残して取り除く
     (耳 2 枚(|z| = L/2 〜 BASE_H/2)と厚さ BASE_T の平らな板。横から見てどこも厚さ BASE_T)。
     最初は外面に沿う座にした(解釈違い、同日直した)。w・sH は使わない(呼び出しをそろえるため残す)。"""
-    from build123d import Box, Face, Line, Location, ThreePointArc, Vector, Wire, extrude
+    from build123d import Face, Line, ThreePointArc, Vector, Wire, extrude
 
     q = Vector(q[0], q[1], 0.0)
     u = (F - q).normalized()
@@ -434,8 +434,7 @@ def water_key_base(w, q, F, sH):
 
     body = extrude(prof(0.0), amount=BASE_H / 2, both=True)
     inner = extrude(prof(BASE_T), amount=LEVER_TUBE_L / 2, both=True)
-    slot = Location((q.X, q.Y, 0)) * Box(100.0, 100.0, LEVER_TUBE_L)
-    return body - (inner & slot)
+    return body - inner  # inner は初めから |z| < L/2(同じ厚さの箱との共通部分を取ると、面が重なって失敗することがあった。2026-12-23)
 
 
 SEAT_LEN, SEAT_W = 18.0, 6.0  # 水抜き台座のブランク: 支柱座の標準ブランク(cad/braces/ocp/brace_plate_blank.py の楕円 18 × 6)と同じ

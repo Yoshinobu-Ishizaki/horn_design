@@ -9,6 +9,9 @@
 - 実行は `uv run python ...`、テストは `uv run pytest`、静的解析は `uv run ruff check`。バイトコードを作らないよう `PYTHONDONTWRITEBYTECODE=1` を付ける。
 - 3Dモデルは build123d で作る。寸法はmm単位。
 - 隙間・距離・重なりの計算は、ユーザーの指示があるときだけ行う(形を足した・動かした後の念のためのチェックもしない)。hook `.claude/hooks/gap_check_guard.py` が、指示の印 `# GAP_CHECK_REQUESTED` のない距離の計算のコマンドを止める。
+  - 指示があって測るときも、組立全体を作らない。相手は動く物の範囲(箱)の近くの部品だけに絞り、保存済みの形(shape_cache・個別の `_cached`)から読む。まず表面の点(tessellate + cKDTree)で概算し、正確な `distance_to` は近い 1〜2 組だけ。ユーザーが「概算でよい」と言ったら概算で止める。
+  - 実行は `timeout` を付け、経過時間つきの途中経過を flush して出す。数分を超えそうなら、先に絞り方を見直す。
+  - hook は、`uv run` のコマンドが実行する `.py` の中身も調べ、組立全体を作る書き方(`.build()`、`--whole`、`runpy` など)と `timeout` のない実行を止める。ユーザーが全体の干渉チェックを指示したときだけ `# WHOLE_MODEL_CHECK_REQUESTED` を付ける。
 - 共通の実装は `src/claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
 - OCP Viewer への表示は、修正のたびに視点を戻さない(`show(..., reset_camera=Camera.KEEP)`)。`Camera.RESET` は使わない。
 - `show` は `from claude_cad.viewer import show` を使う(`ocp_vscode.show` と引数は同じ)。表示した形を `output/viewer_registry/` に記録し、ホバーの `[部品名 faces_6]` の部品名と ID だけで `uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` と引ける。部品名は必ず `names=[...]` で付ける。
@@ -20,6 +23,9 @@
   4. ビューアの距離ツールで測りたい2か所を選ぶ。結果は3Dビューの線と数値、サイドバーの Distance に出る。
   - ビューアを再起動するとバックエンドも止まるので、手順2からやり直す。
 - 計算・表示を速くする工夫(形のキャッシュ・常駐プロセス・距離は芯線の点で近い所だけ)は `.claude/skills/claude_cad_general/references/speedup.md`。新しいモデルは最初からこの形で書く。
+  - **部品を頼まれたら、最初から `speedup.md` の 0 のひな形で書く**(部品の関数は `@part`、位置の探索・最適化は `@memo`。点取り・最適化をキャッシュの判定の前に書かない)。確かめるためだけに同じ物をもう 1 度表示しない。表示のたびに `[show] 開始から N 秒、キャッシュ 当たり a・作った b` を見て、作ったのが変えた部品だけか、次に表示したとき(変えていない部品が)作り直されず数十秒以内かを確かめる(2026-12-22 ユーザー指示)。
+  - 他のモデルのモジュールを借りるときは、`sys.modules` から消さない・同じ名前のモジュールを作らない(speedup.md の 6)。
+  - `show` が表示までの秒数を `output/viewer_registry/timing.jsonl` に残し、Stop hook `.claude/hooks/slow_show_guard.py` が、60 秒を超えた表示・引けないキャッシュの依存があれば終了を止めて原因を調べさせる。
 - 寸法・注記を重ねるときは `claude_cad.annotation`(詳細は `.claude/skills/claude_cad_general/references/annotation.md`)。
 - 生成物(STEP/STL/DXF)は `output/` に出力する(git管理外)。
 - リポジトリを分けずに続けるため、大きいバイナリを履歴に積まない(PDF・画像・動画は1版ごとに丸ごと増える)。
@@ -31,7 +37,7 @@
 ## 作業の置き場所
 
 - 設計の作業は `cad/<名前>/` で行う(名前は最初にユーザーに確認する。`cad/` には FreeCAD のファイルもある)。ビューアに出すモデルのコードは `cad/<名前>/ocp/`。`.py` が増えたら `lib/`・`parts/`・`tools/` に分ける。
-- 設計中のモデルは model202611(2026-11-25 整理)。モデル固有の部品は `cad/model202611/` の下に、組立のレベルごとに置く: `bb_length/`(全長の集計)、`valve_assy/`(植込組立: `bb34/`・`bb_return/`)、`body_assy/`(管体組立: `branch2/`・`main_aux_tube/`・`main_slide/`・`mouthpipe/`)。共通の部品(`cad/valves`・`cad/bell03`・`cad/bellscrew`・`cad/bows`・`cad/tubes`)は `cad/` の直下。モデルのスクリプトの import パスとルートは `cad/model202611/model_paths.py` で決める(深さを `parents[n]` で書かない)。部品を足したら `PARTS` に足す。
+- 設計中のモデルは model202611(2026-11-25 整理。愛称は Dahlia)。モデル固有の部品は `cad/model202611/` の下に、組立のレベルごとに置く: `bb_length/`(全長の集計)、`valve_assy/`(植込組立: `bb34/`・`bb_return/`)、`body_assy/`(管体組立: `branch2/`・`main_aux_tube/`・`main_slide/`・`mouthpipe/`)。共通の部品(`cad/valves`・`cad/bell03`・`cad/bellscrew`・`cad/bows`・`cad/tubes`)は `cad/` の直下。モデルのスクリプトの import パスとルートは `cad/model202611/model_paths.py` で決める(深さを `parents[n]` で書かない)。部品を足したら `PARTS` に足す。
 - ベル(ベル + 1番管)は bell03 を使う(2026-11-23 採用。`cad/bell03/`、音程の検討は `impedance/bell03/`)。bell01・bell02 は比較用。
 - 吹込管は `cad/model202611/body_assy/mouthpipe/ocp/mouthpipe_try.py` の作図を使う(2026-11-24 採用。芯線 496.927。作業記録は `cad/model202611/body_assy/mouthpipe/worklog.md` の #15)。太い端は主管抜差の中管 2 の先、入口 M と吹込管平面は `mouthpipe.py` の解から取るので、上流が動けば形も追従する。`mouthpipe.py` の芯線(旧設計)は使わない。
 - 管体組立の基本姿勢: ベル(ベル + 1番管)は、設計の座標(リム中心 (0,0)、直管部は +Y)をリム中心まわりに Z 軸で +15°(反時計回り)回した姿勢(`cad/bell03/tools/make_centerline.py` の `ASSEMBLY_ROT_Z`)。STEP と表示はこの姿勢で出す。
