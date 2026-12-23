@@ -398,6 +398,16 @@ def bell_parts():
     return [("bell03_bell_wall", BP.apply(info["bell"], M)), ("bell03_branch1_wall", BP.apply(branch, M))]
 
 
+def bell_rim():
+    """{名前: 形}: ベルのフチ巻(2026-12-23 ユーザー指示「ベルにはフチ巻も追加」)。202611 の bell_rim.placed_parts と同じ: フチ巻き部・フチ輪と、リムを切ったベル。"""
+    import m202611
+
+    with m202611.borrowed():
+        import bell_rim as BR
+
+        return {n: s for n, s, _ in BR.placed_parts(bell_matrix())}
+
+
 def build():
     """植込組立と管体組立の (形のリスト, 名前のリスト)。"""
     import horner_mouthpipe as MP
@@ -411,6 +421,15 @@ def build():
     for n, s in bell_parts() + FT.parts() + SL.inner_tubes() + SL.bows() + SL.outer_ferrules() + TB.body_tubes() + MP.parts():
         parts.append(s)
         names.append(n)
+    # 表示だけ差し替える・足す(支柱・補強板などの計算は、元のベル・孔のない吹込管のまま)
+    import horner_water_key as WK
+
+    for n, s in {**bell_rim(), **WK.water_key()}.items():
+        if n in names:
+            parts[names.index(n)] = s
+        else:
+            parts.append(s)
+            names.append(n)
     return parts, names
 
 

@@ -379,41 +379,6 @@ def valve_slide_outers() -> dict:
     return cached("horner_valve_slide_outers", [VALVE_SLIDE_MODULES], __file__, _valve_slide_outers)
 
 
-BB3_INNER_SHORT = 10.0  # 第 3 の B♭ 抜差の中管を短くする量。その長さのムダ管を外管の奥に入れ、差し込んだ姿(抜き量 0)で置く(model_a103 の _b_v3_bb_slide、model202611 と同じ)
-
-
-def _valve_slide_inners() -> dict:
-    import importlib
-
-    import bb_slide as S
-    import valve3_bb3_slide as V3
-    from build123d import Pos, Rot
-    from inner_tube import inner_tube
-    from valve_row import VALVES
-
-    out = {}
-    for tag, mod in VALVE_SLIDE_MODULES.items():
-        if tag == "Bb3":
-            bow, _, j = S.trimmed_bow("b3bow", True)
-            x = VALVES[V3.VALVE]
-            parts, info = S.parts6(x, bow, j, V3.L_TUBE, 0.0)
-            for nm, dx in (("L", -S.PITCH / 2), ("R", S.PITCH / 2)):
-                parts[f"inner_tube_{nm}"] = Pos(x + dx, info["y_b"], S.Z_B) * Rot(-90, 0, 0) * inner_tube(V3.L_TUBE - BB3_INNER_SHORT)
-                parts[f"dummy_tube_{nm}"] = Pos(x + dx, S.Y_STUB - BB3_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(BB3_INNER_SHORT)
-        else:
-            parts = importlib.import_module(mod).build()[0]
-        out.update({f"{tag}_{k}": v for k, v in parts.items() if not k.startswith("outer_tube")})
-    return out
-
-
-def valve_slide_inners() -> dict:
-    """{名前: 形}: 第 1〜3 の F・B♭ 抜差の、外管のほかの部品(頭管・中管・桂・F 第 2 の止め・B♭ 第 3 のムダ管)。2026-12-23 ユーザー指示「F,Bb1-3には抜差をセット」。
-    model202611・a103 と共通の cad/valves のまま、抜き量も同じ(B♭ 第 3 は差し込んだ姿)。外管は支柱が使うので valve_slide_outers に分けたまま。"""
-    from shape_cache import cached
-
-    return cached("horner_valve_slide_inners", [VALVE_SLIDE_MODULES], __file__, _valve_slide_inners)
-
-
 def lever_bases() -> dict:
     """{名前: 形}: 桂 2 つとレバー支持台 2 つ。"""
     from build123d import Location, Plane, Vector
@@ -558,7 +523,9 @@ def build():
     for n, sh in f_detour_parts().items():
         parts.append(sh)
         names.append(n)
-    for n, sh in (valve_slide_outers() | valve_slide_inners()).items():
+    import valve_slides as VS  # 頭管・中管・桂・支柱・引手環(2026-12-23)
+
+    for n, sh in (valve_slide_outers() | VS.valve_slides()).items():
         parts.append(sh)
         names.append(n)
     for n, sh in lever_bases().items():
