@@ -165,13 +165,15 @@ def bb3_slide():
 
 @part("k_f3_slide")
 def f3_slide():
-    """{名前: 形}: F 第 3 抜差(model202611 の形)。1番管の道を見るときの相手。全部を表示する(2026-12-24 ユーザー指示)。
-    抜かずに奥まで差し込んだ位置(同日ユーザー指示): 外管のほかを、model202611 の抜き量 d だけ +Y へ押し込む。"""
+    """{名前: 形}: F 第 3 抜差(2026-12-24 ユーザー指示)。外管・中管・桂は model202611 の形を、抜かずに奥まで差し込んだ位置
+    (外管のほかを抜き量 d = 9.986 だけ +Y へ)に置く。頭管は、1番管の下を通る形に解き直した k_f3bow(芯線の長さは model202611 と同じ)。"""
+    import k_f3bow
     import valve3_f3_slide as F3
     from build123d import Pos
 
     parts, _, cfg = F3.build()
-    return {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items()}
+    out = {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items() if n != "bow"}
+    return {**out, "bow": k_f3bow.bow()}
 
 
 def tubes():

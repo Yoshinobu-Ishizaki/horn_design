@@ -5,7 +5,7 @@
    沿う円へ移る曲線)と、その先のベルに沿う渦巻き(circle_rho)を、−X 側を上がって y = START_Y になる所まで使う(2026-12-23 ユーザー指示)。
 2. そこから 7 次ベジェ(3 次元)で第 4 の口の手前へ下げる。始めは G2、終わりは曲率 0。K2(曲率の 2 乗の積分)が最小の形で、条件は
    Z から見て円弧状に見えること(ベルに沿う円の外へ出ない、逆向きの曲がりは作らない。2026-12-23 ユーザー指示)、
-   ベルとの外面どうしの距離 GAP_BELL 以上、B♭ の戻りの直管・U 字管(下をくぐる)との距離 GAP_U2 以上、最小曲げ半径 RMIN 以上。第 3 の抜差との距離は条件にせず、info に出す。
+   ベルとの外面どうしの距離 GAP_BELL 以上、B♭ の戻りの直管・U 字管(下をくぐる)との距離 GAP_U2 以上、最小曲げ半径 RMIN 以上。第 3 の抜差は相手にしない(抜差の頭管の方を 1番管に合わせて解く。F は k_f3bow)。
 3. 直線 END_STRAIGHT で口へ。
 内径: bell03 の分布のままで、口で打ち切る(2026-12-23 ユーザー指示)。第 4 の枝管(内径 12)との径の段差は、段付きの桂(ferrule)で受ける。
 """
@@ -95,7 +95,6 @@ def solve(start_y, rmin):
     br = np.interp(tt * cl.length, ld, dd) / 2 + BP.WALL
     near = (bc[:, 0] < -60) & (bc[:, 1] > -260)
     bc, br = bc[near][::2], br[near][::2]
-    trees = {n: cKDTree(np.array([list(v) for s in f().values() for v in s.tessellate(0.2, 0.15)[0]])) for n, f in (("bb3", K.bb3_slide), ("f3", K.f3_slide))}
 
     u2 = cKDTree(KT.bb_u2_axis())
     end, out = (np.array(v) for v in port())
@@ -147,12 +146,6 @@ def solve(start_y, rmin):
             "slope": float(np.degrees(np.arcsin(np.abs(np.gradient(p[:, 2], s)))).max()), "xmin": float(p[:, 0].min()), "ymax": float(p[:, 1].max())}
     gu = u2.query(p)[0] - rad - OD / 2
     info["u2"] = [float(gu.min()), p[int(gu.argmin())].round(1).tolist()]
-    before = np.flatnonzero(lg < l0)[::10]
-    pl, rl = pw[before], diameter(lg[before]) / 2 + BP.WALL
-    for n, tree in trees.items():  # 第 3 の抜差(202611 の形)との外面どうしの距離(点での概算)と、その所の芯線の点
-        dc, dp = tree.query(p)[0] - rad, tree.query(pl)[0] - rl
-        i, j = int(dc.argmin()), int(dp.argmin())
-        info[n] = {"curve": [float(dc[i]), p[i].round(1).tolist()], "planar": [float(dp[j]), pl[j].round(1).tolist()]}
     return {"planar": np.r_[pw[lg < l0 - 4][::160], [p0]].tolist(), "t0": (m[:3, :3] @ np.array([t0[0], t0[1], 0.0])).tolist(), "t1": tan.tolist(),
             "ctrl": c.tolist(), "l0": l0, "info": info}
 
