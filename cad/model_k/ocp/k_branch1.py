@@ -3,10 +3,12 @@
 芯線(ワールド):
 1. ベルの平面の中: model_horner の body_layout.g2_connector(ベルの端と G2 でつながり、ほぼ 1 つの円弧で、ベルの内側に外面どうし 3.4 で
    沿う円へ移る曲線)と、その先のベルに沿う渦巻き(circle_rho)を、−X 側を上がって y = START_Y になる所まで使う(2026-12-23 ユーザー指示)。
-2. そこから 7 次ベジェ(3 次元)で第 4 の口の手前へ下げる。始めは G2、終わりは曲率 0。K2(曲率の 2 乗の積分)が最小の形で、条件は
-   Z から見て円弧状に見えること(ベルに沿う円の外へ出ない、逆向きの曲がりは作らない。2026-12-23 ユーザー指示)、
-   ベルとの外面どうしの距離 GAP_BELL 以上、B♭ の戻りの直管・U 字管(下をくぐる)との距離 GAP_U2 以上、最小曲げ半径 RMIN 以上。第 3 の抜差は相手にしない(抜差の頭管の方を 1番管に合わせて解く。F は k_f3bow)。
-3. 直線 END_STRAIGHT で口へ。
+2. そこから 9 次ベジェ(3 次元)で第 4 の口の手前へ下げる。始めは G2、終わりは曲率 0。口の側は、枝管の向きの直線から +Y 側へ BULGE だけふくらむ
+   ゆるい S 字にして、その先の曲がりを大きな半径で回す(2026-12-24 ユーザー指示。前は口の手前 45 が直線で、その先がくの字に折れて見えた)。
+   ふくらみの向きは、上の B♭ の U 字管(bb_u2)と下の F 第 3 の頭管(k_f3bow)の両方からできるだけ離れる向き(同日ユーザー指示)。どちらも
+   GAP_PASS 以上を条件にして解く(1.5 まで広げると管が波打つ)。ほかに、ベルとの外面どうしの距離 GAP_BELL 以上、B♭ 第 3 の頭管と GAP_BB3 以上、
+   曲げ半径 RMIN 以上。その中で、曲率とその変化がいちばん小さい形。第 3 の頭管を変えたら 1番管も解き直される。
+3. 直線 END_STRAIGHT(桂がかぶる長さ + 1)で口へ。
 内径: bell03 の分布のままで、口で打ち切る(2026-12-23 ユーザー指示)。第 4 の枝管(内径 12)との径の段差は、段付きの桂(ferrule)で受ける。
 """
 
@@ -23,10 +25,11 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import memo, part  # noqa: E402
 
-START_Y = -95.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる(仮)。−80 だと曲げ半径 20・最急 44°、−95 で 30・35°
-GAP_BELL, RMIN = 3.4, 20.0
-GAP_U2 = 0.2  # くぐる相手(B♭ の戻りの直管 bb_s1 と U 字管 bb_u2)との外面どうしの距離(2026-12-24 ユーザー指示)
-END_STRAIGHT = 45.0  # 口の手前の直線。枝管の向きのまま、U 字管の下をまっすぐ通す(2026-12-24 ユーザー指示。前は 5 で、U 字管を避けてうねっていた)
+START_Y = -112.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる(仮)。−105 だと曲げ半径 50 まで
+GAP_BELL, GAP_PASS, GAP_BB3, RMIN = 3.4, 1.0, 1.5, 55.0
+BULGE = 2.0  # 口の側の S 字の、枝管の向きの直線からのふくらみ(Z から見て)
+END_STRAIGHT = 5.0
+DEG = 9  # ベジェの次数
 
 
 def _cum(f, s):
@@ -44,21 +47,23 @@ def port():
 
 @memo("k_branch1_line")
 def centerline():
-    return solve(START_Y, RMIN)
+    return solve(START_Y)
 
 
-def solve(start_y, rmin):
+def solve(start_y):
     """dict: planar(ワールドの点列、ベルの端 → 曲線の始まり)、t0・t1(その両端の向き)、ctrl(ベジェの制御点)、l0(曲線の始まりの L)、info。"""
     import bell03_surface as BS
     import bell_place as BP
     import body_layout as HB
+    import k_bb3bow
+    import k_f3bow
     import k_tubes as KT
     import make_centerline as MC
     import model_k as K
     import numpy as np
     from knuckle import OD
     from make_mensur import diameter
-    from scipy.optimize import minimize
+    from scipy.optimize import least_squares
     from scipy.spatial import cKDTree
 
     m = np.array(K.bell_matrix())
@@ -95,59 +100,56 @@ def solve(start_y, rmin):
     near = (bc[:, 0] < -60) & (bc[:, 1] > -260)
     bc, br = bc[near][::2], br[near][::2]
 
-    u2 = cKDTree(KT.bb_u2_axis())
+    def bow(mod):
+        xy = mod.curve()["xy"][::8]
+        return np.c_[-25 - xy[:, 0], mod.Y_JOINT + xy[:, 1], np.full(len(xy), mod.Z_BOW)]
+
+    trees = [cKDTree(KT.bb_u2_axis()), cKDTree(bow(k_f3bow)), cKDTree(bow(k_bb3bow))]
     end, out = (np.array(v) for v in port())
     w = -out  # 口へ入る向き
     p7 = end - END_STRAIGHT * w
-    t = np.linspace(0, 1, 61)
+    wx = w[:2] / np.hypot(*w[:2])
+    t = np.linspace(0, 1, 141)
 
     def basis(n):
         return np.column_stack([math.comb(n, i) * t**i * (1 - t) ** (n - i) for i in range(n + 1)])
 
-    b7, b6, b5 = basis(7), basis(6), basis(5)
+    b0, b1, b2 = basis(DEG), basis(DEG - 1), basis(DEG - 2)
 
     def ctrl(x):
         h0, a0, h1, a1 = np.abs(x[:4])
         p1 = p0 + h0 * tan
-        return np.array([p0, p1, p1 + a0 * tan + kv * h0**2 * 7 / 6, x[4:7], x[7:10], p7 - (h1 + a1) * w, p7 - h1 * w, p7])
-
-    r0 = math.hypot(p0[0] - K.BELL_CENTER[0], p0[1] - K.BELL_CENTER[1])
+        return np.vstack([p0, p1, p1 + a0 * tan + kv * h0**2 * DEG / (DEG - 1), x[4:].reshape(-1, 3), p7 - (h1 + a1) * w, p7 - h1 * w, p7])
 
     def evaluate(c):
-        p, d, a = b7 @ c, b6 @ (7 * np.diff(c, axis=0)), b5 @ (42 * np.diff(c, n=2, axis=0))
+        p, d, a = b0 @ c, b1 @ (DEG * np.diff(c, axis=0)), b2 @ (DEG * (DEG - 1) * np.diff(c, n=2, axis=0))
         speed = np.linalg.norm(d, axis=1)
-        k, s = np.linalg.norm(np.cross(d, a), axis=1) / speed**3, _cum(speed, t)
+        k, s = np.cross(d, a) / speed[:, None] ** 3, _cum(speed, t)
         r = diameter(l0 + s) / 2 + BP.WALL  # 外面の半径
         gb = (np.sqrt(((p[:, None] - bc[None]) ** 2).sum(2)) - br).min(1) - r
         kz = (d[:, 0] * a[:, 1] - d[:, 1] * a[:, 0]) / np.hypot(d[:, 0], d[:, 1]) ** 3  # Z から見た曲率(時計回りが負)
-        off = np.hypot(p[:, 0] - K.BELL_CENTER[0], p[:, 1] - K.BELL_CENTER[1]) - r0  # 円からのずれ
-        return p, k, s, gb, r, kz, off
+        q = p - p7
+        return p, k, s, gb, [tr.query(p)[0] - r - OD / 2 for tr in trees], kz, (q[:, 0] * wx[1] - q[:, 1] * wx[0])[70:].min()
 
-    def cost(x):
-        p, k, s, gb, rad, kz, off = evaluate(ctrl(x))
-        e = np.sum((k[1:] ** 2 + k[:-1] ** 2) / 2 * np.diff(s))
-        pen = np.sum(np.minimum(gb - GAP_BELL, 0) ** 2) + np.sum(np.maximum(off, 0) ** 2)
-        pen += 1e4 * np.sum(np.maximum(kz, 0) ** 2) + 100 * np.sum(np.minimum(u2.query(p)[0] - rad - OD / 2 - GAP_U2 - 0.02, 0) ** 2)  # 0.02 は点の間隔の分
-        return 100 * e + 4 * pen + 1e3 * max(0.0, k.max() * rmin - 1) ** 2 + sum(max(0.0, 3 - abs(v)) ** 2 for v in x[:4])
+    def resid(x):
+        p, k, s, gb, (gu, gf, gq), kz, side = evaluate(ctrl(x))
 
-    best = None
-    for h, up in ((12.0, 0.0), (18.0, 15.0)):
-        a, b = p0 + tan * h * 2.5, p7 - w * h * 1.6
-        x = np.r_[h, h * 0.8, h * 0.6, h * 0.6, a + (b - a) * 0.25 + [0, up, 0], a + (b - a) * 0.7 + [-8, up, 0]]
-        for n in (2500, 2000):
-            sol = minimize(cost, x, method="Nelder-Mead", options={"maxfev": n, "xatol": 1e-3, "fatol": 1e-6, "adaptive": True})
-            x = sol.x
-        if best is None or sol.fun < best.fun:
-            best = sol
-    c = ctrl(best.x)
-    p, k, s, gb, rad, kz, off = evaluate(c)
-    info = {"cost": float(best.fun), "rmin": float(1 / k.max()), "curve": float(s[-1]), "gap_bell": float(gb.min()), "kz_max": float(kz.max()), "off": [float(off[p[:, 1] < start_y + 5].min()), float(off.max())],
-            "slope": float(np.degrees(np.arcsin(np.abs(np.gradient(p[:, 2], s)))).max()), "xmin": float(p[:, 0].min()), "ymax": float(p[:, 1].max())}
-    gu = u2.query(p)[0] - rad - OD / 2
-    q = p7 + np.linspace(0, END_STRAIGHT, 101)[:, None] * w  # まっすぐな部分も見る
-    gq = u2.query(q)[0] - diameter(l0 + s[-1] + np.linspace(0, END_STRAIGHT, 101)) / 2 - BP.WALL - OD / 2
-    info["u2"] = [float(gu.min()), p[int(gu.argmin())].round(1).tolist()]
-    info["u2_straight"] = [float(gq.min()), q[int(gq.argmin())].round(1).tolist()]
+        def over(v):
+            return np.maximum(v, 0)
+
+        return np.r_[over(side + BULGE) * 8, over(GAP_BB3 - gq) * 12, over(GAP_BELL - gb) * 8, over(GAP_PASS - gu) * 12, over(GAP_PASS - gf) * 12,
+                     (k * np.sqrt(np.gradient(s))[:, None]).ravel() * 3, (np.diff(k, axis=0) / np.sqrt(np.diff(s))[:, None]).ravel() * 300,
+                     over(np.linalg.norm(k, axis=1) - 1 / RMIN) * 1500, over(3 - np.abs(x[:4]))]
+
+    a, b = p0 + tan * 25, p7 - w * 18
+    f = np.linspace(0.15, 0.85, DEG - 5)[:, None]
+    sol = least_squares(resid, np.r_[9.0, 8.0, 7.0, 7.0, (a + (b - a) * f + np.array([-8, 6, 0]) * np.sin(np.pi * f)).ravel()], max_nfev=150)
+    c = ctrl(sol.x)
+    p, k, s, gb, g, kz, side = evaluate(c)
+    info = {"cost": float(sol.cost), "rmin": float(1 / np.linalg.norm(k, axis=1).max()), "rmin_z": float(1 / np.abs(kz).max()), "curve": float(s[-1]), "gap_bell": float(gb.min()),
+            "slope": float(np.degrees(np.arcsin(np.abs(np.gradient(p[:, 2], s)))).max()), "xmin": float(p[:, 0].min()), "bulge": float(-side)}
+    for n, v in zip(("u2", "f3", "bb3"), g):
+        info[n] = [float(v.min()), p[int(v.argmin())].round(1).tolist()]
     return {"planar": np.r_[pw[lg < l0 - 4][::160], [p0]].tolist(), "t0": (m[:3, :3] @ np.array([t0[0], t0[1], 0.0])).tolist(), "t1": tan.tolist(),
             "ctrl": c.tolist(), "l0": l0, "info": info}
 
