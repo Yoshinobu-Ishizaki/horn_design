@@ -10,11 +10,11 @@
   −Y の 2 本は、−Y へ出てから +Z 側へ持ち上がる枝管で、曲げは 2 階 45°・1 階 30°。角までは曲がった部分がケースにかからない長さ(V4_BEND_D1)。
   ローターは k_rotor4。ストッパーの穴の向きは第 1〜3 と同じまま(仮)。
 - ベル: bell03。Z 軸まわりの回転は 15°(make_centerline.ASSEMBLY_ROT_Z)。
-  曲げ内側の円の中心と傾き(TILT_DEG)は model202611 と同じ値で、仮。1番管は道が決まっていないので出さない。
+  曲げ内側の円の中心は BELL_CENTER、傾き(TILT_DEG)は model202611 と同じ値で仮。1番管は k_branch1。
 
-    uv run python cad/model_k/ocp/model_k.py           # 植込まわりだけ
+    uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 ローターを F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
-    uv run python cad/model_k/ocp/model_k.py --bell    # ベルも出す
+    uv run python cad/model_k/ocp/model_k.py --valves  # 植込まわりだけ
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from shape_cache import part  # noqa: E402
+from shape_cache import memo, part  # noqa: E402
 
 V4_ANGLES = (30.0, 150.0, 270.0)  # 第 4 の孔の向き(ワールド、2 階とも)
 V4_SIDE_D1 = 13.0 / math.cos(math.radians(15))  # 13.459。±X を向く枝管の、軸から角まで。折れの線がケースの胴(R 13)に触れる(2026-12-23 ユーザー指示)。
@@ -41,20 +41,28 @@ V4_BEND = {"F1": 30.0, "F2": 45.0}  # −Y の枝管が +Z 側へ曲がる角度
 V4_BEND_D1 = {"F1": 15.0, "F2": 16.0}  # −Y の枝管の、軸から角までの長さ。曲がり始め(内側の角)= D1 − 6.4·tan(曲げ/2) が
 # ケースの胴の外面 R 13 の外に出る値(隙間 0.285 / 0.349。2026-12-23 ユーザー指示)
 FLOORS = {"F1": 17.0, "F2": 34.0}  # 階の Z(1 階 = F 管、2 階 = B♭ 管)
-BELL_CENTER = (5.0, -60.0, 48.0)  # ベルの曲げ内側の円の中心(仮。model202611 と同じ)
+BELL_CENTER = (5.0, -50.0, 48.0)  # ベルの曲げ内側の円の中心。Y は −60 → −50(2026-12-23 ユーザー指示)。X・Z は仮で model202611 と同じ
 
 
-def bell():
-    """[(名前, 形)]: ベル。"""
+@memo("k_bell_matrix")
+def bell_matrix():
+    """ベルの、設計の座標 → ワールドの 4×4 行列(list)。"""
     import bell_place as BP
 
     x, b, c = BELL_CENTER
-    _, _, M, _ = BP.placed_manual(b, c, x)
-    M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
+    m, _, _ = BP.tilt_about_top_tangent(BP.placed_manual(b, c, x)[2], BP.TILT_DEG)
+    return m.tolist()
+
+
+def bell():
+    """[(名前, 形)]: ベル、1番管、1番管と第 4 の継ぎ目の桂。"""
+    import bell_place as BP
+    import k_branch1 as B1
+    import numpy as np
     from shape_cache import cached
 
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
-    return [("bell03_bell_wall", BP.apply(info["bell"], M))]
+    return [("bell03_bell_wall", BP.apply(info["bell"], np.array(bell_matrix()))), ("branch1_wall", B1.branch1()), ("branch1_ferrule", B1.end_ferrule())]
 
 
 def side_knuckle():
@@ -153,19 +161,27 @@ def v4_y_exit(floor):
     return (V4_X, V4_Y - d - L2 * math.cos(t), FLOORS[floor] + L2 * math.sin(t)), (0.0, -math.cos(t), math.sin(t))
 
 
-@part("k_bb3_outer_l")
-def bb3_outer_l():
-    """B♭ 第 3 抜差の、左(−X 側)の外管(model202611 のまま。長さ 67)。2026-12-23 ユーザー指示。"""
+@part("k_bb3_slide")
+def bb3_slide():
+    """{名前: 形}: B♭ 第 3 抜差(model202611 のまま)。表示は左(−X 側)の外管だけ(2026-12-23 ユーザー指示)。1番管の道を決めるときは全部を相手にする。"""
     import valve3_bb3_slide as B3
 
-    return B3.build()[0]["outer_tube_L"]
+    return dict(B3.build()[0])
+
+
+@part("k_f3_slide")
+def f3_slide():
+    """{名前: 形}: F 第 3 抜差(model202611 のまま)。1番管の道を見るときの相手。表示はまだしない。"""
+    import valve3_f3_slide as F3
+
+    return dict(F3.build()[0])
 
 
 def tubes():
     """[(名前, 形)]: 植込まわりの管。"""
     import k_tubes as T
 
-    return [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_l1", T.bb_l1()), ("bb3_outer_tube_L", bb3_outer_l())]
+    return [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_l1", T.bb_l1()), ("bb3_outer_tube_L", bb3_slide()["outer_tube_L"])]
 
 
 def main():
@@ -173,7 +189,7 @@ def main():
 
     from claude_cad.viewer import show
 
-    items = valves() + rotor4("--f" in sys.argv) + tubes() + (bell() if "--bell" in sys.argv else [])
+    items = valves() + rotor4("--f" in sys.argv) + tubes() + ([] if "--valves" in sys.argv else bell())
     show(*[s for _, s in items], names=[n for n, _ in items],
          colors=["#4080d0" if n == "valve4_rotor" else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
