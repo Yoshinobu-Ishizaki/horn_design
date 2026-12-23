@@ -23,7 +23,9 @@ def main(d: Path) -> None:
 
     w = import_brep(str(d / "centerline.brep"))
     w = w.wires()[0] if w.wires() else w
-    out = MA.assembly_on(w, import_brep(str(d / "wall.brep")), **json.loads((d / "params.json").read_text()))
+    prm = json.loads((d / "params.json").read_text())
+    MA.ENTRY_TILT = prm.pop("entry_tilt")
+    out = MA.assembly_on(w, import_brep(str(d / "wall.brep")), **prm)
     for k, v in out.items():
         export_brep(v, str(d / f"out_{k}.brep"))
     (d / "names.json").write_text(json.dumps(list(out)))
