@@ -13,7 +13,7 @@
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 ローターを F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
-    uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)
+    uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)。--bb3-pull も同じ
     uv run python cad/model_k/ocp/model_k.py --valves  # 植込まわりだけ
 """
 
@@ -168,12 +168,26 @@ def v4_y_exit(floor):
     return (V4_X + L2 * d[0], V4_Y - d1 + L2 * d[1], FLOORS[floor] + L2 * d[2]), d
 
 
+BB3_INNER_SHORT = 10.0  # B♭ 第 3 の中管を短くする量。その長さのムダ管(中管と同じ径)を外管の奥に入れる(model_a103 と同じ。2026-12-24 ユーザー指示)
+
+
 @part("k_bb3_slide")
 def bb3_slide():
-    """{名前: 形}: B♭ 第 3 抜差(model202611 のまま)。表示は左(−X 側)の外管だけ(2026-12-23 ユーザー指示)。1番管の道を決めるときは全部を相手にする。"""
+    """{名前: 形}: B♭ 第 3 抜差。外管・桂は model202611 の形で、抜かずに奥まで差し込んだ位置(継ぎ目 y = −86.5)に置く。
+    中管は 10 短く、ムダ管 10 を外管の奥(枝管の端面に突き当て)に入れる。頭管は 1番管に当たらない形に引き直した k_bb3bow。"""
+    import bb_slide as S
+    import k_bb3bow
     import valve3_bb3_slide as B3
+    from build123d import Pos, Rot
+    from inner_tube import inner_tube
 
-    return dict(B3.build()[0])
+    parts, info = B3.build()[:2]
+    y = k_bb3bow.Y_JOINT
+    out = {n: sh if n.startswith("outer") else Pos(0, y - info["y_b"], 0) * sh for n, sh in parts.items() if n != "bow" and not n.startswith("inner")}
+    for n, x in (("L", -35 - S.PITCH / 2), ("R", -35 + S.PITCH / 2)):
+        out[f"inner_tube_{n}"] = Pos(x, y, S.Z_B) * Rot(-90, 0, 0) * inner_tube(B3.L_TUBE - BB3_INNER_SHORT)
+        out[f"dummy_tube_{n}"] = Pos(x, S.Y_STUB - BB3_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(BB3_INNER_SHORT)
+    return {**out, "bow": k_bb3bow.bow()}
 
 
 @part("k_f3_slide")
@@ -192,10 +206,13 @@ def f3_slide():
 F3_PULL_OUT = 72.0  # 奥まで差し込んだ位置から、中管の先端が外管の端から 10 離れるまで(y −18.5 → −90.5。外管の端は −80.5)
 
 
-def f3_pull():
-    """--f3-pull[=量]: F 第 3 抜差を抜いて表示する量(外管のほかを −Y へ)。量を省くと抜き取った位置。"""
-    a = [v for v in sys.argv if v.startswith("--f3-pull")]
-    return 0.0 if not a else float(a[0].partition("=")[2] or F3_PULL_OUT)
+BB3_PULL_OUT = F3_PULL_OUT - BB3_INNER_SHORT  # B♭ 第 3 は中管が短い分だけ少なくてよい
+
+
+def pull(name, full):
+    """--f3-pull[=量]・--bb3-pull[=量]: 抜差を抜いて表示する量(外管とムダ管のほかを −Y へ)。量を省くと抜き取った位置(full)。"""
+    a = [v for v in sys.argv if v.startswith(f"--{name}-pull")]
+    return 0.0 if not a else float(a[0].partition("=")[2] or full)
 
 
 def tubes():
@@ -203,8 +220,11 @@ def tubes():
     import k_tubes as T
     from build123d import Pos
 
-    return [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_u2", T.bb_u2()), ("bb3_outer_tube_L", bb3_slide()["outer_tube_L"]),
-            *((f"f3_{n}", sh if n.startswith("outer") else Pos(0, -f3_pull(), 0) * sh) for n, sh in f3_slide().items())]
+    out = [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_u2", T.bb_u2())]
+    for name, parts, full in (("bb3", bb3_slide(), BB3_PULL_OUT), ("f3", f3_slide(), F3_PULL_OUT)):
+        d = pull(name, full)
+        out += [(f"{name}_{n}", sh if n.startswith(("outer", "dummy")) else Pos(0, -d, 0) * sh) for n, sh in parts.items()]
+    return out
 
 
 def main():

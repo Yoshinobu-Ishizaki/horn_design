@@ -96,9 +96,7 @@ def edge(xy):
     from OCP.GeomAPI import GeomAPI_PointsToBSpline
     from OCP.gp import gp_Pnt
 
-    pts = xy[np.linspace(0, len(xy) - 1, 1001).astype(int)].copy()
-    cfg = config()
-    pts[0], pts[-1] = cfg.p0, cfg.p1
+    pts = xy[np.linspace(0, len(xy) - 1, 1001).astype(int)]
     arr = Array1_gp_Pnt(1, len(pts))
     for i, (x, y) in enumerate(pts, start=1):
         arr.SetValue(i, gp_Pnt(float(x), float(y), 0.0))
@@ -113,5 +111,7 @@ def bow():
 
     a, b = LEGS
     e1, e3 = Edge.make_line((0, 0, 0), (0, -a, 0)), Edge.make_line((20, -b, 0), (20, 0, 0))
-    tube = BS.planar_tube(Wire([e1, edge(curve()["xy"]), e3]), Vector(0, 0, 0), Vector(0, -1, 0))
+    xy = curve()["xy"].copy()
+    xy[0], xy[-1] = (0.0, -a), (20.0, -b)
+    tube = BS.planar_tube(Wire([e1, edge(xy), e3]), Vector(0, 0, 0), Vector(0, -1, 0))
     return Pos(-25.0, Y_JOINT, Z_BOW) * mirror(tube, Plane.YZ)
