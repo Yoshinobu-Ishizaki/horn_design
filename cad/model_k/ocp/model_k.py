@@ -13,6 +13,7 @@
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 ローターを F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
+    uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)
     uv run python cad/model_k/ocp/model_k.py --valves  # 植込まわりだけ
 """
 
@@ -24,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT / "cad/bell03/ocp", ROOT / "cad/tubes/ocp", HERE):
+for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT / "cad/bell03/ocp", ROOT / "cad/tubes/ocp", ROOT / "cad/bellscrew/ocp", HERE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
@@ -52,15 +53,25 @@ def bell_matrix():
     return m.tolist()
 
 
+@part("k_bellscrew")
+def bellscrew():
+    """ベルスクリュー(cad/bellscrew の外形だけ)をベルと同じ姿勢で置く。"""
+    import bell_place as BP
+    import bellscrew_thread as BT
+    import numpy as np
+
+    return BP.apply(BT.build(detail=False)[0], np.array(bell_matrix()))
+
+
 def bell():
-    """[(名前, 形)]: ベル、1番管、1番管と第 4 の継ぎ目の桂。"""
+    """[(名前, 形)]: ベル、ベルスクリュー、1番管、1番管と第 4 の継ぎ目の桂。"""
     import bell_place as BP
     import k_branch1 as B1
     import numpy as np
     from shape_cache import cached
 
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
-    return [("bell03_bell_wall", BP.apply(info["bell"], np.array(bell_matrix()))), ("branch1_wall", B1.branch1()), ("branch1_ferrule", B1.end_ferrule())]
+    return [("bell03_bell_wall", BP.apply(info["bell"], np.array(bell_matrix()))), ("bellscrew", bellscrew()), ("branch1_wall", B1.branch1()), ("branch1_ferrule", B1.end_ferrule())]
 
 
 @part("k_valve4")
@@ -178,12 +189,22 @@ def f3_slide():
     return {**out, "bow": k_f3bow.bow()}
 
 
+F3_PULL_OUT = 72.0  # 奥まで差し込んだ位置から、中管の先端が外管の端から 10 離れるまで(y −18.5 → −90.5。外管の端は −80.5)
+
+
+def f3_pull():
+    """--f3-pull[=量]: F 第 3 抜差を抜いて表示する量(外管のほかを −Y へ)。量を省くと抜き取った位置。"""
+    a = [v for v in sys.argv if v.startswith("--f3-pull")]
+    return 0.0 if not a else float(a[0].partition("=")[2] or F3_PULL_OUT)
+
+
 def tubes():
     """[(名前, 形)]: 植込まわりの管。"""
     import k_tubes as T
+    from build123d import Pos
 
     return [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_u2", T.bb_u2()), ("bb3_outer_tube_L", bb3_slide()["outer_tube_L"]),
-            *((f"f3_{n}", sh) for n, sh in f3_slide().items())]
+            *((f"f3_{n}", sh if n.startswith("outer") else Pos(0, -f3_pull(), 0) * sh) for n, sh in f3_slide().items())]
 
 
 def main():
