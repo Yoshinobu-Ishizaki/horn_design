@@ -5,6 +5,8 @@
 2. 微修正(fair): 外側のふくらみは、曲げ半径 45 → 74 → 32 の境目(弧長 85・234)で曲率が急に変わり、(−127, −57) の辺りで
    いったん緩んでまた締まって見えた。弧長 FAIR の区間だけ、曲率を 3 次 B スプラインで表し、制御点を動かしてなだらかにする。
    位置は土台からできるだけ離さず、曲率は土台の範囲(K_MIN〜K_MAX)に収める。区間の外の曲率と、管の長さ・両端は変えない。
+   あわせて、外側の底(接線が X 方向)の X を内側の弧の底にそろえ、自分どうしが一番近い所をそこにする(支柱が Y 方向に立つ。
+   2026-12-24 ユーザー指示。内側の弧は動かさない。そろえる前は支柱が Y から 5.1° 傾いた)。
    (谷がまったくない形も作ったが、円に近い別の形になり、不採用)
 座標は f3bow と同じ局所(入口の脚 x = 0、出口の脚 x = 20、脚は −Y へ、継ぎ目 y = 0)。ワールドは x_w = −25 − x、y_w = Y_JOINT + y。
 """
@@ -68,6 +70,16 @@ def curve():
     basis = BSpline.design_matrix(np.clip(s[m], s0, s1 - 1e-9), knots, 3).toarray()
     ka, kb = np.interp(FAIR, s, k0)  # 両端は 2 点ずつ固定(曲率の値と傾きがつながる)
 
+    def bottom(p, th, a, b):
+        """点 a〜b の間で、接線が X 方向になる所の x(sin θ の符号が変わる所)。"""
+        q = np.sin(th[a:b])
+        i = a + int(np.flatnonzero(q[:-1] * q[1:] <= 0)[0])
+        t = np.sin(th[i]) / (np.sin(th[i]) - np.sin(th[i + 1]))
+        return p[i, 0] + t * (p[i + 1, 0] - p[i, 0])
+
+    i_out, i_in = int(np.searchsorted(s, s1 / 2)), int(np.searchsorted(s, s1 + 30))
+    x_in = bottom(p0, th0, i_in, len(s) - 5)  # 内側の弧は動かないので、土台の値
+
     def kappa(c):
         k = k0.copy()
         k[m] = basis @ np.r_[ka, ka, c, kb, kb]
@@ -77,7 +89,7 @@ def curve():
         k = kappa(c)
         th, p = shape(k)
         km = k[m][::5]
-        return np.r_[(th[-1] - cfg.th1) * 1e5, (p[-1] - cfg.p1) * 1e4, (p[::10] - p0[::10]).ravel() * W_POS, np.diff(km) * W_SMOOTH,
+        return np.r_[(th[-1] - cfg.th1) * 1e5, (p[-1] - cfg.p1) * 1e4, (bottom(p, th, 5, i_out) - x_in) * 1e3, (p[::10] - p0[::10]).ravel() * W_POS, np.diff(km) * W_SMOOTH,
                      np.maximum(K_MIN - km, 0) * 1e4, np.maximum(km - k_max, 0) * 1e4]
 
     k_max = np.where(s[m][::5] < s[-1] / 3, k0[m][0], K_MAX)  # 手前の弧の側では、元の弧(半径 45.5)より急にしない
