@@ -6,7 +6,8 @@
 - 第 1〜3 レバー・指板・鍵管(2026-12-20、第 2・3 は 2026-12-23。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
 
     uv run python cad/model_horner/ocp/model_horner.py
-    uv run python cad/model_horner/ocp/model_horner.py --press    # 第 1〜3 レバーを押し切った姿勢
+    uv run python cad/model_horner/ocp/model_horner.py --press    # 第 1〜3 レバーを押し切った姿勢(ローター・連絡棒も)
+    uv run python cad/model_horner/ocp/model_horner.py --press=1 --press4    # 第 1 と第 4 を同時に(--press=1,3 のように選ぶ)
 """
 
 from __future__ import annotations
@@ -46,12 +47,6 @@ LEVER_ARM = dict(_LV2.ARM_COMMON_123)
 # 指板の長さ(cad/lever の finger_plate.PLATE_L 50)を 2 短く(2026-12-20 ユーザー指示「y 方向への長さが長い。2mm 短く」)
 FINGER_PLATE_L = 48.0
 LEVERS = ("lever1", "lever2", "lever3")  # 置くレバー(lever_assy.LEVERS の名前)
-# 押し切ったときのレバーの回転(鍵管の軸まわり、度。+ で指板が +Z へ)。model_a103 の四節リンクで求めた値(2026-12-20、scratch press.py):
-# 回転子の玉 A(足の上のボス、REVOLVER123_EXTRA 2.5 込み)が植込の軸まわりに 90° 回ってストッパーに当たるまで、レバーの玉 B は鍵管の軸
-# (y 49.3、z 4.5)まわりに回り、A–B 60.455 は一定。第 1〜3 とも同じ: 回転子 45° で 5.914°、90° で 11.628°。
-# model202611 は 90° で 12.141°(支持台の板 9、回転子は 2.5 低い)。horner の植込 1〜3・支持台・レバーの形は a103 と同じなので a103 の値を使う。
-# 回転子と連絡棒はまだないので、レバーだけを回す
-LEVER123_PRESS = 11.628
 
 
 def lever_parts(hloc):
@@ -74,16 +69,7 @@ def lever_parts(hloc):
     return out
 
 
-def press(shape, hloc, deg=LEVER123_PRESS):
-    """shape を鍵管の軸(組立の X に平行、レバーホルダの孔の軸)まわりに deg 回す。"""
-    import lever_assy as LA
-    from build123d import Axis, Location
-
-    piv = (LA.lever_location(hloc, 3) * Location((0, 0, 0))).position
-    return shape.rotate(Axis((0.0, piv.Y, piv.Z), (1.0, 0.0, 0.0)), deg)
-
-
-def build(pressed: bool = False, pressed4: float = 0.0, opposite4: bool = False):
+def build(pressed: tuple = (), pressed4: float = 0.0, opposite4: bool = False):
     import body_layout as BL
     import valve_layout as VL
 
@@ -95,9 +81,9 @@ def build(pressed: bool = False, pressed4: float = 0.0, opposite4: bool = False)
     parts.append(hloc * LH.lever_holder())
     names.append("lever_holder")
     for n, sh in lever_parts(hloc):
-        parts.append(press(sh, hloc) if pressed else sh)
+        parts.append(sh)
         names.append(n)
-    import levers as LVS  # 第 1 植込の回転子まわり、第 1 レバーのベアリング・連絡棒(2026-12-21。押した姿勢は未対応)
+    import levers as LVS  # 第 1 植込の回転子まわり、第 1 レバーのベアリング・連絡棒(2026-12-21)
 
     for n, sh in LVS.parts():
         parts.append(sh)
@@ -109,6 +95,9 @@ def build(pressed: bool = False, pressed4: float = 0.0, opposite4: bool = False)
     for n, sh in HL4.l_parts() + HL4.l_solids():  # 芯線と、鍵管・φ4 の丸棒(2026-12-22)
         parts.append(sh)
         names.append(n)
+    if pressed:  # 押し切るレバーの番号(1〜3)
+        moved = LVS.lever123_pressed(list(zip(names, parts)), [f"lever{i}" for i in pressed])
+        parts = [sh for _, sh in moved]
     if pressed4 or opposite4:  # 第 4 レバーを、ローターが pressed4 度回るまで押した姿勢。opposite4: 連絡棒を回転子の反対側の腕につなぐ(ローターは逆回り)
         moved = LVS.lever4_pressed(list(zip(names, parts)), pressed4, opposite4)
         names, parts = [n for n, _ in moved], [sh for _, sh in moved]
@@ -121,7 +110,9 @@ def main():
     from claude_cad.viewer import show
 
     p4 = next((a for a in sys.argv[1:] if a.startswith("--press4")), None)  # --press4(押し切り 90°)か --press4=45 など
-    parts, names = build(pressed="--press" in sys.argv, pressed4=0.0 if p4 is None else float(p4.partition("=")[2] or 90.0), opposite4="--opp4" in sys.argv)
+    p = next((a for a in sys.argv[1:] if a.partition("=")[0] == "--press"), None)  # --press(第 1〜3 全部)か --press=1,3 など
+    pressed = () if p is None else tuple(int(i) for i in (p.partition("=")[2] or "1,2,3").split(","))
+    parts, names = build(pressed=pressed, pressed4=0.0 if p4 is None else float(p4.partition("=")[2] or 90.0), opposite4="--opp4" in sys.argv)
     show(*parts, names=names, reset_camera=Camera.KEEP)
 
 

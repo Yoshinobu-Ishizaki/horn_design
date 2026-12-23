@@ -68,6 +68,62 @@ def rotors(valves=ROTOR_VALVES):
     return out
 
 
+def _link_ends(name):
+    """第 1〜3 のレバー name の (植込の名前, 回転子側の Location la, レバー側の Location lb, 鍵管の軸の Location)。原点 = 玉の中心、静止。"""
+    from build123d import Location, Plane, Vector
+
+    import bearing as BR
+    import bearing_on_valve2 as BV
+    import lever2 as L
+    import lever_assy as LA
+    import valve_layout as VL
+
+    slot, valve, h, side = LA.LEVERS[name]
+    h = L.BOSS_H if h is None else h
+    lloc = LA.lever_location(VL.lever_holder_location(), slot)
+    m = L.tip_centre()
+    end = L.THICK + h if side > 0 else -h  # 突起の端面(レバーの単品の z)
+    c = lloc * Location((m.X, m.Y, end + side * BR.BALL_H))
+    o = lloc * Location((m.X, m.Y, end))
+    n = (c.position - o.position).normalized()
+    return valve, BV.location(valve), Location(Plane(origin=c.position, x_dir=Vector(0, -1, 0).cross(n), z_dir=n)), lloc
+
+
+def lever123_pressed(named, levers=LINK_LEVERS):
+    """[(名前, 形)](静止)の、levers のレバーを押し切った姿勢: ローターが 90° 回り、レバー・指板・鍵管・玉・連絡棒も動く(2026-12-23 ユーザー指示
+    「第1レバーと第4レバーを同時に押した時の状態」)。レバーの角度は、2 つの玉の距離が静止と同じになる角(brentq、+ で指板が +Z へ)。"""
+    from build123d import Axis, Location, Pos
+    from scipy.optimize import brentq
+
+    import bearing_on_valve2 as BV
+    import valve_row as VR
+
+    d = dict(named)
+    for name in levers:
+        valve, la, lb, lloc = _link_ends(name)
+        a, b, p = (np.array(list(q.position)) for q in (la, lb, lloc))
+        v = np.array([VR.VALVES[valve], 0.0])
+        r = a[:2] - v
+        turn = 90.0 if r[0] < 0 else -90.0  # 回転子の足は +Y 側から −Y 側へ(レバーの玉が −Y へ動く)
+        a2 = np.r_[_rot2(a[:2], v, turn), a[2]]
+
+        def ball(t, b=b, p=p):
+            return np.r_[b[0], _rot2(b[1:], p[1:], t)]
+
+        dist = np.linalg.norm(b - a)
+        t = brentq(lambda q: np.linalg.norm(ball(q) - a2) - dist, 0.0, 30.0)
+        kx, kz = Axis((0.0, float(p[1]), float(p[2])), (1, 0, 0)), Axis((float(v[0]), 0.0, 0.0), (0, 0, 1))
+        for n in (name, f"{name}_finger_plate", f"{name}_key_tube", f"{name}_bearing_ball"):
+            d[n] = d[n].rotate(kx, t)
+        for n in (f"{valve}_rotor", f"{valve}_revolver", f"{valve}_lever_bearing_ball"):
+            d[n] = d[n].rotate(kz, turn)
+        lb2 = Location(tuple(p), (t, 0, 0)) * Location(tuple(-p)) * lb
+        d[f"{valve}_lever_bearing_outer"], d[f"{name}_bearing_outer"], d[f"{name}_link_rod"] = BV._link_shapes(Pos(*map(float, a2)), lb2)
+        print(f"{name} pressed: rotor {turn:+g} deg -> lever {t:.3f} deg; rotor-side ball {np.round(a2, 3).tolist()}, lever-side ball {np.round(list(lb2.position), 3).tolist()}, "
+              f"A-B {np.linalg.norm(np.array(list(lb2.position)) - a2):.3f} (at rest {dist:.3f})")
+    return [(n, d[n]) for n, _ in named]
+
+
 @part("horner_lever_links")
 def lever_links(levers=LINK_LEVERS):
     """[(名前, 形)]: レバーと回転子をつなぐベアリング(玉・外輪+軸)と φ3 の連絡棒(a103 の _b_lever123_links と同じ。cad/lever_bearing の
