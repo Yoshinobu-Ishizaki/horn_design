@@ -1,12 +1,12 @@
-"""model_k の 1番管(2026-12-23 ユーザー指示)。ベルの細い端から、第 4 の 1 階 −X の口まで。
+"""model_k の 1番管(2026-12-23 ユーザー指示)。ベルの細い端から、第 4 の 1 階 −Y の口((−1, −1) を向く 45° 枝管)まで。
 
 芯線(ワールド):
 1. ベルの平面の中: model_horner の body_layout.g2_connector(ベルの端と G2 でつながり、ほぼ 1 つの円弧で、ベルの内側に外面どうし 3.4 で
    沿う円へ移る曲線)と、その先のベルに沿う渦巻き(circle_rho)を、−X 側を上がって y = START_Y になる所まで使う(2026-12-23 ユーザー指示)。
 2. そこから 7 次ベジェ(3 次元)で第 4 の口の手前へ下げる。始めは G2、終わりは曲率 0。K2(曲率の 2 乗の積分)が最小の形で、条件は
-   Z から見て円弧状に見えること(y = ARC_Y まで、始まりと同じ半径の円に乗せる。逆向きの曲がりは作らない。2026-12-23 ユーザー指示)、
-   ベルとの外面どうしの距離 GAP_BELL 以上、最小曲げ半径 RMIN 以上。第 3 の抜差との距離は条件にせず、info に出す。
-3. 直線 END_STRAIGHT で口へ(+X 向き)。
+   Z から見て円弧状に見えること(ベルに沿う円の外へ出ない、逆向きの曲がりは作らない。2026-12-23 ユーザー指示)、
+   ベルとの外面どうしの距離 GAP_BELL 以上、B♭ の戻りの直管・U 字管(下をくぐる)との距離 GAP_U2 以上、最小曲げ半径 RMIN 以上。第 3 の抜差との距離は条件にせず、info に出す。
+3. 直線 END_STRAIGHT で口へ。
 内径: bell03 の分布のままで、口で打ち切る(2026-12-23 ユーザー指示)。第 4 の枝管(内径 12)との径の段差は、段付きの桂(ferrule)で受ける。
 """
 
@@ -23,9 +23,10 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import memo, part  # noqa: E402
 
-START_Y = -40.0  # ここまでベルの平面の中
-ARC_Y = -3.0  # 下げ始めた後も、Z から見てここまではベルに沿う円(ベルの内側の円のオフセット)に乗せる
-GAP_BELL, RMIN = 3.4, 16.0  # 曲げ半径の下限は bb_l1 と同じ。20 では円に乗せると下りが急で、第 3 の F 抜差に近づく
+START_Y = -80.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる。口が 1 階 −X だったときは −40(ユーザー指示)。口を (−1, −1) 向きにした後は、−40 だと
+# 45° を超えて曲がって戻る S 字になり、曲げ半径も 14 しか取れない。−70 で 17、−90 で 28 だが第 3 の B♭ 抜差に 3 まで近づく。その間を取った(仮)
+GAP_BELL, RMIN = 3.4, 20.0
+GAP_U2 = 0.2  # くぐる相手(B♭ の戻りの直管 bb_s1 と U 字管 bb_u2)との外面どうしの距離(2026-12-24 ユーザー指示)
 END_STRAIGHT = 5.0
 
 
@@ -36,25 +37,27 @@ def _cum(f, s):
 
 
 def port():
-    """第 4 の 1 階 −X の枝管の出口の端面の中心。"""
+    """第 4 の 1 階 −Y の枝管の出口: (端面の中心, 外向きの軸)。"""
     import model_k as K
 
-    return K.V4_X - K.V4_SIDE_EXIT_X, 10.0, K.FLOORS["F1"]
+    return K.v4_y_exit("F1")
 
 
 @memo("k_branch1_line")
 def centerline():
-    return solve(START_Y, ARC_Y, RMIN)
+    return solve(START_Y, RMIN)
 
 
-def solve(start_y, arc_y, rmin):
+def solve(start_y, rmin):
     """dict: planar(ワールドの点列、ベルの端 → 曲線の始まり)、t0・t1(その両端の向き)、ctrl(ベジェの制御点)、l0(曲線の始まりの L)、info。"""
     import bell03_surface as BS
     import bell_place as BP
     import body_layout as HB
+    import k_tubes as KT
     import make_centerline as MC
     import model_k as K
     import numpy as np
+    from knuckle import OD
     from make_mensur import diameter
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
@@ -94,8 +97,10 @@ def solve(start_y, arc_y, rmin):
     bc, br = bc[near][::2], br[near][::2]
     trees = {n: cKDTree(np.array([list(v) for s in f().values() for v in s.tessellate(0.2, 0.15)[0]])) for n, f in (("bb3", K.bb3_slide), ("f3", K.f3_slide))}
 
-    w = np.array([1.0, 0.0, 0.0])
-    p7 = np.array(port()) - END_STRAIGHT * w
+    u2 = cKDTree(KT.bb_u2_axis())
+    end, out = (np.array(v) for v in port())
+    w = -out  # 口へ入る向き
+    p7 = end - END_STRAIGHT * w
     t = np.linspace(0, 1, 61)
 
     def basis(n):
@@ -121,10 +126,10 @@ def solve(start_y, arc_y, rmin):
         return p, k, s, gb, r, kz, off
 
     def cost(x):
-        p, k, s, gb, _, kz, off = evaluate(ctrl(x))
+        p, k, s, gb, rad, kz, off = evaluate(ctrl(x))
         e = np.sum((k[1:] ** 2 + k[:-1] ** 2) / 2 * np.diff(s))
-        pen = np.sum(np.minimum(gb - GAP_BELL, 0) ** 2) + np.sum(off[p[:, 1] < arc_y] ** 2) + np.sum(np.maximum(off, 0) ** 2)
-        pen += 1e4 * np.sum(np.maximum(kz, 0) ** 2)
+        pen = np.sum(np.minimum(gb - GAP_BELL, 0) ** 2) + np.sum(np.maximum(off, 0) ** 2)
+        pen += 1e4 * np.sum(np.maximum(kz, 0) ** 2) + 100 * np.sum(np.minimum(u2.query(p)[0] - rad - OD / 2 - GAP_U2 - 0.02, 0) ** 2)  # 0.02 は点の間隔の分
         return 100 * e + 4 * pen + 1e3 * max(0.0, k.max() * rmin - 1) ** 2 + sum(max(0.0, 3 - abs(v)) ** 2 for v in x[:4])
 
     best = None
@@ -138,8 +143,10 @@ def solve(start_y, arc_y, rmin):
             best = sol
     c = ctrl(best.x)
     p, k, s, gb, rad, kz, off = evaluate(c)
-    info = {"cost": float(best.fun), "rmin": float(1 / k.max()), "curve": float(s[-1]), "gap_bell": float(gb.min()), "kz_max": float(kz.max()), "off": [float(off[p[:, 1] < arc_y].min()), float(off.max())],
+    info = {"cost": float(best.fun), "rmin": float(1 / k.max()), "curve": float(s[-1]), "gap_bell": float(gb.min()), "kz_max": float(kz.max()), "off": [float(off[p[:, 1] < start_y + 5].min()), float(off.max())],
             "slope": float(np.degrees(np.arcsin(np.abs(np.gradient(p[:, 2], s)))).max()), "xmin": float(p[:, 0].min()), "ymax": float(p[:, 1].max())}
+    gu = u2.query(p)[0] - rad - OD / 2
+    info["u2"] = [float(gu.min()), p[int(gu.argmin())].round(1).tolist()]
     before = np.flatnonzero(lg < l0)[::10]
     pl, rl = pw[before], diameter(lg[before]) / 2 + BP.WALL
     for n, tree in trees.items():  # 第 3 の抜差(202611 の形)との外面どうしの距離(点での概算)と、その所の芯線の点
@@ -157,7 +164,7 @@ def wire():
     c = centerline()
     pts = [Vector(*p) for p in c["ctrl"]]
     pl = [Vector(*p) for p in c["planar"]]
-    return Wire([Spline(*pl, tangents=(Vector(*c["t0"]), Vector(*c["t1"]))), Edge.make_bezier(*pts).to_splines(), Line(pts[-1], Vector(*port()))])
+    return Wire([Spline(*pl, tangents=(Vector(*c["t0"]), Vector(*c["t1"]))), Edge.make_bezier(*pts).to_splines(), Line(pts[-1], Vector(*port()[0]))])
 
 
 def inner_diameter(length):
@@ -187,7 +194,7 @@ def end_ferrule():
     外径 13.6・内径 12.8、1番管側は内径 = 1番管の外径、肉厚は同じ 0.4。段の所は肩(長さ 0.4)でつなぐ。飾り線は両側。"""
     import bell_place as BP
     import ferrule as FE
-    from build123d import Align, Axis, Cylinder, Plane, Polyline, Pos, Rot, make_face, revolve
+    from build123d import Align, Axis, Cylinder, Plane, Polyline, Pos, make_face, revolve
 
     s, d = inner_diameter(wire().length)
     ri = float(d[s > s[-1] - 4.5][0]) / 2 + BP.WALL  # 桂がかぶる範囲の 1番管の外面の半径(太い側)
@@ -198,5 +205,5 @@ def end_ferrule():
     w = FE.BEAD_W / 2
     body = body + revolve(make_face(Plane.XZ * Polyline((ro, 2 - w), (ro + FE.BEAD_H, 2), (ro, 2 + w), (ro, 2 - w))), Axis.Z)
     body = body - Cylinder(ri, 4, align=low) - Cylinder(FE.ID / 2, 8, align=low)
-    x, y, z = port()
-    return Pos(x - 4, y, z) * Rot(0, 90, 0) * body
+    end, out = port()
+    return Plane(origin=end, z_dir=[-v for v in out]) * Pos(0, 0, -4) * body
