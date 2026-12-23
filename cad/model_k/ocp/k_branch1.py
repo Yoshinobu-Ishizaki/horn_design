@@ -23,11 +23,10 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import memo, part  # noqa: E402
 
-START_Y = -80.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる。口が 1 階 −X だったときは −40(ユーザー指示)。口を (−1, −1) 向きにした後は、−40 だと
-# 45° を超えて曲がって戻る S 字になり、曲げ半径も 14 しか取れない。−70 で 17、−90 で 28 だが第 3 の B♭ 抜差に 3 まで近づく。その間を取った(仮)
+START_Y = -95.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる(仮)。−80 だと曲げ半径 20・最急 44°、−95 で 30・35°
 GAP_BELL, RMIN = 3.4, 20.0
 GAP_U2 = 0.2  # くぐる相手(B♭ の戻りの直管 bb_s1 と U 字管 bb_u2)との外面どうしの距離(2026-12-24 ユーザー指示)
-END_STRAIGHT = 5.0
+END_STRAIGHT = 45.0  # 口の手前の直線。枝管の向きのまま、U 字管の下をまっすぐ通す(2026-12-24 ユーザー指示。前は 5 で、U 字管を避けてうねっていた)
 
 
 def _cum(f, s):
@@ -145,7 +144,10 @@ def solve(start_y, rmin):
     info = {"cost": float(best.fun), "rmin": float(1 / k.max()), "curve": float(s[-1]), "gap_bell": float(gb.min()), "kz_max": float(kz.max()), "off": [float(off[p[:, 1] < start_y + 5].min()), float(off.max())],
             "slope": float(np.degrees(np.arcsin(np.abs(np.gradient(p[:, 2], s)))).max()), "xmin": float(p[:, 0].min()), "ymax": float(p[:, 1].max())}
     gu = u2.query(p)[0] - rad - OD / 2
+    q = p7 + np.linspace(0, END_STRAIGHT, 101)[:, None] * w  # まっすぐな部分も見る
+    gq = u2.query(q)[0] - diameter(l0 + s[-1] + np.linspace(0, END_STRAIGHT, 101)) / 2 - BP.WALL - OD / 2
     info["u2"] = [float(gu.min()), p[int(gu.argmin())].round(1).tolist()]
+    info["u2_straight"] = [float(gq.min()), q[int(gq.argmin())].round(1).tolist()]
     return {"planar": np.r_[pw[lg < l0 - 4][::160], [p0]].tolist(), "t0": (m[:3, :3] @ np.array([t0[0], t0[1], 0.0])).tolist(), "t1": tan.tolist(),
             "ctrl": c.tolist(), "l0": l0, "info": info}
 
