@@ -39,6 +39,7 @@ L_BV = 8.0  # 玉の座へ真下に曲げる円弧の芯線の R
 
 # 立ち上がり(2026-12-23)。平面内の円弧は鉛直面 X = L_PLANE_X にあり、鍵管の円弧は角 180°(接線が −Y)から始まるので、間の直線も同じ平面に乗る。
 L_PLATE = 7.5  # 指板と接する親指板の直線の長さ(同日ユーザー指示「−Y 方向に 2, 3 mm 長く」: 5 → 7.5)
+L_TIP_T = 0.5  # 先端の斜めカットで残す厚さ(Dahlia の lever4.TIP_T と同じ)
 L_PLANE_X = 40.0  # 平面の x(前の 8 次ベジェは −X へ 37.64 まで張り出していた)
 L_ARC_R = 9.0  # 鍵管に接する水平な円弧の芯線の R
 L_RV = 12.0  # 平面内の、下りから水平へ曲げる円弧の芯線の R
@@ -302,6 +303,24 @@ def _pipe(w):
     return Shape.cast(mk.Shape())
 
 
+def _tip_cut():
+    """(取る部分, 角度 deg): 先端の斜めカット(2026-12-23 ユーザー指示「指板の接触面の反対面に斜めカット」)。Dahlia の lever4.tip_cut と同じく Z に平行な面で切り、
+    指板に接する側を先端で L_TIP_T 残す。角度は、カットが親指板の直線の端 S でちょうど終わる値(Dahlia の 20° だと長さ 9.6 で直線 7.5 を超え、ベジェにかかる)。"""
+    from build123d import Polyline, extrude, make_face
+
+    tip, u, _ = _l_frame()
+    n = np.array([-u[1], u[0], 0.0])  # 芯線に直角、指板の側(X の大きい側)
+    n = n if n[0] > 0 else -n
+    e = 3.0  # 先端の外と側面の外へはみ出す分
+    k = (2 * ROD_R - L_TIP_T) / L_PLATE  # 斜面の傾き(先端 → S で −ROD_R まで)
+
+    def at(s, d):
+        return tuple(map(float, tip + s * u + d * n - np.array([0.0, 0.0, 2 * ROD_R])))
+
+    prof = make_face(Polyline(at(-e, ROD_R - L_TIP_T + k * e), at(L_PLATE, -ROD_R), at(-e, -ROD_R), close=True))
+    return extrude(prof, 4 * ROD_R, dir=(0, 0, 1)), math.degrees(math.atan(k))
+
+
 # 鍵管と丸棒(2026-12-22 ユーザー指示「レバー 4 の鍵管を配置。分岐してるカーブに沿って φ4。鍵管で φ4 のホルダ軸側は切り取られる」。分岐は 2026-12-23 にやめた):
 # 鍵管は cad/lever の key_tube(外径 lever2.HOLE_D 5・内径 3)を、長さはホルダの溝の内のり(fittings.LEVER4_HOLDER_GAP)で、軸をホルダの軸(Z)に、長さの中央を溝の中央に置く。
 # 指板(同日「指板を face0 に接触させて配置」「Dahlia と同じ位置へ」): cad/lever の lever4.finger_plate に仮の直線 FP_LINE を渡す。
@@ -321,9 +340,10 @@ def l_solids():
     n, al = FT.LEVER4_HOLDER_GAP, (Align.CENTER, Align.CENTER, Align.CENTER)
     kc = Pos(*map(float, FT.lever4_holder_axis()))  # 鍵管の長さの中央は溝の中央
     key = kc * (Cylinder(L.HOLE_D / 2, n, align=al) - Cylinder(K.ID / 2, n, align=al))
-    rod = _pipe(w) - at * Cylinder(L.HOLE_D / 2, 100, align=al)
+    tc, ta = _tip_cut()
+    rod = _pipe(w) - at * Cylinder(L.HOLE_D / 2, 100, align=al) - tc
     rod = rod.solids()[0] if len(rod.solids()) == 1 else rod
     fp, _ = LV4.finger_plate(finger_plate_line())
-    print(f"lever 4 rod: phi {2 * ROD_R:g}, cut by the key tube (OD {L.HOLE_D:g}, length {n:g}); {len(rod.solids())} solid(s), {len(rod.faces())} faces, "
+    print(f"lever 4 rod: phi {2 * ROD_R:g}, cut by the key tube (OD {L.HOLE_D:g}, length {n:g}), tip cut {ta:.2f} deg / {L_TIP_T:g}; {len(rod.solids())} solid(s), {len(rod.faces())} faces, "
           f"valid {rod.is_valid}, volume {rod.volume:.2f}; finger plate valid {fp.is_valid}")
     return [("lever4_key_tube", key), ("lever4_rod", rod), ("lever4_finger_plate", fp)]
