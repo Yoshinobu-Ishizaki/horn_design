@@ -2,8 +2,8 @@
 
 総組立のレベルの部品:
 - 第 1〜3 のレバーホルダ(2026-12-20。cad/lever_holder、置き方は model_a103 と同じ: レバー支持台の孔に合わせる)。第 4 用はまだない。
-- 第 1 植込の回転子まわりと、第 1 レバーのベアリング・連絡棒(2026-12-21。levers.py、a103 と同じ作り)。
-- 第 1 レバー・指板・鍵管(2026-12-20。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
+- 第 1〜3 植込の回転子まわりと、第 1〜3 レバーのベアリング・連絡棒(2026-12-21、第 2・3 は 2026-12-23。levers.py、a103 と同じ作り)。
+- 第 1〜3 レバー・指板・鍵管(2026-12-20、第 2・3 は 2026-12-23。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
 
     uv run python cad/model_horner/ocp/model_horner.py
     uv run python cad/model_horner/ocp/model_horner.py --press    # 第 1〜3 レバーを押し切った姿勢
@@ -45,7 +45,7 @@ import lever2 as _LV2  # noqa: E402
 LEVER_ARM = dict(_LV2.ARM_COMMON_123)
 # 指板の長さ(cad/lever の finger_plate.PLATE_L 50)を 2 短く(2026-12-20 ユーザー指示「y 方向への長さが長い。2mm 短く」)
 FINGER_PLATE_L = 48.0
-LEVERS = ("lever1",)  # 置くレバー(lever_assy.LEVERS の名前)
+LEVERS = ("lever1", "lever2", "lever3")  # 置くレバー(lever_assy.LEVERS の名前)
 # 押し切ったときのレバーの回転(鍵管の軸まわり、度。+ で指板が +Z へ)。model_a103 の四節リンクで求めた値(2026-12-20、scratch press.py):
 # 回転子の玉 A(足の上のボス、REVOLVER123_EXTRA 2.5 込み)が植込の軸まわりに 90° 回ってストッパーに当たるまで、レバーの玉 B は鍵管の軸
 # (y 49.3、z 4.5)まわりに回り、A–B 60.455 は一定。第 1〜3 とも同じ: 回転子 45° で 5.914°、90° で 11.628°。

@@ -25,8 +25,8 @@ from shape_cache import part  # noqa: E402
 
 REVOLVER123_EXTRA = 2.5  # 第 1〜3 の回転子を軸の先端の側(+Z)へ高くする量(a103 と同じ)
 REVOLVER123_CBORE = (8.0, 2.5)  # 回転子の中央の円筒の、先端の側の端面からのザグリ(径、深さ。a103 と同じ)
-ROTOR_VALVES = ("valve1",)  # 回転子まわりを置く植込
-LINK_LEVERS = ("lever1",)  # ベアリング・連絡棒を置くレバー(lever_assy.LEVERS の名前)
+ROTOR_VALVES = ("valve1", "valve2", "valve3")  # 回転子まわりを置く植込(第 2・3 は 2026-12-23 ユーザー指示「V2,3にもローターを入れ、レバーを配置」)
+LINK_LEVERS = ("lever1", "lever2", "lever3")  # ベアリング・連絡棒を置くレバー(lever_assy.LEVERS の名前)
 
 
 def setup():
@@ -329,7 +329,8 @@ def lever_nuts():
 
 
 def parts():
-    return lever_nuts() + rotors() + lever_links() + rotor4() + lever4_link()
+    # 植込・レバーの並びは引数で渡す(既定の引数のままだと、並びを変えても shape_cache が前の結果を返す。2026-12-23)
+    return lever_nuts() + rotors(ROTOR_VALVES) + lever_links(LINK_LEVERS) + rotor4() + lever4_link()
 
 
 setup()
