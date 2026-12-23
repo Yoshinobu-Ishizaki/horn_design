@@ -1,15 +1,62 @@
 # model_horner
 
-Last updated: 2026-12-21
+Last updated: 2026-12-23
 
-クルスペ(Kruspe)社の Anton Horner 型ホルンの管の取り回し(巻の形)を学ぶための、F/B♭ フルダブルホルンの 3D モデル。[model_a103](../model_a103/README.md) と同じく、有名なモデルの研究として作る。
+![model_horner(斜めから)](img/model_horner_iso.png)
 
-## 方針
+クルスペ(Kruspe)社の Anton Horner 型ホルンの管の取り回し(巻の形)を学ぶために作った、F/B♭ フルダブルホルンの 3D モデル。管・植込・抜差・支柱・レバー・マウスピースまで、すべての部品を Python のコード([build123d](https://github.com/gumyr/build123d))で作った。[model_a103](../model_a103/README.md) と同じく、有名なモデルの研究として作ったもの。
+2026-12-23 に完成とした(タグ `model_horner-completed`)。
+
+| −Z 側から(指板と植込の蓋の側) | +Z 側から(第 1〜3 の連絡棒の側) |
+|---|---|
+| ![−Z 側から](img/model_horner_front.png) | ![+Z 側から](img/model_horner_back.png) |
+
+画像はどれも、マウスピースを差し、レバーを押さず、抜差をすべて差し込んだ姿。
+
+## このモデルについて
+
+- **学習のためのもので、コピーではない。** Horner 型から学んだのは巻の形だけで、参考にしたのは公開された写真。寸法は、写真から縮尺を推定して読んだ程度の大まかなもの。
+- 管の内径の分布(メンズール)と、ベル・ローター・抜差・支柱・レバーなどの部品は、このリポジトリの自前の設計(`cad/` の共通部品、model202611、model_a103)を使っている。
+- 社名・型の名前は、学んだ元を示すためにだけ書いた。このモデルは同社とは関係がなく、同社が認めたり支援したりしたものでもない。
+
+## 設計の方針
 
 1. **巻の形は Horner 型を採る。** 植込の並べ方、管の回し方といった巻の形(レイアウトの型)を Horner 型から学ぶ。
 2. **メンズールはコピーしない。** ベルの広がり方を含め、管の内径の分布は bell03(`cad/bell03/`)とこのリポジトリの自前の設計のままにする。
 3. **植込に対するベルの回転角度は 30°。** Horner 型に近い角度にする。model202611 の管体組立の基本姿勢(`cad/bell03/tools/make_centerline.py` の `ASSEMBLY_ROT_Z` = 15°、リム中心まわりに Z 軸で回す)と同じ決め方で、15° を 30° にする。
 4. **第 4 のローターは通常の大きさで 90° 回転。** Horner 型の 120° 回転の小さいローターは採らず、第 1〜3 と同じ大きさのローターを 90° 回す(model202611 の第 4 と同じ)。
+
+## 主な仕様
+
+| 項目 | 内容 |
+|---|---|
+| 調 | F/B♭ フルダブル、ロータリー 4 つ |
+| 全長(芯線) | B♭ 管 2754.6 mm、F 管 3695.1 mm(マウスピースのリムからベルのリムまで。抜差は差し込んだ姿) |
+| 大きさ(マウスピースを含む) | 幅 395 × 高さ 542 × 奥行 302 mm |
+| ベル | [bell03](../bell03/)、フチ巻付き |
+| 抜差 | 主管、F 管 2 つ、第 1〜3 の F・B♭。第 2 には引手環 |
+| 吹込管 | 芯線 599.6 mm、水抜き付き |
+| マウスピース | [D176L28T45](../mouthpiece/)。18 mm 差し込み、46 mm 出る |
+
+長さの部品ごとの内訳は [bb_lengths.csv](bb_lengths.csv)(B♭ 管)と [f_lengths.csv](f_lengths.csv)(F 管)にある。
+
+## 植込とレバー
+
+![植込とレバー](img/model_horner_valves.png)
+
+- 第 1〜3 のローター・レバー・連絡棒は model_a103 と同じ作り。押し切ると、レバーが 11.6° 回ってローターが 90° 回る。
+- 第 4 は、親指のレバーを置きやすいよう、ケースとローターを Z 方向に反転した。連絡棒は、第 1〜3 では +Z 側、第 4 では −Z 側にある。親指のレバーは枝のない 1 本の丸棒で、23.7° 回してローターを 90° 回す。
+
+## F 管抜差の抜き方
+
+F 管抜差は、まっすぐ引くと、抜き切る(49 mm)少し前の 47 mm あたりで頭管がベルに当たる。次の順に抜く。
+
+1. まっすぐ 35 mm 引く。短い方の中管が外れる。
+2. 残った長い方の中管を軸に、短い中管の側をベルから離れる向き(+Z)へ 15〜20° 回す。
+3. そのまま抜き切る。回した後は、周りと 4 mm 以上あく。
+
+F 管抜差の頭管が抜ける道をあけるため、吹込管の水抜きは、本来の一番低い所より細い端の側(x = −105)に置いた。
+B♭ 第 3 の抜差と F 管抜差 2 は、まっすぐ抜ける。
 
 ## F 管 3 の道: F 管抜差 2 の中管 2 の下を通す
 
@@ -50,3 +97,32 @@ F 管 3 は、F 管抜差の中管 1(図の左下、y −77・z 82)から第 1 �
 
 - 道は `ocp/tubes.py` の `F3_ROUTE`(`"low"` が採用、`"high"` が上を通す道)で切り替えられる。図は `tools/f3_route_figure.py`、モデルの画像(F 管 3 は青、周りの管は吹込管・主管抜差と F 管抜差 2 の中管 2 と外管・J 字管・F 管抜差の中管 1)は `tools/f3_route_render.py` で作る。
 
+## 表示する
+
+[uv](https://docs.astral.sh/uv/) を入れ、リポジトリの直下で `uv sync` しておく。ビューアとバックエンドの起こし方は [model202611 の README](../model202611/README.md#モデルを組み立てて表示する) と同じ。
+
+```bash
+uv run python cad/model_horner/ocp/model_horner.py                      # 全体を OCP CAD Viewer に出す
+uv run python cad/model_horner/ocp/model_horner.py --press=1 --press4   # 第 1 と第 4 のレバーを押した姿(--press=1,3 のように選べる)
+uv run python cad/model_horner/tools/render_views.py                     # この README のモデルの画像を Blender で描く(最後に表示した形から)
+```
+
+途中の形は `output/cache/` に覚えておき、次からはそこから読む。2 回目からの表示は 40 秒ほど。キャッシュが空のときの最初の組立は時間がかかる。
+
+## フォルダ
+
+| パス | 中身 |
+|---|---|
+| `ocp/model_horner.py` | 全体を出す入口 |
+| `ocp/valve_layout.py` | 植込組立(植込 4 つ、枝管、抜差) |
+| `ocp/valve_slides.py` | 第 1〜3 の抜差(管・支柱・引手環) |
+| `ocp/levers.py`・`ocp/horner_lever4.py` | ローター・連絡棒・押した姿勢、第 4 レバー |
+| `ocp/body_layout.py` | 管体組立(ベル、1番管、吹込管など) |
+| `ocp/horner_mouthpipe.py`・`ocp/horner_water_key.py` | 吹込管、水抜き |
+| `ocp/horner_mouthpiece.py` | マウスピースの差し込み |
+| `ocp/tubes.py`・`ocp/slides.py`・`ocp/fittings.py`・`ocp/bow_plane.py` | F 管などの管、主管抜差と F 管抜差、支柱・桂・ホルダなど、頭管の平面 |
+| `tools/` | 全長の集計、抜差を抜いたときの干渉の確認、画像作り |
+| `img/` | この README の画像 |
+| [worklog.md](worklog.md)・[TODO.md](TODO.md) | 作業の記録、残した課題と決めたこと |
+
+共通の部品(`cad/bell03`・`cad/valves`・`cad/bows`・`cad/rotor`・`cad/lever`・`cad/mouthpiece` など)は `cad/` の直下にあり、[model202611](../model202611/README.md)・[model_a103](../model_a103/README.md) と共有している。

@@ -3,6 +3,7 @@
 総組立のレベルの部品:
 - 第 1〜3 のレバーホルダ(2026-12-20。cad/lever_holder、置き方は model_a103 と同じ: レバー支持台の孔に合わせる)。第 4 用はまだない。
 - 第 1〜3 植込の回転子まわりと、第 1〜3 レバーのベアリング・連絡棒(2026-12-21、第 2・3 は 2026-12-23。levers.py、a103 と同じ作り)。
+- マウスピース(2026-12-23。horner_mouthpiece.py、a103 と同じ置き方)。
 - 第 1〜3 レバー・指板・鍵管(2026-12-20、第 2・3 は 2026-12-23。cad/lever の lever_assy の置き方、腕の形は cad/lever の lever2.ARM_COMMON_123、model_a103 と共通)。
 
     uv run python cad/model_horner/ocp/model_horner.py
@@ -93,6 +94,11 @@ def build(pressed: tuple = (), pressed4: float = 0.0, opposite4: bool = False):
     import horner_lever4 as HL4  # 代わりに、ホルダの溝の高さから親指板へ L 字に下がる芯線(2026-12-22、計算は軽い)
 
     for n, sh in HL4.l_parts() + HL4.l_solids():  # 芯線と、鍵管・φ4 の丸棒(2026-12-22)
+        parts.append(sh)
+        names.append(n)
+    import horner_mouthpiece as HMPC  # マウスピース(2026-12-23)
+
+    for n, sh in HMPC.mouthpiece().items():
         parts.append(sh)
         names.append(n)
     if pressed:  # 押し切るレバーの番号(1〜3)
