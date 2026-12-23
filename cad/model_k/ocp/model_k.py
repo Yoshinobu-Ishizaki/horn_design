@@ -5,7 +5,8 @@
   第 1 の 2 階の外側(45°)も、+X を向く 45° 枝管に替える(2026-12-23 ユーザー指示)。
 - 第 4 植込(90° 回転、ケースは第 1〜3 と同じ大きさ): 一度 120° 回転にしたが、90° 回転に戻した(2026-12-23 ユーザー指示)。軸は (−70, 10)、Z は第 1〜3 と同じ。
   孔は 2 階とも 0°・180°・270°(−Y)の 6 つ(+Y は止める)。±X はまっすぐな管で、+X は第 3 の枝管の出口(x = −52.5、y = 10)に突き合わせる。
-  2 階の −Y は、−Y へ出てから +Z 側へ 45° 持ち上がる枝管(吹込管の側)。1 階の −Y は、水平に 45° 曲がって (−1, −1) を向く枝管(1番管)。
+  2 階の −Y は、−Y へ出てから +Z 側へ 45° 持ち上がる枝管(吹込管の側)。1 階の −Y(1番管)は、Z から見て 45° 曲がって (−1, −1) を向き、
+  斜め上へ約 29.5° 跳ね上がる枝管(model202611 の第 4 の valve4_knuckle.twisted_knuckle と同じ寸法。2026-12-24 ユーザー指示)。
   ローターは k_rotor4(通路の向きを上下の階で 90° ずらす)。1 階の −X は第 1 の B♭ からの戻り(k_tubes の bb_u2)。ストッパーの穴の向きは第 1〜3 と同じまま(仮)。
 - ベル: bell03。Z 軸まわりの回転は 15°(make_centerline.ASSEMBLY_ROT_Z)。
   曲げ内側の円の中心は BELL_CENTER、傾き(TILT_DEG)は model202611 と同じ値で仮。1番管は k_branch1。
@@ -33,7 +34,8 @@ V4_ANGLES = (0.0, 180.0, 270.0)  # 第 4 の孔の向き(ワールド、2 階と
 V4_X, V4_Y = -70.0, 10.0  # 第 4 の軸。±X の枝管の y が、第 3 の 45° 枝管の出口の y(10)にそろう
 V4_TUBE_END = 17.5  # ±X のまっすぐな管の端面の、軸からの距離(第 1〜3 の枝管の出口と同じ)
 V4_UP, V4_UP_D1 = 45.0, 16.0  # 2 階の −Y の枝管が +Z 側へ曲がる角度と、軸から角まで(曲がった部分がケースの胴 R 13 にかからない長さ)
-V4_BELL_BEND = 45.0  # 1 階の −Y の枝管が水平に曲がって (−1, −1) を向く角度(2026-12-23 ユーザー指示)。寸法は第 1〜3 の 45° 枝管と同じ
+V4_BELL_BEND = 52.0  # 1 階の −Y の枝管の折れ角。孔の軸まわりに ψ(cosψ = cot52°、38.6°)ひねり、XY 投影をちょうど 45° 曲がった (−1, −1) に合わせる
+V4_BELL_PULL = math.sqrt(2)  # 同じ枝管を孔の軸に沿って外へ抜く量(曲げの内側がケースの胴にかからない。どちらも model202611 の値)
 FLOORS = {"F1": 17.0, "F2": 34.0}  # 階の Z(1 階 = F 管、2 階 = B♭ 管)
 BELL_CENTER = (5.0, -50.0, 48.0)  # ベルの曲げ内側の円の中心。Y は −60 → −50(2026-12-23 ユーザー指示)。X・Z は仮で model202611 と同じ
 
@@ -80,7 +82,8 @@ def valve4():
                 tube = Plane(origin=(V4_X, 0, z), x_dir=(0, -1, 0), z_dir=(-1, 0, 0)) * knuckle(V4_UP, d1=V4_UP_D1)
             else:
                 name = "valve4_knuckle_F1_270_bell"
-                tube = Pos(V4_X, 0, z) * Rot(0, 0, 270) * knuckle(V4_BELL_BEND).mirror(Plane.XZ)
+                psi = math.degrees(math.acos(1 / math.tan(math.radians(V4_BELL_BEND))))
+                tube = Pos(V4_X, 0, z) * Rot(0, 0, 270) * (Pos(V4_BELL_PULL, 0, 0) * Rot(psi, 0, 0) * knuckle(V4_BELL_BEND)).mirror(Plane.XZ)
             out[name] = Pos(0, V4_Y, 0) * bore_cut.cut([tube], V4_X)[0]
     return out
 
@@ -140,13 +143,16 @@ def rotor4(f=False):
 
 
 def v4_y_exit(floor):
-    """第 4 の −Y の枝管の出口: (端面の中心, 外向きの軸)。floor: "F1"(1番管へ、(−1, −1) 向き)/ "F2"(吹込管の側、+Z 側へ持ち上がる)。"""
+    """第 4 の −Y の枝管の出口: (端面の中心, 外向きの軸)。floor: "F1"(1番管へ、(−1, −1) の斜め上向き)/ "F2"(吹込管の側、+Z 側へ持ち上がる)。"""
     from knuckle import D1, L2
 
-    t = math.radians(V4_UP if floor == "F2" else V4_BELL_BEND)
-    d = (0.0, -math.cos(t), math.sin(t)) if floor == "F2" else (-math.sin(t), -math.cos(t), 0.0)
-    y = V4_Y - (V4_UP_D1 if floor == "F2" else D1)
-    return (V4_X + L2 * d[0], y + L2 * d[1], FLOORS[floor] + L2 * d[2]), d
+    if floor == "F2":
+        t, d1 = math.radians(V4_UP), V4_UP_D1
+        d = (0.0, -math.cos(t), math.sin(t))
+    else:
+        t, d1 = math.radians(V4_BELL_BEND), D1 + V4_BELL_PULL
+        d = (-math.cos(t), -math.cos(t), math.sqrt(1 - 2 * math.cos(t) ** 2))  # sinθ·cosψ = cosθ なので、X と Y が等しい
+    return (V4_X + L2 * d[0], V4_Y - d1 + L2 * d[1], FLOORS[floor] + L2 * d[2]), d
 
 
 @part("k_bb3_slide")
@@ -159,10 +165,13 @@ def bb3_slide():
 
 @part("k_f3_slide")
 def f3_slide():
-    """{名前: 形}: F 第 3 抜差(model202611 のまま)。1番管の道を見るときの相手。全部を表示する(2026-12-24 ユーザー指示)。頭管は 1番管の口の近くで干渉する。"""
+    """{名前: 形}: F 第 3 抜差(model202611 の形)。1番管の道を見るときの相手。全部を表示する(2026-12-24 ユーザー指示)。
+    抜かずに奥まで差し込んだ位置(同日ユーザー指示): 外管のほかを、model202611 の抜き量 d だけ +Y へ押し込む。"""
     import valve3_f3_slide as F3
+    from build123d import Pos
 
-    return dict(F3.build()[0])
+    parts, _, cfg = F3.build()
+    return {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items()}
 
 
 def tubes():
