@@ -279,8 +279,6 @@ F1_OFFSET = 3.0  # F 管 1 の芯線を、ベルの内円(半径 RI)から外側
 F1_JOIN_Y = -40.0  # 第 1 の側で円に乗る y(2026-12-24 ユーザー指示)
 F1_GAP = 1.4  # 円に乗る中間部での、ベルの細い側との表面の距離(最小)。平面をこの距離まで平行移動する(2026-12-24 ユーザー指示)
 F1_LEAVE_Y = -120.0  # +X 側で円を離れ、内側へ巻き込み始める y(2026-12-24 ユーザー指示)
-F1_TAIL_LENGTH = 280.0  # 巻き込む部分の、Z から見た道のり。短いほど内側へ深く巻くが、折り返しがきつくなる(220 で半径 19、260 で 26、280 で 33)
-F1_FOLLOW = (1.5, 0.25, 0.65, 2.0)  # 巻き込む部分の高さ: ベルの細い側・1番管との隙間を 1.5 まで詰め、そのまま沿わせる(k_route.heights の follow。2026-12-24 ユーザー指示)
 F1_SLIDE_STRAIGHT = 30.0  # 抜差の中管 1 の側の直線(暫定。ユーザー指示)
 F1_STRAIGHT = 5.0  # 第 1 の口の側の直線
 
@@ -341,11 +339,51 @@ def f1_head():
     return leave_circle(f1_guide()[0], RI + F1_OFFSET, f1_plane()["n"], b, (-1.0, 0.0, 0.0), F1_STRAIGHT)
 
 
-def solve_f1_tail(length=F1_TAIL_LENGTH, n=9, follow=F1_FOLLOW, nz=16):
-    """円を離れる点(F1_LEAVE_Y)→ 時計回りに巻き込みながら上がり、+X を向いて中管 1 の手前の直線の始まりへ。
-    Z から見た形は k_route.ease(時計回りなので y を反転して解く)、高さは k_route.heights: ベルの細い側・1番管の下をくぐりながら近づき、
-    一定の隙間で沿って内側へ回り、B♭ 第 3 の頭管の上、F 管 2 の内側を通る。"""
+F1_LOOP_Z = 51.0  # 迂回する平面の高さ = B♭ 第 3 の頭管の 34 + 17(2026-12-24 ユーザー指示)
+
+
+def loop_profile(a, th0, k1, b, length, u_r, r_end):
+    """solve_f1_loop の初期の形: 円(曲率 k1)→ +Y を向くまで曲がる → 直線 → 時計回りの U(半径 u_r)→ 直線 → 反時計回り 90°(r_end)→ 直線。
+    両端と道のりが合うように、円の長さ・曲がりの半径・直線を決める。(曲率の [(t, k)], 区間の終わりの t(円・曲がり・直線・U・直線・曲がり))。"""
+    import numpy as np
+    from scipy.optimize import least_squares
+
+    def segs(x):
+        s1, r2, l1, l2, l3 = x
+        turn = (th0 + s1 * k1) + 1.5 * np.pi  # +Y を向く(-270°)までの残り
+        return [(s1, k1), (turn * r2, -1 / r2), (l1, 0.0), (np.pi * u_r, -1 / u_r), (l2, 0.0), (np.pi / 2 * r_end, 1 / r_end), (l3, 0.0)]
+
+    def end(x):
+        p, th = np.array(a, float), th0
+        for n, k in segs(x):
+            q = np.linspace(0, n, 60)
+            d = np.c_[np.cos(th + k * q), np.sin(th + k * q)]
+            p, th = p + ((d[1:] + d[:-1]) / 2).sum(0) * n / 59, th + k * n
+        return p
+
+    def resid(x):
+        return np.r_[end(x) - b, sum(n for n, _ in segs(x)) - length, (x - [150, 55, 20, 40, 10]) * 0.02]
+
+    x = least_squares(resid, [150, 55, 20, 40, 10], bounds=([20, 25, 0, 0, 0], [260, 130, 200, 200, 80])).x
+    sg = segs(x)
+    e = np.cumsum([n for n, _ in sg]) / sum(n for n, _ in sg)
+    t = np.linspace(0, 1, 400)
+    k = np.array([sg[min(int(np.searchsorted(e, v)), 6)][1] for v in t])
+    k = np.convolve(np.pad(k, 8, mode="edge"), np.ones(17) / 17, "valid")
+    print("[f1 loop] 初期: 円・半径・直線", np.round(x, 1).tolist(), "端のずれ", np.round(end(x) - b, 1).tolist(), flush=True)
+    return list(zip(t.tolist(), k.tolist())), e
+
+
+F1_LOOP_LENGTH = 452.0  # Z から見た道のり。長くすると折り返しの頂点が B♭ の管に、−X 側が 1番管に当たって形が崩れる(464 で崩れる。2026-12-24)
+
+
+def solve_f1_loop(length=F1_LOOP_LENGTH, rmin=22.0, u_r=24.0, r_end=45.0, inside=6.4, along=5.0, r_arc=105.0, t_in=0.45, w=(0.6, 1.0)):
+    """円を離れる点(F1_LEAVE_Y)→ ベルの細い側に沿って −Y 側を回り、z = F1_LOOP_Z の平面で B♭ 第 3 の頭管のように +Y 側へ張り出して回り込み、
+    −Y へ下がりながら上がって、+X を向いて中管 1 の手前の直線の始まりへ(2026-12-24 ユーザー指示。F 管の全長を稼ぐ)。length: Z から見た道のり。
+    形の条件(2026-12-24 ユーザー指示): 折り返しが終わるまで曲がる向きを変えない(うねらせない)。−Y 側は t_in までに、管の外面がベルの内円から出ない所
+    (芯線が RI - inside)まで内側へ寄せ、円弧の部分は半径 r_arc 以上。中管の手前は半径 r_end 以上で、吹込管の曲がりと隙間 along ほどで少し並走させる。"""
     import k_bb3bow as B3
+    import k_mouthpipe as MP
     import model_k as K
     import numpy as np
 
@@ -355,25 +393,38 @@ def solve_f1_tail(length=F1_TAIL_LENGTH, n=9, follow=F1_FOLLOW, nz=16):
     b = np.array(q) - F1_SLIDE_STRAIGHT * np.array(dq)
     e = (a[:2] - c) / r1
     t = np.array([e[1], -e[0]])  # 時計回り
-    flip = np.array([1.0, -1.0])
-    s, xy, k = R.ease(a[:2] * flip, t * flip, r1, b[:2] * flip, np.array(dq[:2]) * flip, n=n, length=length)
-    xy = xy * flip
-    bp, br = bell_points(2.0)
-    near = (bp[:, 1] < -60) & (br < 12)
-    x3 = B3.curve()["xy"][::20]
+    th0 = float(np.arctan2(t[1], t[0]))
+    z0 = [a[2], -(n1[:2] @ t) / n1[2], (n1[:2] @ e) / r1 / n1[2]]
+    bp, br = bell_points(3.0)
+    near = (bp[:, 1] < 0) & (br < 60)
+    x3 = B3.curve()["xy"][::25]
     bow3 = np.c_[-25 - x3[:, 0], B3.Y_JOINT + x3[:, 1], np.full(len(x3), B3.Z_BOW)]
-    f2 = np.array(f2_route()["pts"] + f2_tail()["pts"])
-    f2 = f2[f2[:, 1] < -60][::3]
-    obs = [(bp[near], br[near], F2_GAP_MIN), (bow3, 6.4, 1.0), (f2, 6.4, 1.0), (slide_points(1), R_OUT, 1.0)]
-    first = a[2] + (b[2] - a[2]) * np.clip((s / s[-1] - 0.35) / 0.6, 0, 1) ** 1.2
-    pts, rmin, gaps = R.heights(s, xy, [a[2], -(n1[:2] @ t) / n1[2], (n1[:2] @ e) / r1 / n1[2]], [b[2], 0, 0], first, obs, n=nz, follow=follow)
-    return {"pts": pts[::5].tolist(), "rmin": rmin, "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() + F1_SLIDE_STRAIGHT),
-            "kz": k[::5].tolist(), "gaps": {m: [float(v.min()), pts[int(v.argmin())].round(1).tolist()] for m, v in zip(("bell", "bb3_bow", "f_tube_2", "slides"), gaps)}, "gap_bell": gaps[0][::5].tolist()}
+    ys = np.arange(-90.0, -14.0, 4.0)
+    bb3 = np.concatenate([np.c_[np.full(len(ys), x), ys, np.full(len(ys), 34.0)] for x in (-45.0, -25.0)])
+    f2 = np.array(f2_route()["pts"] + f2_tail()["pts"])[::4]
+    mp = MP.points(MP.route())[0]
+    mp = mp[mp[:, 1] < 0][::2]
+    aux = R.points(main_aux_route())[::2]
+    bb = bb_points()
+    obs = [(bp[near], br[near], F2_GAP_MIN), (bow3, 6.4, 1.0), (bb3, R_OUT, 1.0), (f2, 6.4, 1.0), (slide_points(1), R_OUT, 1.0), (mp, 6.4, 1.0), (aux, 6.4, 1.0), (bb[bb[:, 1] < 0], 6.4, 1.0)]
+    k1 = -1 / r1
+    prof, frac = loop_profile(a[:2], th0, k1, b[:2], length, u_r, r_end)
+    f = [float(v) for v in frac]
+    first = [(0, a[2]), (f[0] / 2, 54), (f[1], F1_LOOP_Z), (f[3], F1_LOOP_Z), (1, b[2])]
+    zr = (f[1], f[3])
+    out = R.planned(a[:2], th0, k1, z0, b[:2], th0 - ((th0 - float(np.arctan2(dq[1], dq[0]))) % (2 * np.pi)), b[2], length, prof, first, obs, rmin=rmin, w=w, ring=(c, [(0, r1 + 0.3), (0.05, r1), (t_in, RI - inside), (1, RI - inside)]),
+                    kband=[(0, -1 / r_arc, -1 / 200), (t_in, -1 / r_arc, -1 / 200), (f[1], -1 / 60, -1 / 300), (f[2], -1 / rmin, 0), (f[3], -1 / rmin, 0), (f[3] + 0.04, -1 / rmin, 1 / r_end), (1, 0, 1 / r_end)],
+                    targets=[("z", zr[0], zr[1], F1_LOOP_Z, 1.0), ("gap", 0, 0.08, 0.28, 1.5, 1.0), ("gap", 5, 0.90, 1.0, along, 0.3)])
+    names = ("bell", "bb3_bow", "bb3_slide", "f_tube_2", "slides", "mouthpipe", "main_aux", "bb")
+    out["gap_bell"] = out["gaps"][0]
+    out["gaps"] = {n: [min(v), np.round(out["pts"][int(np.argmin(v))], 1).tolist()] for n, v in zip(names, out["gaps"])}
+    out["length"] += F1_SLIDE_STRAIGHT
+    return out
 
 
 @memo("k_f_tube_1_tail")
 def f1_tail():
-    return solve_f1_tail()
+    return solve_f1_loop()
 
 
 @part("k_f_tube_1")
