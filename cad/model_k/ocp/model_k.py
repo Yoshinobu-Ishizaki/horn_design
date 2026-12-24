@@ -10,7 +10,7 @@
   ローターは k_rotor4(通路の向きを上下の階で 90° ずらす)。1 階の −X は第 1 の B♭ からの戻り(k_tubes の bb_u2)。ストッパーの穴の向きは第 1〜3 と同じまま(仮)。
 - ベル: bell03。Z 軸まわりの回転は 15°(make_centerline.ASSEMBLY_ROT_Z)。
   曲げ内側の円の中心は BELL_CENTER、傾き(TILT_DEG)は model202611 と同じ値で仮。1番管は k_branch1。
-- 管体組立の管: 主管抜差・F 管抜差は k_slides、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
+- 管体組立の管: 主管抜差・F 管抜差は k_slides、吹込管は k_mouthpipe、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 ローターを F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
@@ -234,8 +234,9 @@ def main():
     from claude_cad.viewer import show
 
     import k_body
+    import k_mouthpipe
 
-    items = valves() + rotor4("--f" in sys.argv) + tubes() + ([] if "--valves" in sys.argv else bell() + k_body.body())
+    items = valves() + rotor4("--f" in sys.argv) + tubes() + ([] if "--valves" in sys.argv else bell() + k_body.body() + [("mouthpipe", k_mouthpipe.mouthpipe())])
     show(*[s for _, s in items], names=[n for n, _ in items],
          colors=["#4080d0" if n == "valve4_rotor" else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
