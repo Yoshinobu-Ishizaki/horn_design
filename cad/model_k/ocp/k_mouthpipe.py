@@ -28,9 +28,9 @@ from shape_cache import memo, part  # noqa: E402
 
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142)  # Dahlia の入口(tools/export_mouthpipe202611.py の書き出し。芯線 508.029 の形)+ ベルの移動
 OFFSET = 6.0  # Dahlia の OFFSET_OUT
-LENGTH = 577.470  # 芯線の長さ。上流(主管補助管・主管抜差など)を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
+LENGTH = 562.470  # 芯線の長さ。上流(主管補助管・主管抜差など)を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
 FOLLOW_X = 17.5  # オフセット曲線に沿う区間の終わりの x(Dahlia の FOLLOW_X_END と同じ)
-THICK_STRAIGHT = 40.0  # 中管 2 の側の直線(暫定)。20 だとベルとの隙間が 1.4、60 以上だと第 4 の軸へ寄り(14)、曲がりも途中で緩んで角ばる
+THICK_STRAIGHT = 25.0  # 中管 2 の側の直線。曲がりの始まりは x = 22(形を決めたときは直線 40。そこから中管 2 を 15 伸ばした分だけ短くした、2026-12-24 ユーザー指示)
 
 
 def frame():
