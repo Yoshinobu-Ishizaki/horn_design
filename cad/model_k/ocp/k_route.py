@@ -89,6 +89,100 @@ def solve(start, d0, end, d1, via, obstacles, n=12, rmin=25.0, straight=5.0, gui
             "gaps": [(float(v.min()), p[int(v.argmin())].round(1).tolist()) for v in g], "cost": float(sol.cost), "nfev": int(sol.nfev)}
 
 
+def ease(a, t, r1, b, tb, n=9, m=601, length=None):
+    """Z から見て、半径 r1 の円(反時計回り、点 a で向き t)を離れ、点 b へ向き tb でまっすぐ入る曲線。
+    曲率を 3 次 B スプライン(1/r1 から始まり 0 で終わる)で表し、変化がいちばん少なく、逆向きに曲がらない物を解く。
+    length: 道のりを決める(大きく巻き込むとき)。そのときは、終わりの直線へ移る所のほかは曲率を 1/r1 以上にして、円の外へ出さない。返り値は (道のり s, 点 xy, 曲率 k)。"""
+    import numpy as np
+    from scipy.interpolate import BSpline
+    from scipy.optimize import minimize
+
+    a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
+    th0, th1 = np.arctan2(t[1], t[0]), np.arctan2(tb[1], tb[0])
+    turn = (th1 - th0) % (2 * np.pi)
+    kn = np.r_[[0.0] * 3, np.linspace(0, 1, n - 2), [1.0] * 3]
+    u = np.linspace(0, 1, m)
+    bs = BSpline(kn, np.eye(n), 3)
+    b0, b1, b2 = bs(u), bs.derivative(1)(u), bs.derivative(2)(u)
+    size = np.linalg.norm(b - a)
+
+    def shape(x):  # x: 道のり / size、内側の制御点 × r1
+        ds = x[0] * size / (m - 1)
+        k = b0 @ np.r_[1, x[1:], 0] / r1
+        th = np.r_[0, np.cumsum((k[1:] + k[:-1]) / 2)] * ds
+        d = np.c_[np.cos(th0 + th), np.sin(th0 + th)]
+        return a + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0)] * ds, th, k
+
+    def miss(x):
+        xy, th, _ = shape(x)
+        return np.r_[(xy[-1] - b) / 10, (th[-1] - turn) * 10]
+
+    def cost(x):
+        g = np.r_[1, x[1:], 0]
+        return np.mean((b1 @ g) ** 2) + 0.02 * np.mean((b2 @ g) ** 2)
+
+    x0 = (length or 1.1 * size) / size
+    first = np.full(n - 2, turn / (x0 * size) * r1)
+    low = np.where(np.arange(n - 2) < n - 4, 1.0, 0.0) if length else np.zeros(n - 2)
+    bounds = [(x0, x0) if length else (0.5, 5.0), *((v, None) for v in low)]
+    sol = minimize(cost, np.r_[x0, first], method="SLSQP", bounds=bounds, constraints=[{"type": "eq", "fun": miss}], options={"maxiter": 300})
+    assert sol.success and np.abs(miss(sol.x)).max() < 1e-5, sol.message
+    xy, _, k = shape(sol.x)
+    return u * sol.x[0] * size, xy, k
+
+
+def rise(s, xy, z0, z1):
+    """道のり s の点 xy に、両端の (高さ, 傾き, 曲がり) z0・z1 をそろえた 5 次式の高さを付ける。返り値は (点 N×3, 最小曲げ半径)。"""
+    import numpy as np
+    from scipy.interpolate import BPoly, CubicSpline
+
+    pts = np.c_[xy, BPoly.from_derivatives([0, s[-1]], [z0, z1])(s)]
+    sp = CubicSpline(s, pts)
+    d1, d2 = sp(s, 1), sp(s, 2)
+    return pts, float((np.linalg.norm(d1, axis=1) ** 3 / np.maximum(np.linalg.norm(np.cross(d1, d2), axis=1), 1e-9)).min())
+
+
+def heights(s, xy, z0, z1, first, obstacles, n=12, step=3, follow=None):
+    """道のり s の点 xy の高さを、5 次 B スプラインで解く。両端の (高さ, 傾き, 曲がり) は z0・z1、途中は曲がりの変化を小さく、下がらず、
+    障害物 [(点, 半径, 隙間)] から離す。first: 初期の高さ。
+    follow: (始まりの隙間 → 寄せたあとの隙間, 寄せ終わる t, 沿うのをやめる t, 重み)。最初の障害物との隙間を、なだらかに詰めて一定に保つ(t は道のりの割合)。
+    返り値は (点 N×3, 最小曲げ半径, [(隙間の列)])。"""
+    import numpy as np
+    from scipy.interpolate import CubicSpline
+    from scipy.optimize import least_squares
+
+    u = np.linspace(0, s[-1], len(s))
+    xy = np.c_[np.interp(u, s, xy[:, 0]), np.interp(u, s, xy[:, 1])]
+    b0, b1, b2, b3 = (basis(n, len(u), i) / u[-1] ** i for i in range(4))
+    fix = np.vstack([b0[0], b1[0], b2[0], b0[-1], b1[-1], b2[-1]])
+    base = np.linalg.lstsq(fix, [*z0, *z1], rcond=None)[0]
+    null = np.linalg.svd(fix)[2][6:].T
+
+    def gaps(z, k=1):
+        t = np.c_[xy, z][::k]
+        return [(np.sqrt(((t[:, None] - q[None]) ** 2).sum(2)) - rq).min(1) - OD / 2 for q, rq, _ in obstacles]
+
+    def resid(y):
+        g = base + null @ y
+        gv = gaps(b0 @ g, step)
+        out = [b2 @ g * 30, b3 @ g * 300, np.maximum(-(b1 @ g), 0) * 100] + [np.maximum(o[2] - v, 0) * 6 for o, v in zip(obstacles, gv)]
+        if follow:
+            out.append((gv[0] - want)[on] * follow[3])
+        return np.concatenate(out)
+
+    if follow:
+        t = u[::step] / u[-1]
+        v = np.clip(t / follow[1], 0, 1)
+        g0 = gaps(first, step)[0][0]
+        want, on = g0 + (follow[0] - g0) * v**3 * (10 - 15 * v + 6 * v * v), t <= follow[2]
+    y0 = np.linalg.lstsq(b0 @ null, np.interp(u, s, first) - b0 @ base, rcond=None)[0]
+    pts = np.c_[xy, b0 @ (base + null @ least_squares(resid, y0, max_nfev=60).x)]
+    sp = CubicSpline(u, pts)
+    d1, d2 = sp(u, 1), sp(u, 2)
+    rmin = float((np.linalg.norm(d1, axis=1) ** 3 / np.maximum(np.linalg.norm(np.cross(d1, d2), axis=1), 1e-9)).min())
+    return pts, rmin, gaps(pts[:, 2])
+
+
 def points(route, step=2.0):
     """芯線全体(直線を含む)の点列(ほかの管の障害物に使う)。"""
     import numpy as np

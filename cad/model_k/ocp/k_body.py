@@ -3,7 +3,8 @@
 - main_aux: 第 4 の 2 階 −Y の枝管(+Z 側へ 45°)→ 主管抜差の中管 1。B♭ の戻りの直管 bb_s1 の上を越える。
 - F 管 2: 第 4 の 2 階 −X → −X へ出て、+X を向いた F 管抜差の中管 2(−Y 側)へ(2026-12-24 ユーザー指示)。中間部は、1番管に平行な平面(f2_plane)の上で、
   ベルの内円をオフセットした円に乗せる。
-- F 管 1: 第 1 の 1 階 +X → F 管抜差の中管 1(+Y 側)。形は指示待ち。
+- F 管 1: 第 1 の 1 階 +X → ベルの下を時計回りに(−Y 側を)→ F 管抜差の中管 1(+Y 側)。大部分は、中管の平面をベルの平面で鏡映した
+  平面(f1_plane)の上で、ベルの内円を外側へずらした円(f1_guide)に乗せる(2026-12-24 ユーザー指示)。y −120 から内側へ巻き込みながら上がり、+X を向いて中管へ。
 第 1〜3 の軸のまわりは、回転子と連絡棒のために半径 RESERVE_R・高さ RESERVE_Z まで空けておく(レバーはまだ作っていない)。
 """
 
@@ -239,53 +240,25 @@ def f2_route():
 
 @memo("k_f_tube_2_tail")
 def f2_tail():
-    """中間部の終わり(オフセット円の上、y = F2_MID_Y[1])→ 中管 2 の手前の直線の始まり。
-    Z から見た形は、曲率を 3 次 B スプライン(円の曲率から始まり 0 で終わる)で表し、変化がいちばん少なく、逆向きに曲がらない物を解く。
-    高さは、両端の高さ・傾き・曲がりをそろえる 5 次式。dict: pts・rmin・length・kz。"""
-    import model_k as K
+    """中間部の終わり(オフセット円の上、y = F2_MID_Y[1])→ 中管 2 の手前の直線の始まり(k_route.ease)。dict: pts・rmin・length・kz。"""
     import numpy as np
-    from scipy.interpolate import BPoly, BSpline, CubicSpline
-    from scipy.optimize import minimize
 
-    r1, c = RI - F2_OFFSET, np.array(K.BELL_CENTER[:2])
-    a = np.array(f2_route()["pts"][-1])
     q, dq = KS.tube_end("f_slide", 2)
     b = np.array(q) - F2_SLIDE_STRAIGHT * np.array(dq)
-    e = (a[:2] - c) / r1
-    t = np.array([-e[1], e[0]])  # 反時計回り
-    th0 = np.arctan2(t[1], t[0])
-    n = 9
-    kn = np.r_[[0.0] * 3, np.linspace(0, 1, n - 2), [1.0] * 3]
-    u = np.linspace(0, 1, 601)
-    bs = BSpline(kn, np.eye(n), 3)
-    b0, b1, b2 = bs(u), bs.derivative(1)(u), bs.derivative(2)(u)
+    return leave_circle(f2_route()["pts"][-1], RI - F2_OFFSET, f2_plane()["n"], b, dq, F2_SLIDE_STRAIGHT)
 
-    def shape(x):  # x: 道のり / 100、内側の制御点 × r1
-        ln = x[0] * 100
-        k = b0 @ np.r_[1, x[1:], 0] / r1
-        th = th0 + np.r_[0, np.cumsum((k[1:] + k[:-1]) / 2)] * ln / (len(u) - 1)
-        d = np.c_[np.cos(th), np.sin(th)]
-        return a[:2] + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0)] * ln / (len(u) - 1), th, k, ln
 
-    def miss(x):
-        xy, th, _, _ = shape(x)
-        return np.r_[(xy[-1] - b[:2]) / 10, th[-1] * 10]
+def leave_circle(a, r1, n, b, tb, straight):
+    """ベルの内円と同心の円(半径 r1、法線 n の平面の上、反時計回り)を点 a で離れ、b へ向き tb(水平)で入る曲線。straight: b から先の直線(長さに足す)。"""
+    import model_k as K
+    import numpy as np
 
-    def cost(x):
-        g = np.r_[1, x[1:], 0]
-        return np.mean((b1 @ g) ** 2) + 0.02 * np.mean((b2 @ g) ** 2)
-
-    sol = minimize(cost, np.r_[1.45, np.linspace(1.2, 0.3, n - 2)], method="SLSQP", constraints=[{"type": "eq", "fun": miss}, {"type": "ineq", "fun": lambda x: x[1:]}], options={"maxiter": 300})
-    assert sol.success and np.abs(miss(sol.x)).max() < 1e-5, sol.message
-    xy, _, k, ln = shape(sol.x)
-    pn = np.array(f2_plane()["n"])
-    s = u * ln
-    z = BPoly.from_derivatives([0, ln], [[a[2], -(pn[:2] @ t) / pn[2], (pn[:2] @ e) / r1 / pn[2]], [b[2], 0, 0]])(s)
-    pts = np.c_[xy, z]
-    sp = CubicSpline(s, pts)
-    d1, d2 = sp(s, 1), sp(s, 2)
-    kk = np.linalg.norm(np.cross(d1, d2), axis=1) / np.linalg.norm(d1, axis=1) ** 3
-    return {"pts": pts[::5].tolist(), "rmin": float(1 / kk.max()), "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() + F2_SLIDE_STRAIGHT), "kz": k[::5].tolist()}
+    a, n = np.array(a), np.array(n)
+    e = (a[:2] - K.BELL_CENTER[:2]) / r1
+    t = np.array([-e[1], e[0]])
+    s, xy, k = R.ease(a, t, r1, b, tb)
+    pts, rmin = R.rise(s, xy, [a[2], -(n[:2] @ t) / n[2], (n[:2] @ e) / r1 / n[2]], [b[2], 0, 0])
+    return {"pts": pts[::5].tolist(), "rmin": rmin, "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() + straight), "kz": k[::5].tolist()}
 
 
 @part("k_f_tube_2")
@@ -302,6 +275,117 @@ def f_tube_2():
     return R.sweep([Edge.make_line(Vector(K.V4_X - K.V4_TUBE_END, *p[0][1:]), mid[0]), e, Edge.make_line(mid[-1], Vector(*end))])
 
 
+F1_OFFSET = 3.0  # F 管 1 の芯線を、ベルの内円(半径 RI)から外側へずらす量(暫定。2026-12-24 ユーザー指示)
+F1_JOIN_Y = -40.0  # 第 1 の側で円に乗る y(2026-12-24 ユーザー指示)
+F1_GAP = 1.4  # 円に乗る中間部での、ベルの細い側との表面の距離(最小)。平面をこの距離まで平行移動する(2026-12-24 ユーザー指示)
+F1_LEAVE_Y = -120.0  # +X 側で円を離れ、内側へ巻き込み始める y(2026-12-24 ユーザー指示)
+F1_TAIL_LENGTH = 280.0  # 巻き込む部分の、Z から見た道のり。短いほど内側へ深く巻くが、折り返しがきつくなる(220 で半径 19、260 で 26、280 で 33)
+F1_FOLLOW = (1.5, 0.25, 0.65, 2.0)  # 巻き込む部分の高さ: ベルの細い側・1番管との隙間を 1.5 まで詰め、そのまま沿わせる(k_route.heights の follow。2026-12-24 ユーザー指示)
+F1_SLIDE_STRAIGHT = 30.0  # 抜差の中管 1 の側の直線(暫定。ユーザー指示)
+F1_STRAIGHT = 5.0  # 第 1 の口の側の直線
+
+
+@memo("k_f1_plane")
+def f1_plane():
+    """F 管 1 の大部分を載せる平面 n·p = c: 主管・F 管抜差の中管の平面を、ベルの芯線の平面で鏡映した物(−Z 側)を、
+    中間部とベルの細い側の表面の距離が F1_GAP になるまでベルの側へ平行移動した物。
+    dict: n・c・tilt(ベルの平面との角度)・shift(鏡映した位置からの移動量)。"""
+    import model_k as K
+    import numpy as np
+    from scipy.optimize import brentq
+
+    m = np.array(K.bell_matrix())
+    b, o = m[:3, 2], m[:3, 3]
+    n = np.array([0.0, -KS.PLANE_A, 1.0])
+    ln = np.linalg.norm(n)
+    n, c = n / ln, KS.PLANE_B / ln
+    q = n * c  # 元の平面の点を 1 つ鏡映する
+    q = q - 2 * ((q - o) @ b) * b
+    n = n - 2 * (n @ b) * b
+    n = n * np.sign(n[2])
+    c = float(n @ q)
+    bp, br = bell_points(2.0)
+    near = (bp[:, 0] > 60) & (br < 15)
+
+    def gap(d):
+        g = on_f1_circle(n, c + d)
+        return float((np.linalg.norm(g[:, None] - bp[near][None], axis=2) - br[near]).min()) - 6.4
+
+    d = brentq(lambda d: gap(d) - F1_GAP, 0.0, 10.0, xtol=1e-4)
+    return {"n": n.tolist(), "c": c + d, "tilt": float(np.degrees(np.arccos(abs(n @ b)))), "shift": d}
+
+
+def on_f1_circle(n, c):
+    """平面 n·p = c の上で、Z から見てベルの内円を F1_OFFSET 外側へずらした円の点(y = F1_JOIN_Y → F1_LEAVE_Y、+X 側)。"""
+    import model_k as K
+    import numpy as np
+
+    a = np.linspace(*(np.arcsin((y - K.BELL_CENTER[1]) / (RI + F1_OFFSET)) for y in (F1_JOIN_Y, F1_LEAVE_Y)), 41)
+    xy = np.array(K.BELL_CENTER[:2]) + (RI + F1_OFFSET) * np.c_[np.cos(a), np.sin(a)]
+    return np.c_[xy, (c - xy @ np.asarray(n)[:2]) / n[2]]
+
+
+@memo("k_f1_guide")
+def f1_guide():
+    """f1_plane の上の円の点(第 1 の側 → 抜差の側)。"""
+    import numpy as np
+
+    pl = f1_plane()
+    return on_f1_circle(np.array(pl["n"]), pl["c"]).tolist()
+
+
+@memo("k_f_tube_1_head")
+def f1_head():
+    """円に乗る点(y = F1_JOIN_Y)→ 第 1 の口の手前の直線の始まり(流れと逆向きに解く。k_route.ease)。"""
+    b = (V1_F_EXIT[0] + F1_STRAIGHT, *V1_F_EXIT[1:])
+    return leave_circle(f1_guide()[0], RI + F1_OFFSET, f1_plane()["n"], b, (-1.0, 0.0, 0.0), F1_STRAIGHT)
+
+
+def solve_f1_tail(length=F1_TAIL_LENGTH, n=9, follow=F1_FOLLOW, nz=16):
+    """円を離れる点(F1_LEAVE_Y)→ 時計回りに巻き込みながら上がり、+X を向いて中管 1 の手前の直線の始まりへ。
+    Z から見た形は k_route.ease(時計回りなので y を反転して解く)、高さは k_route.heights: ベルの細い側・1番管の下をくぐりながら近づき、
+    一定の隙間で沿って内側へ回り、B♭ 第 3 の頭管の上、F 管 2 の内側を通る。"""
+    import k_bb3bow as B3
+    import model_k as K
+    import numpy as np
+
+    c, r1, n1 = np.array(K.BELL_CENTER[:2]), RI + F1_OFFSET, np.array(f1_plane()["n"])
+    a = np.array(f1_guide()[-1])
+    q, dq = KS.tube_end("f_slide", 1)
+    b = np.array(q) - F1_SLIDE_STRAIGHT * np.array(dq)
+    e = (a[:2] - c) / r1
+    t = np.array([e[1], -e[0]])  # 時計回り
+    flip = np.array([1.0, -1.0])
+    s, xy, k = R.ease(a[:2] * flip, t * flip, r1, b[:2] * flip, np.array(dq[:2]) * flip, n=n, length=length)
+    xy = xy * flip
+    bp, br = bell_points(2.0)
+    near = (bp[:, 1] < -60) & (br < 12)
+    x3 = B3.curve()["xy"][::20]
+    bow3 = np.c_[-25 - x3[:, 0], B3.Y_JOINT + x3[:, 1], np.full(len(x3), B3.Z_BOW)]
+    f2 = np.array(f2_route()["pts"] + f2_tail()["pts"])
+    f2 = f2[f2[:, 1] < -60][::3]
+    obs = [(bp[near], br[near], F2_GAP_MIN), (bow3, 6.4, 1.0), (f2, 6.4, 1.0), (slide_points(1), R_OUT, 1.0)]
+    first = a[2] + (b[2] - a[2]) * np.clip((s / s[-1] - 0.35) / 0.6, 0, 1) ** 1.2
+    pts, rmin, gaps = R.heights(s, xy, [a[2], -(n1[:2] @ t) / n1[2], (n1[:2] @ e) / r1 / n1[2]], [b[2], 0, 0], first, obs, n=nz, follow=follow)
+    return {"pts": pts[::5].tolist(), "rmin": rmin, "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() + F1_SLIDE_STRAIGHT),
+            "kz": k[::5].tolist(), "gaps": {m: [float(v.min()), pts[int(v.argmin())].round(1).tolist()] for m, v in zip(("bell", "bb3_bow", "f_tube_2", "slides"), gaps)}, "gap_bell": gaps[0][::5].tolist()}
+
+
+@memo("k_f_tube_1_tail")
+def f1_tail():
+    return solve_f1_tail()
+
+
+@part("k_f_tube_1")
+def f_tube_1():
+    """第 1 の口 → 円 → F 管抜差の中管 1(隙間 1)。直線・曲線(1 本のスプライン)・直線。"""
+    from build123d import Edge, Vector
+
+    q = [Vector(*v) for v in [*f1_head()["pts"][::-4], *f1_guide()[4::4], *f1_tail()["pts"][4::4]]]
+    e = Edge.make_spline(q, tangents=[Vector(1, 0, 0), Vector(1, 0, 0)], scale=False)
+    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*KS.tube_end("f_slide", 1)[0]))])
+
+
 def body():
-    """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2。"""
-    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2())]
+    """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2、F 管 1。"""
+    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2()), ("f_tube_1", f_tube_1())]
