@@ -2,7 +2,7 @@
 
 - main_aux: 第 4 の 2 階 −Y の枝管(+Z 側へ 45°)→ 主管抜差の中管 1。B♭ の戻りの直管 bb_s1 の上を越える。
 - F 管 2: 第 4 の 2 階 −X → −X へ出て、+X を向いた F 管抜差の中管 2(−Y 側)へ(2026-12-24 ユーザー指示)。中間部は、1番管に平行な平面(f2_plane)の上で、
-  ベルの内円をオフセットした円に乗せる。抜差の側はまだ。
+  ベルの内円をオフセットした円に乗せる。
 - F 管 1: 第 1 の 1 階 +X → F 管抜差の中管 1(+Y 側)。形は指示待ち。
 第 1〜3 の軸のまわりは、回転子と連絡棒のために半径 RESERVE_R・高さ RESERVE_Z まで空けておく(レバーはまだ作っていない)。
 """
@@ -104,6 +104,7 @@ F2_GAP = 6.4 + 1.4  # F 管 2 の芯と、1番管・朝顔の外面の距離(202
 F2_MID_Y = (-80.0, -110.0)  # 中間部: f2_plane の上で、Z から見てベルの内円を内側へオフセットした円に乗せる y の範囲(2026-12-24 ユーザー指示)
 F2_OFFSET = 8.0  # ベルの内円(半径 RI)から内側へのオフセット
 F2_RAMP = (6.0, 16.0)  # 最初の曲げの、曲率の立ち上がり・下がりの長さ
+F2_SLIDE_STRAIGHT = 30.0  # 抜差の中管 2 の側の直線(暫定。2026-12-24 ユーザー指示)
 F2_STRAIGHT = 5.0  # 第 4 の口の側の直線
 F2_GAP_MIN = 1.4  # 朝顔・1番管との隙間(F2_GAP − 6.4)
 
@@ -236,18 +237,71 @@ def f2_route():
     return solve_f2()
 
 
-@part("k_f_tube_2_v4")
+@memo("k_f_tube_2_tail")
+def f2_tail():
+    """中間部の終わり(オフセット円の上、y = F2_MID_Y[1])→ 中管 2 の手前の直線の始まり。
+    Z から見た形は、曲率を 3 次 B スプライン(円の曲率から始まり 0 で終わる)で表し、変化がいちばん少なく、逆向きに曲がらない物を解く。
+    高さは、両端の高さ・傾き・曲がりをそろえる 5 次式。dict: pts・rmin・length・kz。"""
+    import model_k as K
+    import numpy as np
+    from scipy.interpolate import BPoly, BSpline, CubicSpline
+    from scipy.optimize import minimize
+
+    r1, c = RI - F2_OFFSET, np.array(K.BELL_CENTER[:2])
+    a = np.array(f2_route()["pts"][-1])
+    q, dq = KS.tube_end("f_slide", 2)
+    b = np.array(q) - F2_SLIDE_STRAIGHT * np.array(dq)
+    e = (a[:2] - c) / r1
+    t = np.array([-e[1], e[0]])  # 反時計回り
+    th0 = np.arctan2(t[1], t[0])
+    n = 9
+    kn = np.r_[[0.0] * 3, np.linspace(0, 1, n - 2), [1.0] * 3]
+    u = np.linspace(0, 1, 601)
+    bs = BSpline(kn, np.eye(n), 3)
+    b0, b1, b2 = bs(u), bs.derivative(1)(u), bs.derivative(2)(u)
+
+    def shape(x):  # x: 道のり / 100、内側の制御点 × r1
+        ln = x[0] * 100
+        k = b0 @ np.r_[1, x[1:], 0] / r1
+        th = th0 + np.r_[0, np.cumsum((k[1:] + k[:-1]) / 2)] * ln / (len(u) - 1)
+        d = np.c_[np.cos(th), np.sin(th)]
+        return a[:2] + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0)] * ln / (len(u) - 1), th, k, ln
+
+    def miss(x):
+        xy, th, _, _ = shape(x)
+        return np.r_[(xy[-1] - b[:2]) / 10, th[-1] * 10]
+
+    def cost(x):
+        g = np.r_[1, x[1:], 0]
+        return np.mean((b1 @ g) ** 2) + 0.02 * np.mean((b2 @ g) ** 2)
+
+    sol = minimize(cost, np.r_[1.45, np.linspace(1.2, 0.3, n - 2)], method="SLSQP", constraints=[{"type": "eq", "fun": miss}, {"type": "ineq", "fun": lambda x: x[1:]}], options={"maxiter": 300})
+    assert sol.success and np.abs(miss(sol.x)).max() < 1e-5, sol.message
+    xy, _, k, ln = shape(sol.x)
+    pn = np.array(f2_plane()["n"])
+    s = u * ln
+    z = BPoly.from_derivatives([0, ln], [[a[2], -(pn[:2] @ t) / pn[2], (pn[:2] @ e) / r1 / pn[2]], [b[2], 0, 0]])(s)
+    pts = np.c_[xy, z]
+    sp = CubicSpline(s, pts)
+    d1, d2 = sp(s, 1), sp(s, 2)
+    kk = np.linalg.norm(np.cross(d1, d2), axis=1) / np.linalg.norm(d1, axis=1) ** 3
+    return {"pts": pts[::5].tolist(), "rmin": float(1 / kk.max()), "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() + F2_SLIDE_STRAIGHT), "kz": k[::5].tolist()}
+
+
+@part("k_f_tube_2")
 def f_tube_2():
-    """第 4 の口 → 使う範囲の抜差側の端(その先は未定)。"""
+    """第 4 の口 → F 管抜差の中管 2(隙間 1)。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
     import model_k as K
 
-    pts = f2_route()["pts"]
-    e = Edge.make_spline([Vector(*q) for q in pts[::7]], tangents=[Vector(-1, 0, 0), Vector(*pts[-1]) - Vector(*pts[-2])], scale=False)
-    return R.sweep([Edge.make_line(Vector(K.V4_X - K.V4_TUBE_END, *pts[0][1:]), Vector(*pts[0])), e])
+    p, q = f2_route()["pts"], f2_tail()["pts"]
+    mid = [Vector(*v) for v in [*p[::7], *q[4::4]]]
+    end = KS.tube_end("f_slide", 2)[0]
+    e = Edge.make_spline(mid, tangents=[Vector(-1, 0, 0), Vector(1, 0, 0)], scale=False)
+    return R.sweep([Edge.make_line(Vector(K.V4_X - K.V4_TUBE_END, *p[0][1:]), mid[0]), e, Edge.make_line(mid[-1], Vector(*end))])
 
 
 def body():
-    """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2(第 4 の側だけ)。"""
+    """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2。"""
     return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2())]
