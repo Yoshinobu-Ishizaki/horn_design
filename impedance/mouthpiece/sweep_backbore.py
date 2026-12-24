@@ -33,9 +33,9 @@ def main() -> None:
         res[key_of(s)] = S.evaluate(ctx, key_of(s), f"s {s:g}", c) | {"s_bb": s, "h": h, "x_h": xh}
         print(f"   s {s:g}: h {h:.3f} mm at x {xh:.2f}, V(backbore) {res[key_of(s)]['v_bb']:.4f} cm3")
 
-    out = {"d_ref": S.D_REF, "total_bb": ctx["total_bb"], "f_detour": ctx["f_detour"], "cup": S.BASE.__dict__, "s_levels": S_LEVELS, "results": res}
+    out = {"d_ref": S.D_REF, "total_bb": ctx["total_bb"], "total_f": ctx["total_f"], "cup": S.BASE.__dict__, "s_levels": S_LEVELS, "results": res}
     (HERE / "result_sweep_backbore.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"Bb total {ctx['total_bb']:.3f} mm, F detour {ctx['f_detour']:.3f} mm; cup {S.BASE}; backbore x {C.X_BB}-{C.MP_LEN}, log type s"]
+    lines = [f"Bb total {ctx['total_bb']:.3f} mm, F total {ctx['total_f']:.3f} mm; cup {S.BASE}; backbore x {C.X_BB}-{C.MP_LEN}, log type s"]
     lines += [f"{k}: h {e['h']:+.3f} mm at x {e['x_h']:.2f}, V(backbore) {e['v_bb']:.4f} cm3" for k, e in res.items()]
     lines += S.table(res, "v_bb")
     text = "\n".join(lines)

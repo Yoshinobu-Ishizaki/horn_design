@@ -79,10 +79,11 @@ def setup() -> dict:
     """下流の行(すべての水準で同じもの)。"""
     OUT.mkdir(exist_ok=True)
     head, tail = M.bb_rows(lengths())  # head の先頭 M.MP_ROWS 行(マウスピース)は使わず、mp_rows に置き換える
-    fdet = M.f_detour()
-    ctx = {"down": head[M.MP_ROWS :], "fdet": fdet, "tail_rh": M.bell_right_hand(tail),
-           "total_bb": sum(r[2] for r in head + tail), "f_detour": sum(r[2] for r in fdet)}
-    print(f"Bb total {ctx['total_bb']:.3f} mm, F detour {ctx['f_detour']:.3f} mm")
+    snap, lf = lengths(), M.lengths(M.F_LENGTHS)
+    head_f = M.f_rows(lf | {k: v for k, v in snap.items() if k in lf})  # F 側だけの管は f_lengths.csv、共通の管は写しの長さ。F のとき実際に通る管だけ(2026-12-24 まで: B♭ 管 + F 迂回路で、通らない 327 を含んでいた)
+    ctx = {"down": head[M.MP_ROWS :], "down_f": head_f[M.MP_ROWS :], "tail_rh": M.bell_right_hand(tail),
+           "total_bb": sum(r[2] for r in head + tail), "total_f": sum(r[2] for r in head_f + tail)}
+    print(f"Bb total {ctx['total_bb']:.3f} mm, F total {ctx['total_f']:.3f} mm")
     return ctx
 
 
@@ -92,7 +93,7 @@ def evaluate(ctx: dict, key: str, lab: str, c: C.Cup) -> dict:
     name = "mp_" + key.replace("=", "_")
     entry = {"label": lab, "cup": c.__dict__ | {"abc": C.solve(c), "u_cup": bool(c.is_u), "tau": c.tau, "rim_D": 2 * C.fillet(c)[1], "x_tangent": C.fillet(c)[0]},
              "v_cup": C.volume(mp, 0.0, V_END) / 1000, "v_mp": C.volume(mp) / 1000, "v_bb": C.volume(mp, C.X_BB) / 1000,
-             "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + ctx["down"] + ctx["tail_rh"]), "F": run(name + "_F", mp + ctx["down"] + ctx["fdet"] + ctx["tail_rh"])}
+             "d_in": mp[0][0], "Bb": run(name + "_Bb", mp + ctx["down"] + ctx["tail_rh"]), "F": run(name + "_F", mp + ctx["down_f"] + ctx["tail_rh"])}
     b6 = {e["n"]: e for e in entry["Bb"]}[6]
     f8 = {e["n"]: e for e in entry["F"]}[8]
     print(f"{key:12s} D_in {entry['d_in']:.2f} V(0-{V_END:g}) {entry['v_cup']:.3f} cm3, V(mp) {entry['v_mp']:.3f} cm3, Bb f' {b6['cents']:+.1f} {b6['dB']:.2f} dB, F f' {f8['cents']:+.1f} {f8['dB']:.2f} dB")
@@ -113,13 +114,13 @@ def table(res: dict, vol: str = "v_cup") -> list[str]:
 
 def main() -> None:
     ctx = setup()
-    total_bb, fdet_len = ctx["total_bb"], ctx["f_detour"]
+    total_bb, total_f = ctx["total_bb"], ctx["total_f"]
     res = {key: evaluate(ctx, key, lab, c) for key, lab, c in variants()}
 
-    out = {"d_ref": D_REF, "total_bb": total_bb, "f_detour": fdet_len, "base": BASE.__dict__, "levels": LEVELS, "results": res}
+    out = {"d_ref": D_REF, "total_bb": total_bb, "total_f": total_f, "base": BASE.__dict__, "levels": LEVELS, "results": res}
     (HERE / "result_sweep_cup.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    lines = [f"Bb total {total_bb:.3f} mm (base), F detour {out['f_detour']:.3f} mm; base cup {BASE}"]
+    lines = [f"Bb total {total_bb:.3f} mm (base), F total {out['total_f']:.3f} mm; base cup {BASE}"]
     lines += table(res)
     text = "\n".join(lines)
     (HERE / "sweep_cup.txt").write_text(text + "\n", encoding="utf-8")
