@@ -341,42 +341,9 @@ def f1_head():
 
 
 
-def loop_profile(a, th0, k1, b, length, x0):
-    """solve_f1_loop の初期の形: 円(曲率 k1)→ +X を向くまで R1 → 直線 → −X を向くまで R2 → 直線 → もう一度 +X を向くまで R3(ずっと時計回りの長円)。
-    両端と道のりが合うように、円の長さ・3 つの半径・2 つの直線を決める。(曲率の [(t, k)], 区間の終わりの t)。"""
-    import numpy as np
-    from scipy.optimize import least_squares
-
-    def segs(x):
-        s1, r1, l1, r2, l2, r3 = x
-        return [(s1, k1), ((th0 + s1 * k1 + 2 * np.pi) * r1, -1 / r1), (l1, 0.0), (np.pi * r2, -1 / r2), (l2, 0.0), (np.pi * r3, -1 / r3)]
-
-    def end(x):
-        p, th = np.array(a, float), th0
-        for n, k in segs(x):
-            q = np.linspace(0, n, 60)
-            d = np.c_[np.cos(th + k * q), np.sin(th + k * q)]
-            p, th = p + ((d[1:] + d[:-1]) / 2).sum(0) * n / 59, th + k * n
-        return p
-
-    x0 = np.array(x0)
-
-    def resid(x):
-        return np.r_[end(x) - b, sum(n for n, _ in segs(x)) - length, (x - x0) * [0.02, 0.05, 0.01, 0.05, 0.01, 0.05]]
-
-    x = least_squares(resid, x0, bounds=([0, 25, 0, 25, 0, 21], [260, 90, 150, 80, 150, 60])).x
-    sg = segs(x)
-    e = np.cumsum([n for n, _ in sg]) / sum(n for n, _ in sg)
-    t = np.linspace(0, 1, 400)
-    k = np.array([sg[min(int(np.searchsorted(e, v)), 5)][1] for v in t])
-    k = np.convolve(np.pad(k, 12, mode="edge"), np.ones(25) / 25, "valid")
-    print("[f1 loop] 初期: 円・R1・直線・R2・直線・R3", np.round(x, 1).tolist(), "端のずれ", np.round(end(x) - b, 1).tolist(), flush=True)
-    return list(zip(t.tolist(), k.tolist())), e
-
-
 F1_ALONG = 6.4 + 1.4  # ベル平面の中で 1番管に沿わせる所の、1番管の内側の輪郭から F 管 1 の芯線までの距離(2026-12-24 ユーザー指示)
 F1_ROLL = 140.0  # 1番管の下から内側へ回り込むのに使う、1番管の芯線に沿った長さ
-F1_ALONG_END = -128.0  # 1番管から離れる所(ベルの内円の中心から見た角度、度)
+F1_ALONG_END = -112.0  # 1番管から離れる所(ベルの内円の中心から見た角度、度)。遅いほど、y = −90 の直線へ入る曲がりがきつい(−128 で R 22、−112 で 29、−105 で 31)
 
 
 def bell_plane():
@@ -438,70 +405,46 @@ def f1_along(roll=F1_ROLL, end=F1_ALONG_END):
     return np.array(out).tolist()
 
 
-F1_LOOP_LENGTH = 307.1  # 1番管から離れたあとの、Z から見た道のり。F 管の全長が tools/f_length.py の目標 3695.109 になるように決める
+F1_LINE = (-90.0, 51.0)  # 1番管から離れたあと、+X へまっすぐ走る線の (y, z)(2026-12-24 ユーザー指示)
+F1_LINE_X = (-6.0, 40.0)  # その直線の始まり(曲がりの最小半径がいちばん大きくなる x)と、今の終わり(仮。この先は未定)
 
 
-def solve_f1_loop(length=F1_LOOP_LENGTH, rmin=22.5, up=0.5, w=(0.6, 1.0), nk=22, hold=150.0, x0=(7.0, 31.0, 23.0, 35.0, 10.0, 23.0), roll=F1_ROLL, end=F1_ALONG_END, own=1.2):
-    """f1_along(1番管のまわりを回り込み、ベル平面の中で 1番管に沿う)→ ベル平面の中で、+X へ伸ばした長円を時計回りに 1 周 → 上がりながら内側を回って、
-    +X を向いて中管 1 の手前の直線の始まりへ(2026-12-24 ユーザー指示)。length: 1番管から離れたあとの Z から見た道のり。
-    x0: 長円の初期の形(loop_profile)。hold: その形の近くに保つ重み。up: 平面を離れて上がり始める t。own: 1番管に沿う部分との隙間。
-    形の条件: ずっと同じ向きに曲がる(うねらせない)。"""
-    import k_mouthpipe as MP
+@memo("k_f1_turn")
+def f1_turn():
+    """1番管から離れる点(f1_along の終わり)→ 時計回りに曲がりながら下がる → F1_LINE の直線の始まり(+X 向き)。両端は G2。
+    dict: along(f1_along のうち使う部分)・pts・rmin・length(along 込み)。"""
     import numpy as np
     from scipy.interpolate import CubicSpline
 
-    al = np.array(f1_along(roll, end))
+    al = np.array(f1_along())
     h = np.r_[0, np.cumsum(np.linalg.norm(np.diff(al[:, :2], axis=0), axis=1))]
     sp = CubicSpline(h, al)
-    d1, d2 = sp(h[-4], 1), sp(h[-4], 2)
-    a, k1 = sp(h[-4]), float(d1[0] * d2[1] - d1[1] * d2[0])
+    a, d1, d2 = sp(h[-4]), sp(h[-4], 1), sp(h[-4], 2)
     al = np.r_[al[:-4], [a]]
-    th0 = float(np.arctan2(d1[1], d1[0]))
-    th0 -= 2 * np.pi if th0 > 0 else 0.0
-    z0 = [a[2], float(d1[2]), float(d2[2])]
-    q, dq = KS.tube_end("f_slide", 1)
-    b = np.array(q) - F1_SLIDE_STRAIGHT * np.array(dq)
-    n, cb = bell_plane()
-
-    def zp(y):
-        return (cb - n[1] * y) / n[2]
-
-    bp, br = bell_points(3.0)
-    near = (bp[:, 1] < -20) & (br < 60)
-    mp = MP.points(MP.route())[0]
-    f2 = np.array(f2_route()["pts"] + f2_tail()["pts"])[::4]
-    bb = bb_points()
-    aux = R.points(main_aux_route())[::2]
-    obs = [(bp[near], br[near], F2_GAP_MIN), (f2, 6.4, 1.0), (slide_points(1), R_OUT, 1.0), (mp[mp[:, 1] < -20][::2], 6.4, 1.0),
-           (aux[aux[:, 1] < -20], 6.4, 1.0), (bb[bb[:, 1] < -20], 6.4, 1.0)]
-    prof, frac = loop_profile(a[:2], th0, k1, b[:2], length, x0)
-    f = [float(v) for v in frac]
-    first = [(0, a[2]), (0.3, zp(-85.0)), (up, zp(-110.0)), (0.75, 80.0), (1, b[2])]
-    out = R.planned(a[:2], th0, k1, z0, b[:2], float(np.arctan2(dq[1], dq[0])) - 4 * np.pi, b[2], length, prof, first, obs, rmin=rmin, w=w, nk=nk, hold=hold, own=(60.0, own), pre=al[::-1][::3],
-                    kband=[(0, -1 / rmin, 0), (1, -1 / rmin, 0)], targets=[("plane", 0.0, up, (n.tolist(), cb), 2.0)])
-    names = ("bell", "f_tube_2", "slides", "mouthpipe", "main_aux", "bb")
-    out["frac"] = f
-    out["gaps"] = {m: [min(v), np.round(out["pts"][int(np.argmin(v))], 1).tolist()] for m, v in zip(names, out["gaps"])}
-    out["along"] = al.tolist()
-    out["loop"] = out["pts"]
-    out["pts"] = al[:-1][::3].tolist() + out["pts"]
-    out["length"] += F1_SLIDE_STRAIGHT + float(np.linalg.norm(np.diff(al, axis=0), axis=1).sum())
-    return out
+    e = np.array([1.0, -1.0])  # ease は反時計回りなので y を裏返して解く
+    s, xy, _ = R.ease(a[:2] * e, d1[:2] * e, 1 / abs(float(d1[0] * d2[1] - d1[1] * d2[0])), np.array([F1_LINE_X[0], F1_LINE[0]]) * e, (1.0, 0.0))
+    p, rmin = R.rise(s, xy * e, [a[2], float(d1[2]), float(d2[2])], [F1_LINE[1], 0.0, 0.0])
+    n = sum(float(np.linalg.norm(np.diff(q, axis=0), axis=1).sum()) for q in (al, p))
+    return {"along": al.tolist(), "pts": p[::5].tolist(), "rmin": rmin, "length": n}
 
 
-@memo("k_f_tube_1_tail")
 def f1_tail():
-    return solve_f1_loop()
+    """円を離れる点から先。今は F1_LINE の直線の途中(x = F1_LINE_X[1])まで。その先(中管 1 まで)は未定なので、長さは途中までの値。"""
+    t = f1_turn()
+    end = [F1_LINE_X[1], *F1_LINE]
+    return {"pts": t["along"][:-1][::3] + t["pts"], "end": end, "rmin": t["rmin"], "length": t["length"] + F1_LINE_X[1] - F1_LINE_X[0]}
 
 
 @part("k_f_tube_1")
 def f_tube_1():
-    """第 1 の口 → 円 → F 管抜差の中管 1(隙間 1)。直線・曲線(1 本のスプライン)・直線。"""
+    """第 1 の口 → 円 → 1番管に沿う → F1_LINE の直線(途中まで)。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
-    q = [Vector(*v) for v in [*f1_head()["pts"][::-4], *f1_guide()[4::4], *f1_tail()["pts"][4::4]]]
+    t = f1_tail()
+    p = [*f1_head()["pts"][::-4], *f1_guide()[4::4], *t["pts"][4:-3:4], t["pts"][-1]]
+    q = [Vector(*v) for v in p]
     e = Edge.make_spline(q, tangents=[Vector(1, 0, 0), Vector(1, 0, 0)], scale=False)
-    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*KS.tube_end("f_slide", 1)[0]))])
+    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*t["end"]))])
 
 
 def body():
