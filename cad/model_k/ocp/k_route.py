@@ -31,9 +31,9 @@ def curve(ctrl, m=200):
     return p, np.cross(d, a) / v[:, None] ** 3, np.r_[0, np.cumsum((v[1:] + v[:-1]) / 2)] / (m - 1)
 
 
-def solve(start, d0, end, d1, via, obstacles, n=12, rmin=25.0, straight=5.0, guide=None, w_guide=0.3, length=None, w_smooth=400.0, m=160, nfev=80):
+def solve(start, d0, end, d1, via, obstacles, n=12, rmin=25.0, straight=5.0, guide=None, w_guide=0.3, length=None, w_smooth=400.0, m=160, nfev=80, k1=None):
     """start から向き d0 に出て、end へ向き d1 で入る芯線。via: 初期の形の通過点。obstacles: [(点 N×3, 半径(数か N), 隙間)]。
-    guide: (点 M×3, t の範囲)。length: 両端の直線を含む長さ。返り値は dict(ctrl・rmin・length・gaps)。"""
+    guide: (点 M×3, t の範囲)。length: 両端の直線を含む長さ。k1: 終わりの曲率ベクトル(曲線の途中へつなぐとき。既定は 0)。返り値は dict(ctrl・rmin・length・gaps)。"""
     import numpy as np
     from scipy.interpolate import CubicSpline
     from scipy.optimize import least_squares
@@ -43,11 +43,12 @@ def solve(start, d0, end, d1, via, obstacles, n=12, rmin=25.0, straight=5.0, gui
     l0, l1 = straight if isinstance(straight, tuple) else (straight, straight)
     a, b = start + l0 * d0, end - l1 * d1
     bb = [basis(n, m, k) for k in range(3)]
+    bend = np.zeros(3) if k1 is None else np.asarray(k1, float) * 2 * DEG / (DEG - 1)  # 端から 3 つ目の制御点のずれ = 曲率·h²·2p/(p−1)
     obs = [(np.asarray(q, float), np.broadcast_to(np.asarray(r, float), len(q)), g) for q, r, g in obstacles]
 
     def ctrl(x):
         h = np.abs(x[:4])
-        return np.vstack([a, a + h[0] * d0, a + (h[0] + h[1]) * d0, x[4:].reshape(-1, 3), b - (h[2] + h[3]) * d1, b - h[2] * d1, b])
+        return np.vstack([a, a + h[0] * d0, a + (h[0] + h[1]) * d0, x[4:].reshape(-1, 3), b - (h[2] + h[3]) * d1 + bend * h[2] ** 2, b - h[2] * d1, b])
 
     def ev(c):
         p, d, e = (q @ c for q in bb)
@@ -116,17 +117,22 @@ def wire(route):
         kn.SetValue(i + 1, i / (k - 1))
         mu.SetValue(i + 1, DEG + 1 if i in (0, k - 1) else 1)
     e = Edge(BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(pol, kn, mu, DEG)).Edge())
-    return Wire([Line(Vector(*route["start"]), Vector(*c[0])), e, Line(Vector(*c[-1]), Vector(*route["end"]))])
+    lines = [Line(Vector(*p), Vector(*q)) if (Vector(*q) - Vector(*p)).length > 1e-6 else None for p, q in ((route["start"], c[0]), (c[-1], route["end"]))]
+    return Wire([v for v in (lines[0], e, lines[1]) if v is not None])
 
 
 def tube(route):
-    """芯線に沿った管(外径 12.8 / 内径 12.0)。輪の断面を MakePipe(DiscreteTrihedron)で掃引する(model_horner の tubes._sweep_tube と同じ)。"""
+    return sweep(wire(route).edges())
+
+
+def sweep(edges):
+    """芯線の辺ごとの管(外径 12.8 / 内径 12.0)。輪の断面を MakePipe(DiscreteTrihedron)で掃引する(model_horner の tubes._sweep_tube と同じ)。"""
     from build123d import Circle, Compound, Plane, Solid, Wire
     from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipe
     from OCP.GeomFill import GeomFill_Trihedron
 
     out = []
-    for e in wire(route).edges():
+    for e in edges:
         path = Wire([e])
         sec = (Plane(origin=path.start_point(), z_dir=path.tangent_at(0.0)) * (Circle(OD / 2) - Circle(6.0))).face()
         mp = BRepOffsetAPI_MakePipe(path.wrapped, sec.wrapped, GeomFill_Trihedron.GeomFill_IsDiscreteTrihedron, False)

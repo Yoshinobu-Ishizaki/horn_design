@@ -2,10 +2,10 @@
 
 - 中管が乗る平面(主管頭平面)は model202611(Dahlia)と同じ z = −0.06624·y + 75.6983(ユーザー指示)。ベルに対して決めた平面なので、
   ベルの曲げの中心を (5, −60) → (5, −50) に動かした分、+Y へ 10 ずらす: z = PLANE_A·(y − 10) + 75.6983。
-- 主管抜差と F 管抜差の頭のピッチは 60、主管の −Y 側と F 管の +Y 側の中管のピッチは 17(暫定。どちらもユーザー指示)。model_horner と同じ並び。
-- y は主管補助管がまっすぐ入れるように、x は model_horner の位置から決めた(仮)。主管の頭は +X、F 管の頭は −X。
+- 頭のピッチは、主管抜差 50(2026-12-24 ユーザー指示。60 から、−Y 側の中管はそのままで +Y 側の中管を −Y へ下げた)、F 管抜差 60。主管の −Y 側と F 管の +Y 側の中管のピッチは 17(暫定。どちらもユーザー指示)。model_horner と同じ並び。
+- y は主管補助管がまっすぐ入れるように、x は model_horner の位置から決めた(仮)。頭はどちらも +X(F 管は 2026-12-24 ユーザー指示。前は −X)。
 - 桂・外管は model_a103 の slides.outer_ferrules と同じ組み方: 桂 L10(頭側 4)、外管は管の端に 4 差し込み、中管の開いた端と管の端の隙間 1。
-呼び名: 主管の中管 1(+Y 側、主管補助管へ)・2(吹込管へ)、F 管の中管 1(+Y 側、第 4 から)・2(−Y 側、第 1 へ)。
+呼び名: 主管の中管 1(+Y 側、主管補助管へ)・2(吹込管へ)、F 管の中管 1(+Y 側、第 1 へ)・2(−Y 側、第 4 から)。
 """
 
 from __future__ import annotations
@@ -23,20 +23,23 @@ from shape_cache import part  # noqa: E402
 
 PLANE_A = -0.06624
 PLANE_B = 75.6983 - PLANE_A * 10.0  # z = PLANE_A·y + PLANE_B
-PITCH, BETWEEN = 60.0, 17.0
-MAIN1_Y = -30.0  # 主管補助管が、折れたあと一直線に入れる所(horner の 0 を中心のずれの分だけ動かした −15 では、第 1 の回転子の場所をよけて S 字になる)
-MAIN_HEAD_X, F_HEAD_X = 108.0, -20.0  # 中管の頭側の端(主管: 頭の先 x 150 がベルの細い側の外形の中に収まる。F: horner の −15 を中心のずれ −5 の分)
+PITCH = {"main_slide": 50.0, "f_slide": 60.0}
+BETWEEN = 17.0
+MAIN2_Y = -89.8687  # 主管の中管 2(−Y 側)の芯。主管のピッチが 60 で中管 1 が y −30 だったときの位置のまま
+MAIN_HEAD_X, F_HEAD_X = 108.0, 88.0  # 中管の頭側の端(どちらも頭の先が、Z から見てベルの細い側の外形の中に収まる所。仮)
 LENGTHS = {"main_slide": (30.0, 45.0), "f_slide": (55.0, 40.0)}  # 中管 1・2 の長さ(model_a103・horner と同じ)
 GAP = 1.0  # 中管の開いた端と、つながる管の端の間
 OUTER_INSERT, FERRULE_L, FERRULE_ON_BOW = 4.0, 10, 4.0
-HEAD = {"main_slide": (MAIN_HEAD_X, 1.0), "f_slide": (F_HEAD_X, -1.0)}  # 頭側の端の x、頭の向き
+HEAD = {"main_slide": (MAIN_HEAD_X, 1.0), "f_slide": (F_HEAD_X, 1.0)}  # 頭側の端の x、頭の向き
 
 
 def legs(name):
     """中管 1・2 の芯の y。芯の距離は平面の中で測る。"""
     k = 1.0 / math.sqrt(1.0 + PLANE_A**2)
-    y = MAIN1_Y - (0.0 if name == "main_slide" else (PITCH + BETWEEN) * k)
-    return y, y - PITCH * k
+    if name == "main_slide":
+        return MAIN2_Y + PITCH[name] * k, MAIN2_Y
+    y = MAIN2_Y - BETWEEN * k
+    return y, y - PITCH[name] * k
 
 
 def z_at(y):
