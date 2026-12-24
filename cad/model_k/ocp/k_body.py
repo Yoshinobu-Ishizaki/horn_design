@@ -406,7 +406,9 @@ def f1_along(roll=F1_ROLL, end=F1_ALONG_END):
 
 
 F1_LINE = (-90.0, 51.0)  # 1番管から離れたあと、+X へまっすぐ走る線の (y, z)(2026-12-24 ユーザー指示)
-F1_LINE_X = (-6.0, 40.0)  # その直線の始まり(曲がりの最小半径がいちばん大きくなる x)と、今の終わり(仮。この先は未定)
+F1_LINE_X = -6.0  # その直線の始まり(曲がりの最小半径がいちばん大きくなる x)
+F1_BACK = (-154.0, 50.0)  # 2 つの U 字管の間の、−X へ戻る直線の (y, z)。周りの管とも、B♭ 第 3 の頭管を −Y へ抜くときに通る範囲とも 3 以上あく所(2026-12-24)
+F1_U_X = (15.25, -7.0)  # U 字管 1(+X 側)・2(−X 側)の曲がり始めの x。1 は F 管の全長が tools/f_length.py の目標 3695.109 になるように決める
 
 
 @memo("k_f1_turn")
@@ -422,31 +424,95 @@ def f1_turn():
     a, d1, d2 = sp(h[-4]), sp(h[-4], 1), sp(h[-4], 2)
     al = np.r_[al[:-4], [a]]
     e = np.array([1.0, -1.0])  # ease は反時計回りなので y を裏返して解く
-    s, xy, _ = R.ease(a[:2] * e, d1[:2] * e, 1 / abs(float(d1[0] * d2[1] - d1[1] * d2[0])), np.array([F1_LINE_X[0], F1_LINE[0]]) * e, (1.0, 0.0))
+    s, xy, _ = R.ease(a[:2] * e, d1[:2] * e, 1 / abs(float(d1[0] * d2[1] - d1[1] * d2[0])), np.array([F1_LINE_X, F1_LINE[0]]) * e, (1.0, 0.0))
     p, rmin = R.rise(s, xy * e, [a[2], float(d1[2]), float(d2[2])], [F1_LINE[1], 0.0, 0.0])
     n = sum(float(np.linalg.norm(np.diff(q, axis=0), axis=1).sum()) for q in (al, p))
     return {"along": al.tolist(), "pts": p[::5].tolist(), "rmin": rmin, "length": n}
 
 
+def f1_us():
+    """向かい合う U 字管 2 つ(ubows.u_bow、両端に直線 5)の (始まりの yz, 終わりの yz, 曲がり始めの x, 頭の向き)。
+    1: F1_LINE → F1_BACK(+X 側)、2: F1_BACK → 中管 1 の芯(−X 側)。戻りの直線の位置が違うので、2 つの平面はねじれる(2026-12-24 ユーザー指示)。"""
+    q = KS.tube_end("f_slide", 1)[0]
+    return [(F1_LINE, F1_BACK, F1_U_X[0], 1.0), (F1_BACK, (q[1], q[2]), F1_U_X[1], -1.0)]
+
+
+def u_plane(u):
+    """u_bow の局所座標(両端が x = ∓P/2・y = 0、頭が +Y)を置く平面と、ピッチ。"""
+    import numpy as np
+    from build123d import Plane
+    from ubows import LEG
+
+    a, b, x, sgn = u
+    d = np.array(b) - np.array(a)
+    m = (np.array(a) + np.array(b)) / 2
+    dx = np.array([0.0, *d]) / np.linalg.norm(d)
+    return Plane(origin=(x - sgn * LEG, *m), x_dir=tuple(dx), z_dir=tuple(np.cross(dx, [sgn, 0.0, 0.0]))), float(np.linalg.norm(d))
+
+
+@memo("k_f1_us")
+def f1_us_line():
+    """U 字管 2 つの芯線: [dict(pts・length(両端の直線 5 込み)・rmin・pitch)]。"""
+    from ubows import u_bow, _UB
+
+    out = []
+    for u in f1_us():
+        pl, pitch = u_plane(u)
+        info = u_bow(pitch, with_solid=False)[1]
+        w = pl.from_local_coords(_UB[(pitch, None, None)][0])
+        out.append({"pts": [list(w.position_at(i / 100)) for i in range(101)], "length": float(w.length), "rmin": info["rmin"], "pitch": pitch})
+    return out
+
+
+def f1_straights():
+    """U 字管の前後の直線 3 本の (始まり, 終わり)。"""
+    from ubows import LEG
+
+    (a, b, x1, _), (_, c, x2, _) = f1_us()
+    return [((F1_LINE_X, *a), (x1 - LEG, *a)), ((x1 - LEG, *b), (x2 + LEG, *b)), ((x2 + LEG, *c), KS.tube_end("f_slide", 1)[0])]
+
+
 def f1_tail():
-    """円を離れる点から先。今は F1_LINE の直線の途中(x = F1_LINE_X[1])まで。その先(中管 1 まで)は未定なので、長さは途中までの値。"""
+    """円を離れる点から先、中管 1 の手前まで。dict: pts(芯線の点)・curve(F1_LINE の直線の始まりまでの点)・rmin・length。"""
+    import numpy as np
+
     t = f1_turn()
-    end = [F1_LINE_X[1], *F1_LINE]
-    return {"pts": t["along"][:-1][::3] + t["pts"], "end": end, "rmin": t["rmin"], "length": t["length"] + F1_LINE_X[1] - F1_LINE_X[0]}
+    curve = t["along"][:-1][::3] + t["pts"]
+    st, us = f1_straights(), f1_us_line()
+
+    def line(e):
+        n = max(2, int(abs(e[1][0] - e[0][0]) / 2) + 1)
+        return np.linspace(e[0], e[1], n).tolist()
+
+    return {"curve": curve, "pts": curve + line(st[0]) + us[0]["pts"] + line(st[1]) + us[1]["pts"] + line(st[2]), "rmin": t["rmin"],
+            "length": t["length"] + sum(abs(b[0] - a[0]) for a, b in st) + sum(u["length"] for u in us)}
 
 
 @part("k_f_tube_1")
 def f_tube_1():
-    """第 1 の口 → 円 → 1番管に沿う → F1_LINE の直線(途中まで)。直線・曲線(1 本のスプライン)・直線。"""
+    """第 1 の口 → 円 → 1番管に沿う → F1_LINE の直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
-    t = f1_tail()
-    p = [*f1_head()["pts"][::-4], *f1_guide()[4::4], *t["pts"][4:-3:4], t["pts"][-1]]
-    q = [Vector(*v) for v in p]
+    c = f1_tail()["curve"]
+    q = [Vector(*v) for v in [*f1_head()["pts"][::-4], *f1_guide()[4::4], *c[4:-3:4], c[-1]]]
     e = Edge.make_spline(q, tangents=[Vector(1, 0, 0), Vector(1, 0, 0)], scale=False)
-    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*t["end"]))])
+    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*f1_straights()[0][1]))])
+
+
+@part("k_f1_u_tubes")
+def f1_u_tubes():
+    """U 字管 1・2(両端の直線 5 込み)と、その間・中管 1 の手前の直管。"""
+    from build123d import Compound, Edge, Vector
+    from ubows import u_bow
+
+    us = []
+    for u in f1_us():
+        pl, pitch = u_plane(u)
+        us.append(pl.from_local_coords(u_bow(pitch)[0]))
+    st = [R.sweep([Edge.make_line(Vector(*a), Vector(*b))]) for a, b in f1_straights()[1:]]
+    return Compound(children=[us[0], st[0], us[1], st[1]])
 
 
 def body():
     """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2、F 管 1。"""
-    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2()), ("f_tube_1", f_tube_1())]
+    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2()), ("f_tube_1", f_tube_1()), ("f_tube_1_u", f1_u_tubes())]

@@ -44,7 +44,7 @@ def parts():
         bb["bell"], bb["branch1"],
         ("v4_1f_F", "第 4 1 階(F): −Y の枝管 + ポート + +X の管", v4_1[2], v4_1[3]),
         ("valves321_F", "第 3 → 第 2 → 第 1 ローター通過(F の階)", 3 * BB.through(k, k), f"枝管はどれも {k:.3f}"),
-        ("f_tube_1", "F 管 1(途中まで。y = −90 の直線の先は未定)", f1, "k_body.f1_head・f1_guide・f1_tail"),
+        ("f_tube_1", "F 管 1(U 字管 2 つ込み)", f1, "k_body.f1_head・f1_guide・f1_tail"),
         ("f_slide", "F 管抜差(隙間 2 + 中管 1・2 + 頭)", 2 * KS.GAP + n1 + bow + n2, f"中管 {n1:g}・{n2:g}、u_bow({KS.PITCH['f_slide']:g}) {bow:.3f}"),
         ("f_tube_2", "F 管 2", f2, "k_body.f2_route・f2_tail"),
         ("v4_2f_F", "第 4 2 階(F): −X の管 + ポート + −Y の枝管", v4_2[2], v4_2[3]),
