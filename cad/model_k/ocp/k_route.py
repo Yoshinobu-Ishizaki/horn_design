@@ -183,12 +183,15 @@ def heights(s, xy, z0, z1, first, obstacles, n=12, step=3, follow=None):
     return pts, rmin, gaps(pts[:, 2])
 
 
-def planned(a, th0, k0, z0, b, th1, zb, length, prof, z_first, obstacles, rmin=22.0, nk=20, nz=16, m=181, targets=(), w=(1.0, 1.0), nfev=150, ring=None, kband=None):
+def planned(a, th0, k0, z0, b, th1, zb, length, prof, z_first, obstacles, rmin=22.0, nk=20, nz=16, m=181, targets=(), w=(1.0, 1.0), nfev=150, ring=None, kband=None, own=None, hold=0.0, pre=None):
     """道のり(Z から見た長さ)を決めて、平面の曲率と高さを同時に解く(途中で曲がる向きが変わる、大きな迂回)。
     a・th0・k0: 始まりの点(xy)・向き(rad)・曲率(反時計回りが +)、z0: (高さ, 傾き, 曲がり)。b・th1: 終わりの点・向き(まわった分を含む rad)、zb: 高さ(水平に入る)。
     prof: 曲率の初期の形 [(t, 曲率)]、z_first: 高さの初期の形 [(t, z)]。obstacles: [(点, 半径, 隙間)]。
-    targets: ("z", t0, t1, 値, 重み) か ("gap", 障害物の番号, t0, t1, 値, 重み)。w: 曲率の変化・高さの曲がりの重み。
+    targets: ("z", t0, t1, 値, 重み) か ("plane", t0, t1, (法線, 定数), 重み) か ("gap", 障害物の番号, t0, t1, 値, 重み)。w: 曲率の変化・高さの曲がりの重み。
     ring: (中心 xy, [(t, 半径)])。Z から見て、この円の外へ出さない(反対側へ張り出す別の解に落ちないように)。
+    hold: 曲率を初期の形 prof の近くに保つ重み(別の巻き方の解に落ちないように)。
+    own: (道のりの差, 隙間)。道のりがこれより離れた自分自身との隙間(1 周以上まわるとき)。
+    pre: この経路の手前につながる自分自身の点列(始まりに近い順)。own と同じ条件で見る。
     kband: [(t, 曲率の下限, 上限)]。区間ごとの曲がる向きと最小半径(なければ ±1/rmin)。
     dict: pts・k・rmin・length・gaps(障害物ごとの隙間の列)。"""
     import numpy as np
@@ -212,6 +215,15 @@ def planned(a, th0, k0, z0, b, th1, zb, length, prof, z_first, obstacles, rmin=2
     klo, khi = (np.full(m, -1 / rmin), np.full(m, 1 / rmin)) if kband is None else (np.interp(t, [q[0] for q in kband], [q[i] for q in kband]) for i in (1, 2))
     rr = None if ring is None else np.interp(t, *zip(*ring[1]))
 
+    kp = np.interp(t, *zip(*prof))
+    ts = t[::2]
+    far = None if own is None else np.triu(np.abs(ts[:, None] - ts[None]) * length > own[0])
+
+    if pre is not None:
+        pre = np.asarray(pre, float)
+        back = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pre, axis=0), axis=1))]
+        pfar = ts[:, None] * length + back[None] > own[0]
+
     def shape(x):
         c = np.r_[k0, x[: nk - 2] / 100, 0.0]
         k = k_all @ c
@@ -231,10 +243,21 @@ def planned(a, th0, k0, z0, b, th1, zb, length, prof, z_first, obstacles, rmin=2
         out = [(xy[-1] - b) * 20, [(th[-1] - th1) * 1000], dk @ c * 1.5 * w[0], ddk @ c * 0.05 * w[0], np.maximum(k[::8] - khi, 0) * 1500, np.maximum(klo - k[::8], 0) * 1500,
                zb_[2] @ g * 30 * w[1], zb_[3] @ g * 300 * w[1]]
         out += [np.maximum(o[2] - v, 0) * 6 for o, v in zip(obs, gv)]
+        if hold:
+            out.append((k[::8] - kp) * hold)
+        if own is not None:
+            ps = np.c_[xy[::16], z[::2]]
+            out.append(np.maximum(own[1] + OD - np.sqrt(((ps[:, None] - ps[None]) ** 2).sum(2))[far], 0) * 3)
+            if pre is not None:
+                out.append(np.maximum(own[1] + OD - np.sqrt(((ps[:, None] - pre[None]) ** 2).sum(2))[pfar], 0) * 3)
         if ring is not None:
             out.append(np.maximum(np.linalg.norm(xy[::8] - np.asarray(ring[0]), axis=1) - rr, 0) * 6)
         for q in targets:
             on = (t >= q[-4]) & (t <= q[-3])
+            if q[0] == "plane":  # 値 (法線, 定数) の平面 n·p = c に乗せる
+                (n, cc) = q[-2]
+                out.append((z - (cc - xy[::8] @ np.asarray(n)[:2]) / n[2])[on] * q[-1])
+                continue
             out.append(((z if q[0] == "z" else gv[q[1]])[on] - q[-2]) * q[-1])
         return np.concatenate(out)
 

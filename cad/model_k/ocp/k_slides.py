@@ -26,8 +26,8 @@ PLANE_B = 75.6983 - PLANE_A * 10.0  # z = PLANE_A·y + PLANE_B
 PITCH = {"main_slide": 50.0, "f_slide": 60.0}
 BETWEEN = 17.0
 MAIN2_Y = -89.8687  # 主管の中管 2(−Y 側)の芯。主管のピッチが 60 で中管 1 が y −30 だったときの位置のまま
-MAIN_HEAD_X, F_HEAD_X = 108.0, 88.0  # 中管の頭側の端(どちらも頭の先が、Z から見てベルの細い側の外形の中に収まる所。仮)
-LENGTHS = {"main_slide": (30.0, 45.0), "f_slide": (55.0, 40.0)}  # 中管 1・2 の長さ(model_a103・horner と同じ)
+MAIN_HEAD_X, F_HEAD_X = 108.0, 58.0  # 中管の頭側の端(仮。F 管は 88 から −X へ 30 移動、2026-12-24 ユーザー指示)
+LENGTHS = {"main_slide": (30.0, 45.0), "f_slide": (55.0, 65.0)}  # 中管 1・2 の長さ(model_a103・horner と同じ。F 管の中管 2 は F 管 2 の側へ 25 伸ばした、2026-12-24 ユーザー指示)
 GAP = 1.0  # 中管の開いた端と、つながる管の端の間
 OUTER_INSERT, FERRULE_L, FERRULE_ON_BOW = 4.0, 10, 4.0
 HEAD = {"main_slide": (MAIN_HEAD_X, 1.0), "f_slide": (F_HEAD_X, 1.0)}  # 頭側の端の x、頭の向き
