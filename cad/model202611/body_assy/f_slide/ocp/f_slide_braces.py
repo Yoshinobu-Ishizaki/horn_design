@@ -1,16 +1,17 @@
 """F管抜差まわりの支柱(管体組立のレベル)。2 本の管の間に、標準の支柱座 2 枚と支柱芯を立てる。
 
 支柱(BRACES):
-- f_brace_branch1(2026-12-12): 外管 2 と 1番管の間。平面 x = ベルの曲げ内側の円の中心の x(bell_place.BELL_X = 5)。
 - f_brace_mouthpipe(2026-12-12): 外管 1 と吹込管(太い端の直線、φ12.8)の間。平面 x = 外管 1 のつばの端面から管軸に沿って
-  MP_FROM_COLLAR(15)の所(x = 49.560 − 15 = 34.560)。
+  MP_FROM_COLLAR(15)の所。
+- f_brace_loop_branch1(2026-12-25): 外管 1 の下を通る U2・U3 をつなぐ桂 ferrule_f_loop_3 と 1番管(上の直線)の間。平面 x = 桂の幅の中心。
+- f_brace_slide_loop(2026-12-25): 外管 2 と、その下の U1(+X に開く)の底の側(y −182)を留める桂 ferrule_f_loop_1 の間。平面 x = 桂の幅の中心。
 - brace_mouthpipe_ferrule12(2026-12-12): 1番管と 2番管の桂(ferrule_branch12)と吹込管(太い端の直線)の間。平面 x = 桂の幅の中心
   (ferrule_branch12.JOINT_X = 25)。桂の半径は ferrule_branch12.OD / 2(飾りの外)。表 LATE_BRACES(main_slide_fit の hook で作る)。
-- brace_ms2_f1(2026-12-12): 主管抜差の外管 2 と F管1(ベル平面の直線。f_route_r.X1 を 45 → 85.318 に伸ばして座の幅まで直線に)の間。
-  平面 x = 外管 2 のつばと反対側の端面から MS2_FROM_END(20)(x 62.318 + 20 = 82.318)。表 LATE_BRACES。
-- f_brace_routes(2026-12-12): 左の経路 f_route の、外管 1 の先から −X へ伸びる直線(f_route_wall の faces_2)と、
-  右の経路 f_route_r のベル平面の直線(f_route_r_wall の faces_18)の間。平面 x = X_ROUTES(−25、第 3 抜差の外管の右側の軸線)。
-  f_route の断面は外管 1 の軸の (y, z) に近い輪、f_route_r の断面はそれに近い輪を選ぶ(x = −25 には中管 2 側の直線も通る)。
+- 2026-12-25: 新しい F ループにあわせて、f_brace_branch1・f_brace_routes・brace_ms2_f1 はやめた(git の履歴)。
+
+F管1 と 1番管の背合わせ支柱(PARALLEL_B2B、parallel_b2b()):
+- f_brace_tube1_branch1(2026-12-25): F管1 の底へ入る曲線の x = X_TUBE1_BRANCH1(80)の点 C と 1番管の間。C での F管1 の接線に直交する平面で
+  1番管を切った断面の中心へ向かう線の上。外面の間は 1.4(f_loop.BOTTOM_CP で決めた)で、座 0.7 が 2 枚の背合わせ(厚さ = 間 / 2)。
 
 背合わせ支柱(BACK_TO_BACK、座 2 枚を直接張り合わせる。芯なし):
 - f_brace_route_r_bell(2026-12-12): f_route_r とベル胴の間。f_route_r がベル平面の中でベルに沿う区間(オフセット曲線、y −10〜−50)の
@@ -89,20 +90,20 @@ DX = 3.0  # 局所の軸を求める断面の間隔(± DX)
 MP_FROM_COLLAR = 15.0  # 外管 1 と吹込管の支柱: 外管 1 のつばの端面から管軸に沿って
 CUT_T = 2.0  # 背合わせ支柱のベル側の座を切り抜く型の厚さ(面の両側へ)
 Y_ROUTE_R_BELL = -30.0  # f_route_r とベル胴の背合わせ支柱の平面の y(2026-12-12 ユーザー指定)
-X_ROUTES = -25.0  # f_route と f_route_r の支柱の平面の x(第 3 抜差の外管の右側の軸線、2026-12-12 ユーザー指定)
+X_TUBE1_BRANCH1 = 80.0  # F管1 と 1番管の背合わせ支柱の、F管1 の芯線の上の点の x(2026-12-25 ユーザー指定「X=80 ぐらい」)
 COLOR_SEAT, COLOR_CORE = "#d4b060", "#c8c8c8"
 # 支柱: 名前 → (管 a, 管 b)。a は外管(つばの端面と管軸を使う)
 BRACES = {
-    "f_brace_branch1": ("f_slide_outer_tube2", "bell03_branch1_wall"),
     "f_brace_mouthpipe": ("f_slide_outer_tube1", "mouthpipe_wall"),
-    "f_brace_routes": ("f_route_wall", "f_route_r_wall"),
+    "f_brace_loop_branch1": ("ferrule_f_loop_3", "bell03_branch1_wall"),
+    "f_brace_slide_loop": ("f_slide_outer_tube2", "ferrule_f_loop_1"),
 }
+# 名前 → (管 a の芯線, f_route_r の辺の番号, 管 a, 管 b, x)
+PARALLEL_B2B = {"f_brace_tube1_branch1": ("f_route_r_centerline", 3, "f_route_r_wall", "bell03_branch1_wall", X_TUBE1_BRANCH1)}
 # 桂(1番管と 2番管の継ぎ目、main_slide_fit の hook で作る)ができてから立てる支柱。main_slide_fit から parts(..., table=LATE_BRACES, b2b={})
 LATE_BRACES = {
     "brace_mouthpipe_ferrule12": ("ferrule_branch12", "mouthpipe_wall"),
-    "brace_ms2_f1": ("main_slide_outer_tube2", "f_route_r_wall"),
 }
-MS2_FROM_END = 20.0  # 主管抜差の外管 2 と F管1 の支柱: 外管 2 のつばと反対側の端面から(2026-12-12 ユーザー指定)
 
 
 def radius_of(name):
@@ -727,56 +728,92 @@ def report_ms1(ps, i):
         print(f"  {n}: valid {sh.is_valid}, volume {sh.volume:.3f}")
 
 
-def plane_x(name, collar=None):
+def plane_x(name, shapes, collar=None):
     """支柱の平面の x。collar = 外管のつばの (端面の点, 管軸)(f_slide_fit.outers の情報 e・t)。"""
-    if name == "f_brace_branch1":
-        import bell_place as BP
-
-        return float(BP.BELL_X)
     if name == "f_brace_mouthpipe":
         e, t = collar
         return float(e[0] + MP_FROM_COLLAR * t[0])
-    if name == "f_brace_routes":
-        return X_ROUTES
+    if name in ("f_brace_loop_branch1", "f_brace_slide_loop"):  # 桂(軸 X)の幅の中心
+        fer = next(n for n in BRACES[name] if n.startswith("ferrule_"))
+        return round(float(shapes[fer].bounding_box().center().X), 6)
     if name == "brace_mouthpipe_ferrule12":
         import ferrule_branch12 as BF
 
         return float(BF.JOINT_X)
-    if name == "brace_ms2_f1":  # collar = (つばの端面の点, 管軸, 長さ)
-        e, t, length = collar
-        return float(e[0] + (length - MS2_FROM_END) * t[0])
     raise KeyError(name)
 
 
-def ref_point(name, x, collars):
-    """管 a の断面を選ぶ点(None なら管 a の外形の中心)。"""
-    if name == "f_brace_routes":  # f_route の、外管 1 の先の直線(外管 1 の軸の上)
-        e, _ = collars["f_slide_outer_tube1"]
-        return [float(x), float(e[1]), float(e[2])]
-    return None
+def parallel_b2b(name, cl, edge, x, ra, sb):
+    """並んで曲がる 2 本の管の背合わせ支柱(芯なし)。芯線 cl の辺 edge の x の点 C、そこでの接線 T に直交する平面での管 sb の断面の中心 B、
+    向き C → B。座は T_SEAT でなく外面の間の半分の厚さ。([(名前, 形)] 2 つ, 情報)。"""
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Location, Plane, Wire
+    from scipy.optimize import brentq
+
+    e = cl.edges()[edge]
+    s = brentq(lambda s: (e @ s).X - x, 0.0, 1.0, xtol=1e-12)
+    C, T = np.array(tuple(e @ s)), np.array(tuple(e % s))
+    T /= np.linalg.norm(T)
+
+    def section(o):
+        """平面(点 o、法線 T)での sb の外面の輪の (中心, 最小半径)。"""
+        sec = sb.intersect(Plane(origin=tuple(o), z_dir=tuple(T)))
+        loops = [np.array([tuple(w.position_at(k)) for k in np.linspace(0, 1, 721)[:-1]]) for w in Wire.combine(sec.edges())]
+        d = min(np.linalg.norm(L.mean(axis=0) - o) for L in loops)
+        near = [L for L in loops if np.linalg.norm(L.mean(axis=0) - o) < d + 5.0]  # 同じ管の外面と内面
+        c, r = max(((L.mean(axis=0), np.linalg.norm(L - L.mean(axis=0), axis=1).min()) for L in near), key=lambda v: v[1])
+        return c, float(r)
+
+    B, rb = section(C)
+    tb = section(C + DX * T)[0] - section(C - DX * T)[0]
+    tb /= np.linalg.norm(tb)
+    n = (B - C) / np.linalg.norm(B - C)
+    gap = float(np.linalg.norm(B - C) - ra - rb)
+    t = gap / 2
+    seats = []
+    for P, ax, r, d in ((C, T, ra, n), (B, tb, rb, -n)):
+        xd = d - (d @ ax) * ax
+        seat, _ = seat_on_cylinder(r, 0.0, 0.0, t)
+        seats.append(Location(Plane(origin=tuple(P), x_dir=tuple(xd / np.linalg.norm(xd)), z_dir=tuple(ax))) * seat)
+    lst = lambda v: [float(q) for q in v]  # noqa: E731
+    info = dict(name=name, b2b_par=True, C=lst(C), T=lst(T), B=lst(B), tb=lst(tb), rb=rb, n=lst(n), gap=gap, t=t)
+    return [(f"{name}_seat_a", seats[0]), (f"{name}_seat_b", seats[1])], info
 
 
-def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, cross=None, bow_self=None):
-    """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
-    ([(名前, 形)], [情報])。キャッシュ付き。"""
+def _cached(name, fn, *args, **kw):
+    """fn(*args, **kw) をキャッシュ付きで。キーは渡した引数だけ(ラムダで shapes を閉じ込めると、全部品の指紋がキーに入り、
+    どれか 1 本を変えただけで全部の支柱が作り直しになっていた。2026-12-25)。"""
+    import functools
+
     import shape_cache as SC
 
+    return SC.cached(name, [list(args), sorted(kw.items())], Path(__file__), functools.partial(fn, *args, **kw))
+
+
+def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, cross=None, bow_self=None, par=None):
+    """shapes: 名前 → 形。collars: 外管の名前 → (端面の点, 管軸)。table・b2b: 支柱の表(既定は BRACES・BACK_TO_BACK)。
+    ([(名前, 形)], [情報])。キャッシュ付き。"""
     table = BRACES if table is None else table
     b2b = BACK_TO_BACK if b2b is None else b2b
     b2b_cyl = BACK_TO_BACK_CYL if b2b_cyl is None else b2b_cyl
     tube_bell = TUBE_BELL if tube_bell is None else tube_bell
     cross = CROSS_BRACES if cross is None else cross
     bow_self = BOW_SELF if bow_self is None else bow_self
+    par = PARALLEL_B2B if par is None else par
     out, infos = [], []
     for name, (a, b) in table.items():
-        x = plane_x(name, collars.get(a))
-        ra, rb, ref = radius_of(a), radius_of(b), ref_point(name, x, collars)
-        ps, info = SC.cached(name, [x, ra, rb, T_SEAT, DX, ref], Path(__file__), lambda: brace(name, shapes[a], shapes[b], x, ra, rb, T_SEAT, ref))
+        x = plane_x(name, shapes, collars.get(a))
+        ra, rb = radius_of(a), radius_of(b)
+        ps, info = _cached(name, brace, name, shapes[a], shapes[b], x, ra, rb, T_SEAT)
+        out += ps
+        infos.append(info)
+    for name, (c, edge, a, b, x) in par.items():
+        ps, info = _cached(name, parallel_b2b, name, shapes[c], edge, x, radius_of(a), shapes[b])
         out += ps
         infos.append(info)
     for name, (c, tb, bl, y) in b2b.items():
         r = None if isinstance(y, (tuple, list)) else radius_of(tb)  # 平面 x のもの(吹込管)はその場の断面から
-        ps, info = SC.cached(name, [y, r], Path(__file__), lambda: back_to_back(name, shapes[c], r, shapes[bl], y, tube=shapes[tb]))
+        ps, info = _cached(name, back_to_back, name, shapes[c], r, shapes[bl], y, tube=shapes[tb])
         out += ps
         infos.append(info)
     for name, (a, b, *pl) in b2b_cyl.items():
@@ -788,7 +825,7 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
             y = float(bb.min.Y + dist) if kind == "ring" else float(bb.max.Y - dist)
             assert kind in ("ring", "tube_end")
         core = "core" in pl
-        ps, info = SC.cached(name, [ra, rb, y, core, T_SEAT], Path(__file__), lambda: back_to_back_cyl(name, shapes[a], ra, shapes[b], rb, y, core))
+        ps, info = _cached(name, back_to_back_cyl, name, shapes[a], ra, shapes[b], rb, y, core)
         out += ps
         infos.append(info)
     done = {}
@@ -797,8 +834,7 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
         if at and isinstance(at[2], tuple) and at[2][0] == "mirror":  # 先に作った支柱の芯の軸を上から見た向きと Y 軸について対称
             nn = done[at[2][1]]["n"]
             at[2] = float(180.0 - np.degrees(np.arctan2(nn[1], nn[0])))
-        ps, info = SC.cached(name, [r, T_SEAT, sel if at is None else at], Path(__file__),
-                             lambda: tube_bell_brace(name, shapes[c], r, shapes[bl], edges=None if at else sel, at=at))
+        ps, info = _cached(name, tube_bell_brace, name, shapes[c], r, shapes[bl], edges=None if at else sel, at=at)
         out += ps
         infos.append(info)
         done[name] = info
@@ -806,13 +842,12 @@ def parts(shapes, collars, table=None, b2b=None, b2b_cyl=None, tube_bell=None, c
         if bow not in shapes:
             continue
         w = bow_centerline(mod)
-        key = np.round(np.array([tuple(w @ q) for q in np.linspace(0, 1, 41)]), 6).tolist()
-        ps, info = SC.cached(name, [key, BOW_R, T_SEAT, BOW_SEP], Path(__file__), lambda: bow_self_brace(name, w))
+        ps, info = _cached(name, bow_self_brace, name, w)
         out += ps
         infos.append(info)
     for name, (a, b, x) in cross.items():
         ra = radius_of(a)
-        ps, info = SC.cached(name, [x, ra, T_SEAT, DX], Path(__file__), lambda: brace_cross(name, shapes[a], ra, shapes[b], x))
+        ps, info = _cached(name, brace_cross, name, shapes[a], ra, shapes[b], x)
         out += ps
         infos.append(info)
     return out, infos
@@ -826,6 +861,12 @@ def report(ps, infos):
     f = lambda v: "(" + ", ".join(f"{q:.3f}" for q in v) + ")"  # noqa: E731
     d = dict(ps)
     for i in infos:
+        if i.get("b2b_par"):
+            print(f"{i['name']} (back to back): F tube 1 {f(i['C'])} tangent {f(i['T'])}, branch1 {f(i['B'])} r {i['rb']:.3f} axis {f(i['tb'])}, direction {f(i['n'])}, "
+                  f"gap {i['gap']:.4f} -> seats t {i['t']:.4f} each")
+            for k in ("seat_a", "seat_b"):
+                print(f"  {k}: valid {d[i['name'] + '_' + k].is_valid}, volume {d[i['name'] + '_' + k].volume:.3f}")
+            continue
         if i.get("bow"):
             print(f"{i['name']} (inside {BOW_SELF[i['name']][0]}): centreline {f(i['A'])} (arc {i['arc'][0]:.3f}) - {f(i['B'])} (arc {i['arc'][1]:.3f}), "
                   f"axis {f(i['n'])} ({i['perp'][0]:.4f} / {i['perp'][1]:.4f} deg to the tangents), gap {i['gap']:.4f}, core length {i['core_len']:.3f} (seats t {i['t']:.6f})")
@@ -876,6 +917,7 @@ def main() -> None:
 
     reg = ROOT / "output/viewer_registry"
     names = sorted({n for ab in BRACES.values() for n in ab} | {n for v in BACK_TO_BACK.values() for n in v[:3]} | {n for v in TUBE_BELL.values() for n in v[:2]} | {n for v in CROSS_BRACES.values() for n in v[:2]}
+                   | {v[k] for v in PARALLEL_B2B.values() for k in (0, 2, 3)}
                    | {n for v in BACK_TO_BACK_CYL.values() for n in v[:2]})
     shapes = {n: import_brep(str(reg / f"{n}.brep")) for n in names}
     collars = {"f_slide_outer_tube1": (np.array([49.560, -92.187, 81.805]), np.array([-1.0, 0.0, 0.0]))}  # 単独表示用(全体では outers の情報)

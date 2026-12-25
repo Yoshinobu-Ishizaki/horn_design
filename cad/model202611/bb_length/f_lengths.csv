@@ -1,0 +1,23 @@
+id,name,length_mm,cumulative_mm,note
+bell,ベル(リム→曲げ終わり),840.635,840.635,cad/bell03 make_centerline.build_wire
+branch1,1番管(L 字管との接続点まで),504.539,1345.174,make_centerline.build_branch_wire
+branch1_L,1番管の細い端の L 字管(第 4 の 2 階右下の枝管まで),76.733,1421.907,viewer_registry branch1_L_centerline
+v4_2f_F,第4 2階(F): 315°ねじり枝管 + ポート + 45°ねじり枝管,40.810,1462.717,どちらも 23.056
+f_tube_12,F 管 1・2(第4 → F 管抜差の中管 2),729.715,2192.432,viewer_registry f_route_r_centerline(f_loop.py)
+f_slide_gap2,F 管抜差: F 管 2 と中管 2 の隙間,1.000,2193.432,f_route_r.py GAP2
+f_slide_inner2,F 管抜差: 中管 2,65.000,2258.432,f_slide_inner.py LEN2
+f_slide_bow,F 管抜差頭 U(直管5x2込み),117.255,2375.687,viewer_registry f_slide_bow_centerline
+f_slide_inner,F 管抜差: 中管 1,50.000,2425.687,f_slide_inner.py LEN1
+f_slide_gap,F 管抜差: 中管 1 と F 管 3 の隙間,1.000,2426.687,f_route.py GAP
+f_tube_3,F 管 3(F 管抜差 → 第3),303.254,2729.941,viewer_registry f_route_centerline
+valves321_F,第3→第2→第1 ローター通過(1 階),109.804,2839.745,第3 左上は直管 17.5、ほか K
+v4_1f_F,第4 1階(F): 135°枝管 K + ポート + 225°ねじり枝管,39.396,2879.141,21.642・23.056
+main_aux1,主管補助管 1(直線+G2+直線),53.347,2932.488,viewer_registry main_aux1_centerline
+main_aux2,主管補助管 2(直線+G2+直線),37.580,2970.068,viewer_registry main_aux2_centerline
+main_slide_gap,主管抜差: 補助管2の口から中管までの隙間,1.000,2971.068,main_slide.py GAP
+main_slide_inner,主管抜差: 中管 1,39.000,3010.068,main_slide.py INNER1_LEN
+main_bow,主管頭 U(直管5x2込み),76.003,3086.071,viewer_registry main_bow_centerline
+main_slide_inner2,主管抜差: 中管 2(末端まで),54.000,3140.071,main_slide.py INNER2_LEN
+mouthpipe_gap,吹込管: 中管 2 の末端から吹込管の太い端までの隙間,1.000,3141.071,mouthpipe.py GAP
+mouthpipe,吹込管(太い端 → 入口の端面),508.029,3649.100,viewer_registry mouthpipe_centerline(mouthpipe_try.py の作図)
+mouthpiece_out,マウスピースの飛び出し(入口の端面 → リム。差し込み 18 は吹込管に含む),46.000,3695.100,make_lengths.py MOUTHPIECE_OUT
