@@ -19,6 +19,7 @@ if str(ROOT / "cad/valves/ocp") not in sys.path:
 
 import k_route as R  # noqa: E402
 import k_slides as KS  # noqa: E402
+from k_solved import solved  # noqa: E402
 from shape_cache import memo, part  # noqa: E402
 
 RI = 137.5  # ベルの曲げの内側の円の半径
@@ -82,7 +83,13 @@ def solve_aux(**kw):
     return R.solve(e, d, q, dq, [(-52, q[1], 70)], obs, **{"rmin": 25.0, "straight": (5.0, q[0] - AUX_BEND_END_X), "n": 10, **kw})
 
 
-@memo("k_main_aux_route")
+def aux_inputs():
+    import model_k as K
+
+    return {"第 4 の口": K.v4_y_exit("F2"), "主管抜差の中管 1": KS.tube_end("main_slide", 1), "AUX_BEND_END_X": AUX_BEND_END_X}
+
+
+@solved("main_aux_route", aux_inputs)
 def main_aux_route():
     return solve_aux()
 
@@ -110,7 +117,14 @@ F2_STRAIGHT = 5.0  # 第 4 の口の側の直線
 F2_GAP_MIN = 1.4  # 朝顔・1番管との隙間(F2_GAP − 6.4)
 
 
-@memo("k_f2_plane")
+def f2_plane_inputs():
+    import k_branch1 as B1
+    import model_k as K
+
+    return {"1番管(ベル平面の中)": B1.planar(), "ベルの置き方": K.bell_matrix(), "F2_GAP": F2_GAP}
+
+
+@solved("f2_plane", f2_plane_inputs)
 def f2_plane():
     """F 管 2 の中央部の芯線を載せる平面 n·p = c: 1番管(ベルの平面の中にある部分)の +Z 側で、外面からほぼ F2_GAP。1番管は先細りなので最小二乗で当てはめる。
     dict: n・c・dist(1番管の外面からの距離の最小・最大)。"""
@@ -120,7 +134,7 @@ def f2_plane():
     import numpy as np
     from scipy.optimize import least_squares
 
-    p = np.array(B1.centerline()["planar"])
+    p = np.array(B1.planar())
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
     w = B1.wire()
     u = np.linspace(0, s[-1], 80)  # 平面の中の部分だけ
@@ -233,12 +247,24 @@ def solve_f2(offset=F2_OFFSET, ramp=F2_RAMP):
             "gaps": {o[0]: [float(q.min()), pts[int(q.min(1).argmin())].round(1).tolist()] for o, q in zip(obs, m)}}
 
 
-@memo("k_f_tube_2_v4_route")
+def f2_inputs():
+    import model_k as K
+
+    return {"第 4 の口": (K.V4_X - K.V4_TUBE_END, K.V4_Y, K.FLOORS["F2"]), "f2_plane": (f2_plane()["n"], f2_plane()["c"]), "ベルの中心": K.BELL_CENTER, "RI": RI,
+            "F2_MID_Y": F2_MID_Y, "F2_OFFSET": F2_OFFSET, "F2_RAMP": F2_RAMP, "F2_STRAIGHT": F2_STRAIGHT, "F2_GAP_MIN": F2_GAP_MIN}
+
+
+@solved("f2_route", f2_inputs)
 def f2_route():
     return solve_f2()
 
 
-@memo("k_f_tube_2_tail")
+def f2_tail_inputs():
+    return {"f2_route の終わり": f2_route()["pts"][-1], "f2_plane": f2_plane()["n"], "F 管抜差の中管 2": KS.tube_end("f_slide", 2), "F2_OFFSET": F2_OFFSET,
+            "F2_SLIDE_STRAIGHT": F2_SLIDE_STRAIGHT}
+
+
+@solved("f2_tail", f2_tail_inputs)
 def f2_tail():
     """中間部の終わり(オフセット円の上、y = F2_MID_Y[1])→ 中管 2 の手前の直線の始まり(k_route.ease)。dict: pts・rmin・length・kz。"""
     import numpy as np
@@ -283,7 +309,14 @@ F1_SLIDE_STRAIGHT = 30.0  # 抜差の中管 1 の側の直線(暫定。ユーザ
 F1_STRAIGHT = 5.0  # 第 1 の口の側の直線
 
 
-@memo("k_f1_plane")
+def f1_plane_inputs():
+    import model_k as K
+
+    return {"ベルの置き方": K.bell_matrix(), "中管の平面": (KS.PLANE_A, KS.PLANE_B), "ベルの中心": K.BELL_CENTER, "RI": RI, "F1_OFFSET": F1_OFFSET, "F1_GAP": F1_GAP,
+            "F1_JOIN_Y": F1_JOIN_Y, "F1_LEAVE_Y": F1_LEAVE_Y}
+
+
+@solved("f1_plane", f1_plane_inputs)
 def f1_plane():
     """F 管 1 の大部分を載せる平面 n·p = c: 主管・F 管抜差の中管の平面を、ベルの芯線の平面で鏡映した物(−Z 側)を、
     中間部とベルの細い側の表面の距離が F1_GAP になるまでベルの側へ平行移動した物。
@@ -323,7 +356,13 @@ def on_f1_circle(n, c):
     return np.c_[xy, (c - xy @ np.asarray(n)[:2]) / n[2]]
 
 
-@memo("k_f1_guide")
+def f1_guide_inputs():
+    import model_k as K
+
+    return {"f1_plane": (f1_plane()["n"], f1_plane()["c"]), "ベルの中心": K.BELL_CENTER, "RI": RI, "F1_OFFSET": F1_OFFSET, "F1_JOIN_Y": F1_JOIN_Y, "F1_LEAVE_Y": F1_LEAVE_Y}
+
+
+@solved("f1_guide", f1_guide_inputs)
 def f1_guide():
     """f1_plane の上の円の点(第 1 の側 → 抜差の側)。"""
     import numpy as np
@@ -332,7 +371,11 @@ def f1_guide():
     return on_f1_circle(np.array(pl["n"]), pl["c"]).tolist()
 
 
-@memo("k_f_tube_1_head")
+def f1_head_inputs():
+    return {"f1_guide の始まり": f1_guide()[0], "f1_plane": f1_plane()["n"], "第 1 の口": V1_F_EXIT, "RI": RI, "F1_OFFSET": F1_OFFSET, "F1_STRAIGHT": F1_STRAIGHT}
+
+
+@solved("f1_head", f1_head_inputs)
 def f1_head():
     """円に乗る点(y = F1_JOIN_Y)→ 第 1 の口の手前の直線の始まり(流れと逆向きに解く。k_route.ease)。"""
     b = (V1_F_EXIT[0] + F1_STRAIGHT, *V1_F_EXIT[1:])
@@ -356,7 +399,15 @@ def bell_plane():
     return n, float(n @ m[:3, 3])
 
 
-@memo("k_f1_along")
+def f1_along_inputs():
+    import k_branch1 as B1
+    import model_k as K
+
+    return {"1番管(ベル平面の中)": B1.planar(), "ベルの置き方": K.bell_matrix(), "f1_plane": (f1_plane()["n"], f1_plane()["c"]), "ベルの中心": K.BELL_CENTER, "RI": RI,
+            "F1_OFFSET": F1_OFFSET, "F1_LEAVE_Y": F1_LEAVE_Y, "F1_ALONG": F1_ALONG, "F1_ROLL": F1_ROLL, "F1_ALONG_END": F1_ALONG_END}
+
+
+@solved("f1_along", f1_along_inputs)
 def f1_along():
     """円を離れる点(F1_LEAVE_Y)→ 1番管のまわりを下から内側へ回り込んでベル平面へ上がる → ベル平面の中で、1番管の内側の輪郭から F1_ALONG の線に沿う。
     1番管の芯線に直交する断面の中の極座標(距離・角度)を、円の続きから目標へ滑らかに(両端で G2)移す。点列(約 1 mm おき)。"""
@@ -414,6 +465,7 @@ F1_U1_PITCH = 43.639  # U 字管 1 のピッチ。+X へ走る直線が y = −1
 F1_U1_X = 54.766  # U 字管 1 の曲がり始めの x。F 管の全長が tools/f_length.py の目標になるように決める
 F1_U2_X = -13.0  # U 字管 2 の曲がり始めの x。吹込管の下をくぐれる位置(隙間は芯線での計算で約 1.5)
 F1_J1_X = 5.0  # F 管 1 と J 字管 1 の継ぎ目(桂の中央)の x。+X へ走る直線の上(2026-12-26 ユーザー指示)
+F1_J2_X = 25.0  # J 字管 1 と 2 の継ぎ目(桂の中央)の x。−X へ戻る直線の上で、B♭ 第 1 の左の外管の真上(支柱が桂に乗る。2026-12-26 ユーザー指示。前は 11.5)
 
 
 def f1_line():
@@ -425,7 +477,11 @@ def f1_line():
     return y0 - t, z0 + h - k * t
 
 
-@memo("k_f1_turn")
+def f1_turn_inputs():
+    return {"f1_along": f1_along(), "+X へ走る直線": (F1_LINE_X, *f1_line()), "ベル平面": bell_plane(), "BELL_C": BELL_C, "F1_RISE": F1_RISE}
+
+
+@solved("f1_turn", f1_turn_inputs)
 def f1_turn():
     """1番管から離れる点(f1_along の終わり)→ 時計回りに、内円より外へ出ずに内へ折り返す → +X へ走る直線(f1_line)の始まり。両端は G2。
     dict: along(f1_along のうち使う部分)・pts・rmin・length(along 込み)。"""
@@ -525,11 +581,10 @@ def f_tube_1():
 
 
 def f1_joints():
-    """F 管 1 の継ぎ目の中心 2 つ: F 管 1 と J 字管 1、J 字管 1 と 2。管軸はどちらも X。
-    2 つ目の x は、外管 1 に入る直線の終わりと同じにして、J 字管 2 を足の長さがそろった U 字にする(2026-12-26 ユーザー指示)。"""
+    """F 管 1 の継ぎ目の中心 2 つ: F 管 1 と J 字管 1、J 字管 1 と 2。管軸はどちらも X。"""
     st = f1_straights()
     out = []
-    for x, (a, b) in zip((F1_J1_X, st[2][1][0]), st[:2]):
+    for x, (a, b) in zip((F1_J1_X, F1_J2_X), st[:2]):
         assert min(a[0], b[0]) < x < max(a[0], b[0]), (x, a, b)  # 直線の上
         out.append((x, a[1], a[2]))
     return out

@@ -24,7 +24,8 @@ for _p in model_paths.dirs():
 
 import k_route as R  # noqa: E402
 import k_slides as KS  # noqa: E402
-from shape_cache import memo, part  # noqa: E402
+from k_solved import solved  # noqa: E402
+from shape_cache import part  # noqa: E402
 
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142)  # Dahlia の入口(tools/export_mouthpipe202611.py の書き出し。芯線 508.029 の形)+ ベルの移動
 OFFSET = 6.0  # Dahlia の OFFSET_OUT
@@ -63,7 +64,14 @@ def solve(follow_x=FOLLOW_X, straight=THICK_STRAIGHT, total=LENGTH, offset=OFFSE
     return {"M": c["M2"].tolist(), "follow": fol.tolist(), "join": join[::5].tolist(), "k_join": kj[::5].tolist(), "k_follow": kap, "lengths": ln, "length": sum(ln)}
 
 
-@memo("k_mouthpipe_route")
+def inputs():
+    import model_k as K
+
+    return {"ベルの置き方": K.bell_matrix(), "主管抜差の中管 2": KS.tube_end("main_slide", 2), "ENTRY": ENTRY, "OFFSET": OFFSET, "LENGTH": LENGTH, "FOLLOW_X": FOLLOW_X,
+            "THICK_STRAIGHT": THICK_STRAIGHT}
+
+
+@solved("mouthpipe_route", inputs)
 def route():
     return solve()
 

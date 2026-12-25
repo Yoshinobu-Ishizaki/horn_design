@@ -1,6 +1,6 @@
 """管どうしの支柱(2026-12-26 ユーザー指示)。座と芯は model202611 の f_slide_braces の作り方を使う。形は引数で受ける(k_fittings と同じ理由)。
 
-- brace_j1_bb1: F 管 1 の J 字管 1(−X へ戻る直線)と B♭ 第 1 抜差の左の外管。x 25(外管の軸の真上)。
+- brace_j1_bb1: F 管 1 の J 字管 1・2 の継ぎ目の桂(x 25)と、真下の B♭ 第 1 抜差の左の外管。
 - brace_bb_u1_bb1: B♭ の戻りの U 字管の桂 ferrule_bb_u1_s1(x 45)と B♭ 第 1 抜差の右の外管の背合わせ(芯なし)。
 - brace_main_aux_bb: 主管補助管(中管 1 の手前の直線)と、B♭ の戻りの直管 bb_s1。x 10。
 - brace_mouthpipe_f_slide: 吹込管と F 管抜差の外管 1。x 25。
@@ -24,7 +24,7 @@ from shape_cache import memo, part  # noqa: E402
 
 R_OUTER = 6.8  # 外管の外半径(管の部分)
 R_TUBE = 6.4
-J1_X, AUX_X, MOUTHPIPE_X, F1_BRANCH1_X = 25.0, 10.0, 25.0, -5.0
+AUX_X, MOUTHPIPE_X, F1_BRANCH1_X = 10.0, 25.0, -5.0
 
 
 def report(i):
@@ -38,15 +38,15 @@ def report(i):
 
 @part("k_brace_j1_bb1")
 def j1_bb1():
-    """J 字管 1 の戻りの直線(軸 X)と外管(軸 Y)。軸の共通垂線の上。"""
+    """J 字管 1・2 の継ぎ目の桂(軸 X)と外管(軸 Y)。軸の共通垂線の上。"""
     import bb_slide as S
     import f_slide_braces as FB
     import k_body as KB
     import numpy as np
+    from ferrule import OD
 
-    (_, y, z), _ = KB.f1_straights()[1]
-    ps, i = FB.brace_between("brace_j1_bb1", np.array([J1_X, y, S.Z_B]), np.array([0.0, 1.0, 0.0]), R_OUTER,
-                             np.array([J1_X, y, z]), np.array([1.0, 0.0, 0.0]), R_TUBE, FB.T_SEAT, J1_X)
+    b = np.array(KB.f1_joints()[1])
+    ps, i = FB.brace_between("brace_j1_bb1", np.array([*b[:2], S.Z_B]), np.array([0.0, 1.0, 0.0]), R_OUTER, b, np.array([1.0, 0.0, 0.0]), OD / 2, FB.T_SEAT, b[0])
     report(i)
     return dict(ps)
 

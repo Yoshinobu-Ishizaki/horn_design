@@ -22,8 +22,7 @@ import mouthpipe_stay as MPS  # noqa: E402
 from shape_cache import part  # noqa: E402
 
 MPS.BELL_Y_MIN = 0.0  # 吹込管の支柱のベル側の線を切る y。Dahlia の −10 に、ベルの移動(+Y へ 10)を足した
-PLATE_LEN = 137.359  # 補強座の芯線の長さ(Dahlia と同じ)
-PLATE_TO_SLEEVE = 23.0  # 補強座の入口側の端と、補強管の太い端の間(horner と同じ)
+PLATE_X = (-70.8, 71.0)  # 補強座の両端の x。ベルの補強板の両端とそろえる(2026-12-26 ユーザー指示)
 
 
 def matrix():
@@ -82,6 +81,16 @@ def sleeve():
     return {"mouthpipe_sleeve": loc * tube, "mouthpipe_receiver_ferrule": loc * revolve(make_face(sec), axis=Axis.Z)}
 
 
+def length_at_x(w, x):
+    """吹込管の芯線 w(太い端 → 入口)の、+Y 側を +X へ走る部分で x になる点までの長さ。"""
+    import numpy as np
+    from scipy.optimize import brentq
+
+    u = np.linspace(0, 1, 201)
+    i = int(np.argmin([w.position_at(t).X for t in u]))  # 一番 −X の所から先
+    return float(brentq(lambda t: w.position_at(t).X - x, u[i], 1.0, xtol=1e-9) * w.length)
+
+
 @part("k_mouthpipe_plate")
 def mouthpipe_plate():
     """吹込管の補強座: 吹込管の外面に厚み 0.4 の半割りの板(吹込管平面の +Z の側)。太い端は 20° で斜めに切る。mouthpipe_plate.hook と同じ作り。"""
@@ -96,8 +105,8 @@ def mouthpipe_plate():
 
     w = KM.wire()
     total = w.length
-    s1 = total - MS.SLEEVE_L - PLATE_TO_SLEEVE
-    s0 = s1 - PLATE_LEN
+    s0, s1 = (length_at_x(w, x) for x in PLATE_X)
+    assert s1 < total - MS.SLEEVE_L
     org, _, _, nrm = KM.frame()
     walls = []
     for sa, e in MPL.sub_edges(w, s0, s1):

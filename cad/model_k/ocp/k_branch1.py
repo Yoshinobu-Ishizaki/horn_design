@@ -23,7 +23,8 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
     if str(p) not in sys.path:
         sys.path.append(str(p))
 
-from shape_cache import memo, part  # noqa: E402
+from k_solved import solved  # noqa: E402
+from shape_cache import part  # noqa: E402
 
 START_Y = -112.0  # ここまでベルの平面の中で、ベルに沿う円に乗せる(仮)。−105 だと曲げ半径 50 まで
 GAP_BELL, GAP_PASS, GAP_BB3, RMIN = 3.4, 1.0, 1.5, 55.0
@@ -45,7 +46,18 @@ def port():
     return K.v4_y_exit("F1")
 
 
-@memo("k_branch1_line")
+def inputs():
+    import model_k as K
+
+    return {"ベルの置き方": K.bell_matrix(), "第 4 の口": port(), "START_Y": START_Y, "GAP": (GAP_BELL, GAP_PASS, GAP_BB3), "RMIN": RMIN, "BULGE": BULGE, "END_STRAIGHT": END_STRAIGHT, "DEG": DEG}
+
+
+def planar():
+    """ベル平面の中の部分だけの芯線の点(F 管 1・2 はここだけを土台にする。第 4 へ曲がる部分には依存しない)。"""
+    return centerline()["planar"]
+
+
+@solved("branch1_line", inputs)
 def centerline():
     return solve(START_Y)
 
