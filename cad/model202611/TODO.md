@@ -54,4 +54,13 @@ Bb 側はタグ `model202611-bb-side-completed`(2026-11-25、5e25e6f)で一区�
 - 3695.109 は「B♭ 管 2754.042 + F 迂回路 941.067」で、F に切り替えると通らない B♭ 側の管を含んでいる: 第 4 の 1 階の U 74.561、B♭ 戻り 44.369、bb34 の L 字管 46.394・直管 77.500・U 84.245(計 327.069)。
 - 実際に通る流路(1番管 → 第 4 の 2 階 → F 管 1・2 → F 管抜差 → F 管 3 → 第 3 → 第 2 → 第 1 の F の階 → 第 4 の 1 階 → 主管補助管)では約 3368。B♭ の 1.223 倍しかなく(4 度なら 1.333 前後)、長さの比だけの見積もりで約 160 セント高い。
 - 直す所: `impedance/model202611/model_imp.py` の F 管の組み方(head + 迂回路 + tail で、B♭ 側を残したまま足している)と計算結果・README、`cad/model202611/README.md` の全長と音程の表。そのうえで、F 迂回路を約 327 伸ばす設計変更。
-- model_horner・model_a103・model_k は実際の流路で数えていて、この誤りはない。見つけた経緯は `cad/model_k/worklog.md` の #77・#78。
+  - [x] 計算と README(2026-12-24): `bb_length/tools/make_f_lengths.py`・`f_lengths.csv` を作り、実際の流路で計算し直した。F 管 3367.501、f′ +166.7 セント。`impedance/mouthpiece` のスクリプトも直した(その結果の F 管の値はまだ古いまま)。
+  - [x] 形の案(2026-12-25): `body_assy/f_slide/ocp/f_loop.py`。U 字管 3 つのループで F 管 3695.100。
+  - [x] 設計: F 迂回路を 327.6 伸ばす(全長 3695.1)。2026-12-25 にユーザーが `f_loop.py` の形を確認し、コミットした(9e9921d)。
+  - 残り(ブランチ `dahlia_f_length`、この順に進める):
+    - [x] 1. `f_loop.py` を組立の連鎖(f_slide_inner・f_route・f_route_r・main_slide_fit、桂)へつなぐ。→ 2026-12-25。あわせて U1・U2 をピッチ 50、3 本の直線をベル平面の上に(`f_slide/worklog.md` #62)。
+    - [x] 2. 支柱 4 組。→ 2026-12-25、相手を変えて付け直し(f_brace_mouthpipe・f_brace_loop_branch1・f_brace_slide_loop・f_brace_tube1_branch1、`f_slide/worklog.md` #63)。新しいループの U 字管とまわりの部品の隙間は未測定。
+    - [x] 3. B♭ 管・F 管の全長と f′ を測り直し、README を更新する。→ 2026-12-25: B♭ 2758.584・f′ +7.7、F 3695.100・f′ +20.1(F − B♭ +12.4)。
+    - [x] 3b. B♭ の f′ +7.7 は目標 +10〜15 より低い。→ 許容(2026-12-25 ユーザー判断)。
+    - [ ] 4. main にマージし、model_k に取り込む(model_k の `TODO.md` が衝突したら main 側を採る)。
+- model_horner・model_a103・model_k は実際の流路で数えていて、この誤りはない。見つけた経緯は model_k ブランチの `cad/model_k/worklog.md` の #77・#78。

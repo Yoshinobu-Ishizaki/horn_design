@@ -13,6 +13,7 @@ import json
 import os
 import socket
 import sys
+import time
 from pathlib import Path
 
 # 環境変数 OCP_WARM_SOCK で別のソケットにできる(worktree など、別のチェックアウトの常駐を並べて動かすとき)
@@ -94,6 +95,7 @@ def serve():
         script = str(Path(req["argv"][0]).resolve())
         sys.argv = [script] + req["argv"][1:]
         os.environ.update(req["env"])
+        os.environ["CLAUDE_CAD_RUN_START"] = repr(time.time())  # claude_cad.viewer が表示までの秒数を数える始まり
         for name in [n for n, m in sys.modules.items() if (getattr(m, "__file__", None) or "").startswith(mine)]:
             del sys.modules[name]  # 自分たちのモジュールだけ import し直す
         try:

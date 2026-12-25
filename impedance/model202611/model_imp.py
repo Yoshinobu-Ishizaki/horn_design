@@ -8,9 +8,8 @@
 - 主管抜差・主管頭・補助管・第 4・Bb 戻り・ローター通過・bb34: ⌀12.0。
 - 1番管の L 字管 + 1番管 + ベル: bell03 のメンズール(cad/bell03/tools/make_mensur.diameter、L はリムから、X_END の先は ⌀12)。
   CAD と同じく、リムから bell + branch1 + branch1_L の長さまで(末端 ⌀12.179、第 4 の枝管 ⌀12.0 との段もそのまま)。
-- F 管: 第 4 の 2 階(v4_2f)とベル側の間に F 迂回路を足す。長さは CAD の芯線(viewer_registry: 左 f_route、
-  F管抜差の中管 1・2 は f_slide_inner の LEN1・LEN2、U は f_slide_bow、右 f_route_r)と隙間 2 か所(⌀12.8、各 1)。
-  第 4 の中の通り道の違いは入れていない(Bb と同じ)。
+- F 管: 第 4 を F の状態にしたときに実際に通る管だけを、f_lengths.csv(先に make_f_lengths.py)の順につなぐ。抜差の隙間 2 か所は ⌀12.8、ほかは ⌀12.0。
+  2026-12-24 までは「B♭ 管の行 + F 迂回路」で、F のとき通らない B♭ 側の管(327.069)を含んでいた。
 
 右手補正(220 mm)、calcimp 0〜1500 Hz、24 ℃、a' = 442 Hz は impedance/bell01・bell03 と同じ。
 右手補正はベル側(1番管の L 字管〜リム)だけに掛けてから、残りの行とつなぐ(段差を変換に通さない。bell_right_hand)。
@@ -45,11 +44,10 @@ import mouthpipe_try as MT  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "impedance/mouthpiece"))
 import cup as CUP  # noqa: E402
-from build123d import import_brep  # noqa: E402
 
 I = CP.I  # noqa: E741
 LENGTHS = ROOT / "cad/model202611/bb_length/bb_lengths.csv"
-REG = ROOT / "output/viewer_registry"
+F_LENGTHS = LENGTHS.with_name("f_lengths.csv")
 OUT = HERE / "out"
 D_GAP = 12.8  # 抜差の外管の内径(隙間の径)
 D_TUBE = 12.0
@@ -66,10 +64,10 @@ N_SHOW = 16
 PLANNED: dict[str, float] = {}  # 2026-11-29 の主管抜差 39・54 はモデルに入れた
 
 
-def lengths() -> dict[str, float]:
-    with open(LENGTHS, encoding="utf-8") as f:
+def lengths(path: Path = LENGTHS) -> dict[str, float]:
+    with open(path, encoding="utf-8") as f:
         L = {r["id"]: float(r["length_mm"]) for r in csv.DictReader(f)}
-    for k, v in PLANNED.items():
+    for k, v in ((k, v) for k, v in PLANNED.items() if k in L):
         print(f"planned: {k} {L[k]:.3f} -> {v:.3f}")
         L[k] = v
     return L
@@ -87,16 +85,6 @@ def profile(fn, a, b, label):
     return [(float(d[i]), float(d[i + 1]), float(abs(s[i + 1] - s[i])), label) for i in range(n)]
 
 
-def f_detour() -> list:
-    import f_slide_inner as FS
-
-    left = import_brep(str(REG / "f_route_centerline.brep")).length
-    right = import_brep(str(REG / "f_route_r_centerline.brep")).length
-    bow = import_brep(str(REG / "f_slide_bow_centerline.brep")).length
-    rows = cyl(left, label="F route left") + cyl(1.0, D_GAP, "F slide gap") + cyl(FS.LEN1 + bow + FS.LEN2, label="F slide")
-    return rows + cyl(1.0, D_GAP, "F slide gap") + cyl(right, label="F route right")
-
-
 def refmp_rows() -> list:
     up = I.read_refhorn()[:MP_ROWS]
     assert abs(sum(r[2] for r in up) - 64.0) < 1e-6
@@ -111,9 +99,8 @@ def cup_rows() -> list:
     return rows
 
 
-def bb_rows(L: dict[str, float], mp: list | None = None) -> tuple[list, list]:
-    """(マウスピース〜第 4 の 2 階まで, 1番管の L 字管〜ベル)。F 迂回路はこの間に入る。mp: マウスピースの行(None なら RefMP。
-    impedance/mouthpiece の sweep は先頭の MP_ROWS 行を捨てて自分のマウスピースに置き換えるので、既定は RefMP のまま)。"""
+def common_rows(L: dict[str, float], mp: list | None = None) -> list:
+    """B♭ 管・F 管に共通の、マウスピース〜主管抜差(補助管 2 の手前の隙間まで)。"""
     lmp = L["mouthpipe"]
     rows = list(refmp_rows() if mp is None else mp)
     rows += profile(lambda s: MT.bore(s), MT.SHANK_LEN, lmp, "mouthpipe")  # 入口の端面からの長さで、差込の先から太い端まで
@@ -121,6 +108,21 @@ def bb_rows(L: dict[str, float], mp: list | None = None) -> tuple[list, list]:
     for k in ("main_slide_inner2", "main_bow", "main_slide_inner"):
         rows += cyl(L[k], label=k)
     rows += cyl(L["main_slide_gap"], D_GAP, "main slide gap")
+    return rows
+
+
+def f_rows(LF: dict[str, float], mp: list | None = None) -> list:
+    """F 管の、マウスピース〜第 4 の 2 階(1番管の L 字管の手前)。LF: f_lengths.csv の長さ。ベル側は bb_rows の tail と同じ。"""
+    rows = common_rows(LF, mp)
+    for k in ("main_aux2", "main_aux1", "v4_1f_F", "valves321_F", "f_tube_3", "f_slide_gap", "f_slide_inner", "f_slide_bow", "f_slide_inner2", "f_slide_gap2", "f_tube_12", "v4_2f_F"):
+        rows += cyl(LF[k], D_GAP if "gap" in k else D_TUBE, k)
+    return rows
+
+
+def bb_rows(L: dict[str, float], mp: list | None = None) -> tuple[list, list]:
+    """(マウスピース〜第 4 の 2 階まで, 1番管の L 字管〜ベル)。mp: マウスピースの行(None なら RefMP。
+    impedance/mouthpiece の sweep は先頭の MP_ROWS 行を捨てて自分のマウスピースに置き換えるので、既定は RefMP のまま)。"""
+    rows = common_rows(L, mp)
     for k in ("main_aux2", "main_aux1", "v4_1f", "v4_f1_315_U", "bb_return", "valves321", "bb34_L", "bb34_straight", "bb34_U", "v4_2f"):
         rows += cyl(L[k], label=k)
     l_end = L["bell"] + L["branch1"] + L["branch1_L"]
@@ -157,21 +159,22 @@ def run(name: str, rows) -> list[dict]:
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    L = lengths()
+    L, LF = lengths(), lengths(F_LENGTHS)
     mp = cup_rows()
     head, tail = bb_rows(L, mp)
-    fdet = f_detour()
+    head_f = f_rows(LF, mp)
     total_cad = sum(L.values())
     total_bb = sum(r[2] for r in head + tail)
-    total_f = sum(r[2] for r in fdet)
+    total_f = sum(r[2] for r in head_f + tail)
+    assert abs(total_f - sum(LF.values())) < 0.01
     print(f"Bb: mensur {total_bb:.3f} mm, CAD (bb_lengths.csv) {total_cad:.3f} mm, diff {total_bb - total_cad:+.6f}; "
-          f"mouthpipe {L['mouthpipe']:.3f} (log s {MT.LOG_S:g}); F detour {total_f:.3f} mm")
+          f"mouthpipe {L['mouthpipe']:.3f} (log s {MT.LOG_S:g}); F {total_f:.3f} mm")
     tail_rh = bell_right_hand(tail)
-    res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head + fdet + tail_rh)}
+    res = {"Bb": run("model202611_Bb", head + tail_rh), "F": run("model202611_F", head_f + tail_rh)}
 
-    out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "mouthpiece": MOUTHPIECE, "rim_D": mp[0][0], "f_detour": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
+    out = {"total_bb": total_bb, "total_cad": total_cad, "planned": PLANNED, "mouthpiece": MOUTHPIECE, "rim_D": mp[0][0], "total_f": total_f, "mouthpipe_len": L["mouthpipe"], "log_s": MT.LOG_S, "peaks": res}
     (HERE / "result_model.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F detour {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
+    lines = [f"Bb total {total_bb:.3f} mm (CAD {total_cad:.3f}), F total {total_f:.3f} mm, mouthpipe {L['mouthpipe']:.3f} mm (log s = {MT.LOG_S:g})"]
     for key, nref in (("Bb", 6), ("F", 8)):
         a = {e["n"]: e for e in res[key]}
         lines.append(f"\n{key} horn, right hand (f' = partial {nref}: {a[nref]['cents']:+.1f} cents)")
