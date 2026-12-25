@@ -139,6 +139,20 @@ F1_BRACE_Y = -50.0
 F2_BRACE_Y = (-85.0, -60.0)  # この間で、芯線の点とベルの外面の最近点を結ぶ線が、芯線に直交する所
 
 
+MP_BRACE_X = -13.25  # 吹込管とベルの隙間が一番小さい所(ここで 1.4 = 座 0.7 × 2。2026-12-26 ユーザー指示)
+
+
+@part("k_mouthpipe_bell_brace")
+def mouthpipe_bell_brace(bell, tube):
+    """{名前: 形}: 吹込管とベルの、隙間が一番小さい所の背合わせ支柱(芯なし)。"""
+    import f_slide_braces as FB
+    import k_mouthpipe as KM
+
+    ps, i = FB.back_to_back("brace_mouthpipe_bell", KM.wire(), None, bell, ("x", MP_BRACE_X), tube=tube)
+    print(f"brace_mouthpipe_bell: C {[round(v, 2) for v in i['C']]}, gap {i['gap']:.4f}, seat {i['t']:.4f}")
+    return dict(ps)
+
+
 @part("k_f1_bell_brace")
 def f1_bell_brace(bell, pts):
     """{名前: 形}: F 管 1 とベルの細い側の背合わせ支柱。pts: F 管 1 の芯線の、F1_BRACE_Y の前後の点。
@@ -216,4 +230,5 @@ def parts(shapes):
     """[(名前, 形)]。shapes: model_k.bell() と吹込管の {名前: 形}。"""
     bell, sl = shapes["bell03_bell_wall"], sleeve()
     return [("bell_body_plate", bell_plate(bell)), *bell_stay(bell, shapes["branch1_wall"], shapes["bellscrew"]).items(), *finger_hook(bell).items(), *sl.items(),
-            ("mouthpipe_plate", mouthpipe_plate()), ("mouthpipe_stay", mouthpipe_stay(bell, shapes["mouthpipe"], *sl.values())), *f_tube_braces(bell)]
+            ("mouthpipe_plate", mouthpipe_plate()), ("mouthpipe_stay", mouthpipe_stay(bell, shapes["mouthpipe"], *sl.values())), *f_tube_braces(bell),
+            *mouthpipe_bell_brace(bell, shapes["mouthpipe"]).items()]

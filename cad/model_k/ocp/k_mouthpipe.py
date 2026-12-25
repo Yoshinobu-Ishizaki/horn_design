@@ -27,7 +27,7 @@ import k_slides as KS  # noqa: E402
 from k_solved import solved  # noqa: E402
 from shape_cache import part  # noqa: E402
 
-ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142)  # Dahlia の入口(tools/export_mouthpipe202611.py の書き出し。芯線 508.029 の形)+ ベルの移動
+ENTRY = (211.51767083058004, 26.307147240479907 + 10.0 - 0.0065, 71.96452607738142 - 0.0794)  # −0.08 はベルとの最小の隙間を 1.4 にする分(k_fittings.mouthpipe_bell_brace、2026-12-26)。 Dahlia の入口(tools/export_mouthpipe202611.py の書き出し。芯線 508.029 の形)+ ベルの移動
 OFFSET = 6.0  # Dahlia の OFFSET_OUT
 LENGTH = 562.470  # 芯線の長さ。上流(主管補助管・主管抜差など)を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
 FOLLOW_X = 17.5  # オフセット曲線に沿う区間の終わりの x(Dahlia の FOLLOW_X_END と同じ)
