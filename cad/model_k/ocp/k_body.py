@@ -343,7 +343,7 @@ def f1_head():
 
 F1_ALONG = 6.4 + 1.4  # ベル平面の中で 1番管に沿わせる所の、1番管の内側の輪郭から F 管 1 の芯線までの距離(2026-12-24 ユーザー指示)
 F1_ROLL = 140.0  # 1番管の下から内側へ回り込むのに使う、1番管の芯線に沿った長さ
-F1_ALONG_END = -112.0  # 1番管から内へ離れ始める所(ベルの内円の中心から見た角度、度)。ここまでは必ず 1番管の内側に沿う(強い条件、2026-12-25 ユーザー指示)
+F1_ALONG_END = -98.0  # 1番管から内へ離れ始める所(ベルの内円の中心から見た角度、度)。ここまでは必ず 1番管の内側に沿う(強い条件、2026-12-25 ユーザー指示)
 
 
 def bell_plane():
@@ -406,13 +406,12 @@ def f1_along():
     return np.array(out).tolist()
 
 
-F1_LINE_X = -13.51  # 1番管から離れて折り返したあと、+X へ走る直線の始まり
+F1_LINE_X = 0.0  # 1番管から離れて折り返したあと、+X へ走る直線の始まり(折り返しの最小半径がほぼいちばん大きくなる x)
 BELL_C = (5.0, -50.0)  # ベルの内円の中心(model_k.BELL_CENTER の x・y)
 F1_RISE = 100.0  # 1番管から離れたあと、ベル平面へ上がりきるまでの道のり
-F1_BACK = (-54.0, 51.0)  # 2 つの U 字管の間の、−X へ戻る直線の (y, z)。U 字管 2 が吹込管の下をくぐれる傾きになる所(隙間は芯線での計算で約 1.7)。z は 51 より下げない
-F1_U1_PITCH = 50.0  # U 字管 1 のピッチ。先端の x を F 管抜差の頭とそろえて対に見せる(2026-12-25 ユーザー指示)
-F1_U1_X = 12.157  # U 字管 1 の曲がり始めの x。F 管の全長が tools/f_length.py の目標になるように決める
-F1_U2_X = -23.5  # U 字管 2 の曲がり始めの x。これより +X だと吹込管に近づきすぎる(+X へ 30 動かすと食い込む)
+F1_BACK = (-84.0, 51.0)  # 2 つの U 字管の間の、−X へ戻る直線の (y, z)。U 字管 2 を外管 1 に直接つないでも吹込管に当たらないよう、U 字管 2 の面を約 55° に立てる y(2026-12-25 ユーザー指示。隙間は芯線での計算で 1.5)。z は 51 より下げない
+F1_U1_PITCH = 40.0  # U 字管 1 のピッチ。U 字管 2(39.7)とほぼ同じ
+F1_U1_X = 95.793  # U 字管 1 の曲がり始めの x。F 管の全長が tools/f_length.py の目標になるように決める
 
 
 def f1_line():
@@ -456,9 +455,11 @@ def f1_turn():
 
 def f1_us():
     """向かい合う U 字管 2 つ(ubows.u_bow、両端に直線 5)の (始まりの yz, 終わりの yz, 曲がり始めの x, 頭の向き)。
-    1: ベル平面の直線から F1_BACK へ(先端 +X)、2: 吹込管の下をくぐって −Y 側へ、中管 1 の高さへ上がる(先端 −X)。その先は直管で外管 1 へ。"""
+    1: ベル平面の直線から F1_BACK へ(先端 +X)、2: 吹込管の下をくぐって −Y 側へ、中管 1 の高さへ上がる、F 管抜差の外管 1 に直接入る(先端 −X)。"""
+    from ubows import LEG
+
     q = KS.tube_end("f_slide", 1)[0]
-    return [(f1_line(), F1_BACK, F1_U1_X, 1.0), (F1_BACK, (q[1], q[2]), F1_U2_X, -1.0)]
+    return [(f1_line(), F1_BACK, F1_U1_X, 1.0), (F1_BACK, (q[1], q[2]), q[0] - LEG, -1.0)]
 
 
 def u_plane(u):
@@ -489,11 +490,11 @@ def f1_us_line():
 
 
 def f1_straights():
-    """U 字管の手前・間・後(中管 1 の手前まで)の直線の (始まり, 終わり)。"""
+    """U 字管の手前と間の直線の (始まり, 終わり)。"""
     from ubows import LEG
 
-    (a, b, x1, _), (_, c, x2, _) = f1_us()
-    return [((F1_LINE_X, *a), (x1 - LEG, *a)), ((x1 - LEG, *b), (x2 + LEG, *b)), ((x2 + LEG, *c), KS.tube_end("f_slide", 1)[0])]
+    (a, b, x1, _), (_, _, x2, _) = f1_us()
+    return [((F1_LINE_X, *a), (x1 - LEG, *a)), ((x1 - LEG, *b), (x2 + LEG, *b))]
 
 
 def f1_tail():
@@ -508,7 +509,7 @@ def f1_tail():
         n = max(2, int(abs(e[1][0] - e[0][0]) / 2) + 1)
         return np.linspace(e[0], e[1], n).tolist()
 
-    return {"curve": curve, "pts": curve + line(st[0]) + us[0]["pts"] + line(st[1]) + us[1]["pts"] + line(st[2]), "rmin": t["rmin"],
+    return {"curve": curve, "pts": curve + line(st[0]) + us[0]["pts"] + line(st[1]) + us[1]["pts"], "rmin": t["rmin"],
             "length": t["length"] + sum(abs(b[0] - a[0]) for a, b in st) + sum(u["length"] for u in us)}
 
 
@@ -525,7 +526,7 @@ def f_tube_1():
 
 @part("k_f1_u_tubes")
 def f1_u_tubes():
-    """U 字管 1・2(両端の直線 5 込み)と、その間・中管 1 の手前の直管。"""
+    """U 字管 1・2(両端の直線 5 込み)と、その間の直管。"""
     from build123d import Compound, Edge, Vector
     from ubows import u_bow
 
@@ -533,8 +534,8 @@ def f1_u_tubes():
     for u in f1_us():
         pl, pitch = u_plane(u)
         us.append(pl.from_local_coords(u_bow(pitch)[0]))
-    st = [R.sweep([Edge.make_line(Vector(*a), Vector(*b))]) for a, b in f1_straights()[1:]]
-    return Compound(children=[us[0], st[0], us[1], st[1]])
+    a, b = f1_straights()[1]
+    return Compound(children=[us[0], R.sweep([Edge.make_line(Vector(*a), Vector(*b))]), us[1]])
 
 
 def body():
