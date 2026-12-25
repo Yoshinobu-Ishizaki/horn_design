@@ -3,15 +3,15 @@ bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wi
 branch1,1番管(第 4 の枝管まで),427.202,1267.837,k_branch1.wire
 v4_1f_F,第 4 1 階(F): −Y の枝管 + ポート + +X の管,35.254,1303.091,23.056・17.5
 valves321_F,第 3 → 第 2 → 第 1 ローター通過(F の階),113.947,1417.038,枝管はどれも 21.642
-f_tube_1,F 管 1(U 字管 2 つ込み),791.520,2208.558,k_body.f1_head・f1_guide・f1_tail
-f_slide,F 管抜差(隙間 2 + 中管 1・2 + 頭),220.764,2429.322,中管 48・63、u_bow(60) 107.764
-f_tube_2,F 管 2,257.542,2686.864,k_body.f2_route・f2_tail
-v4_2f_F,第 4 2 階(F): −X の管 + ポート + −Y の枝管,35.698,2722.563,17.5・23.500
-main_aux,主管補助管,164.552,2887.115,k_body.main_aux_route
-main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2888.115,k_slides.GAP
-main_slide_inner,主管抜差: 中管 1,45.000,2933.115,k_slides.LENGTHS
-main_bow,主管頭 U(直管 5×2 込み),92.521,3025.635,u_bow(50)
-main_slide_inner2,主管抜差: 中管 2,60.000,3085.635,k_slides.LENGTHS
-mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3086.635,k_slides.GAP
-mouthpipe,吹込管(太い端 → 入口の端面),562.469,3649.104,k_mouthpipe.wire
-mouthpiece_out,マウスピースの飛び出し,46.000,3695.104,model202611 と同じ
+f_tube_1,F 管 1(U 字管 2 つ込み),765.680,2182.718,k_body.f1_head・f1_guide・f1_tail
+f_slide,F 管抜差(隙間 2 + 中管 1・2 + 頭),220.764,2403.482,中管 48・63、u_bow(60) 107.764
+f_tube_2,F 管 2,283.387,2686.869,k_body.f2_route・f2_tail
+v4_2f_F,第 4 2 階(F): −X の管 + ポート + −Y の枝管,35.698,2722.567,17.5・23.500
+main_aux,主管補助管,164.552,2887.119,k_body.main_aux_route
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2888.119,k_slides.GAP
+main_slide_inner,主管抜差: 中管 1,45.000,2933.119,k_slides.LENGTHS
+main_bow,主管頭 U(直管 5×2 込み),92.521,3025.640,u_bow(50)
+main_slide_inner2,主管抜差: 中管 2,60.000,3085.640,k_slides.LENGTHS
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3086.640,k_slides.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),562.469,3649.109,k_mouthpipe.wire
+mouthpiece_out,マウスピースの飛び出し,46.000,3695.109,model202611 と同じ

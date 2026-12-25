@@ -3,7 +3,7 @@
 - cad/tubes の ferrule(8)(飾り線は両側)の幅の中央を、継ぎ目に合わせる(model202611・a103・horner と同じ)。継ぎ目の位置は、つなぐ部品の関数から取る。
 - ベルと 1番管の継ぎ目は、model202611 の ferrule_bell_branch1(L14、テーパー)をこのモデルのベルの置き方で置く(horner と同じ)。
 - ここに無い桂: 第 3・第 4 の間(model_k.v34_ferrules)、1番管と第 4(k_branch1.end_ferrule)、抜差(k_slides、第 3 抜差)。
-- 抜差の中管の手前の管の端(主管補助管・吹込管・F 管 1・2)は外管が 4 かぶるので、桂は付けない(F 管 1 は U 字管 2 が直接入る)。
+- 抜差の中管の手前の管の端(主管補助管・吹込管・F 管 1・2)は外管が 4 かぶるので、桂は付けない。
 """
 
 from __future__ import annotations
@@ -42,9 +42,9 @@ def body_joints():
     import k_body as KB
     import model_k as K
 
-    back = KB.f1_straights()[1]
+    _, back, last = KB.f1_straights()
     return {"v4_main_aux": K.v4_y_exit("F2"), "v4_f_tube_2": ((K.V4_X - K.V4_TUBE_END, K.V4_Y, K.FLOORS["F2"]), X), "v1_f_tube_1": (KB.V1_F_EXIT, X),
-            "f1_u1": (KB.f1_straights()[0][1], X), "f1_u1_back": (back[0], X), "f1_back_u2": (back[1], X)}
+            "f1_u1": (KB.f1_straights()[0][1], X), "f1_u1_back": (back[0], X), "f1_back_u2": (back[1], X), "f1_u2_slide": (last[0], X)}
 
 
 def place(joints):
