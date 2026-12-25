@@ -241,8 +241,11 @@ SLOW_SHOW_S = float(os.environ.get("SLOW_SHOW_S", "60"))  # これより遅い�
 
 
 def _process_start() -> float:
-    """このプロセスが始まった時刻(Linux は /proc、ほかは viewer を import した時刻)。"""
+    """このプロセスが始まった時刻(Linux は /proc、ほかは viewer を import した時刻)。常駐プロセス(warm.py)の中では、その実行が始まった時刻
+    (前は常駐の起動からの秒数になっていた。2026-12-25)。"""
     try:
+        if os.environ.get("CLAUDE_CAD_RUN_START"):
+            return float(os.environ["CLAUDE_CAD_RUN_START"])
         stat = Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()
         btime = next(float(x.split()[1]) for x in Path("/proc/stat").read_text().splitlines() if x.startswith("btime"))
         return btime + float(stat[19]) / os.sysconf("SC_CLK_TCK")
