@@ -514,7 +514,7 @@ def f1_tail():
 
 @part("k_f_tube_1")
 def f_tube_1():
-    """第 1 の口 → 円 → 1番管に沿う → +X へ走る直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
+    """第 1 の口 → 円 → 1番管に沿う → 折り返し → +X へ走る直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
     c = f1_tail()["curve"]
@@ -523,20 +523,20 @@ def f_tube_1():
     return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*f1_straights()[0][1]))])
 
 
-@part("k_f1_u_tubes")
-def f1_u_tubes():
-    """U 字管 1・2(両端の直線 5 込み)と、その間・中管 1 の手前の直管。"""
+@part("k_f1_j_tubes")
+def f1_j_tubes():
+    """{名前: 形}: U 字管(両端の直線 5 込み)とその先の直線を 1 本にした J 字管 2 本(2026-12-25 ユーザー指示)。
+    1: U 字管 1 + −X へ戻る直線、2: U 字管 2 + 外管 1 に入る直線。"""
     from build123d import Compound, Edge, Vector
     from ubows import u_bow
 
-    us = []
-    for u in f1_us():
+    out = {}
+    for i, (u, (a, b)) in enumerate(zip(f1_us(), f1_straights()[1:]), start=1):
         pl, pitch = u_plane(u)
-        us.append(pl.from_local_coords(u_bow(pitch)[0]))
-    st = [R.sweep([Edge.make_line(Vector(*a), Vector(*b))]) for a, b in f1_straights()[1:]]
-    return Compound(children=[us[0], st[0], us[1], st[1]])
+        out[f"f_tube_1_j{i}"] = Compound(children=[pl.from_local_coords(u_bow(pitch)[0]), R.sweep([Edge.make_line(Vector(*a), Vector(*b))])])
+    return out
 
 
 def body():
     """[(名前, 形)]: 主管抜差・F 管抜差、主管補助管。F 管 2、F 管 1。"""
-    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2()), ("f_tube_1", f_tube_1()), ("f_tube_1_u", f1_u_tubes())]
+    return [*KS.slides().items(), ("main_aux_tube", main_aux()), ("f_tube_2", f_tube_2()), ("f_tube_1", f_tube_1()), *f1_j_tubes().items()]
