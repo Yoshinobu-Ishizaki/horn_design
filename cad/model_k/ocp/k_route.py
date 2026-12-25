@@ -89,10 +89,11 @@ def solve(start, d0, end, d1, via, obstacles, n=12, rmin=25.0, straight=5.0, gui
             "gaps": [(float(v.min()), p[int(v.argmin())].round(1).tolist()) for v in g], "cost": float(sol.cost), "nfev": int(sol.nfev)}
 
 
-def ease(a, t, r1, b, tb, n=9, m=601, length=None):
+def ease(a, t, r1, b, tb, n=9, m=601, length=None, inward=False):
     """Z から見て、半径 r1 の円(反時計回り、点 a で向き t)を離れ、点 b へ向き tb でまっすぐ入る曲線。
     曲率を 3 次 B スプライン(1/r1 から始まり 0 で終わる)で表し、変化がいちばん少なく、逆向きに曲がらない物を解く。
-    length: 道のりを決める(大きく巻き込むとき)。そのときは、終わりの直線へ移る所のほかは曲率を 1/r1 以上にして、円の外へ出さない。返り値は (道のり s, 点 xy, 曲率 k)。"""
+    length: 道のりを決める(大きく巻き込むとき)。そのときは、終わりの直線へ移る所のほかは曲率を 1/r1 以上にして、円の外へ出さない。
+    inward: 道のりを決めずに、同じ条件(曲率を 1/r1 以上に保ち、円の外へ出さない)で解く。返り値は (道のり s, 点 xy, 曲率 k)。"""
     import numpy as np
     from scipy.interpolate import BSpline
     from scipy.optimize import minimize
@@ -123,7 +124,7 @@ def ease(a, t, r1, b, tb, n=9, m=601, length=None):
 
     x0 = (length or 1.1 * size) / size
     first = np.full(n - 2, turn / (x0 * size) * r1)
-    low = np.where(np.arange(n - 2) < n - 4, 1.0, 0.0) if length else np.zeros(n - 2)
+    low = np.where(np.arange(n - 2) < n - 4, 1.0, 0.0) if length or inward else np.zeros(n - 2)
     bounds = [(x0, x0) if length else (0.5, 5.0), *((v, None) for v in low)]
     sol = minimize(cost, np.r_[x0, first], method="SLSQP", bounds=bounds, constraints=[{"type": "eq", "fun": miss}], options={"maxiter": 300})
     assert sol.success and np.abs(miss(sol.x)).max() < 1e-5, sol.message

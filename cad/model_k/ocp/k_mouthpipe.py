@@ -4,7 +4,7 @@
 - 芯線は 1 つの平面の中(強い制約)。平面は、主管抜差の中管 2 の軸(+X)と入口の点を含む面。
 - 形(入口から逆向きに): 直線 → ベルの内円を平面へ投影して外側へ OFFSET ずらした曲線に接し、それに沿って +Y 側を回る(ここまで Dahlia と同じ作図)
   → x = follow_x から、全長が合う道のりで、曲がりの変化をいちばん少なく、逆向きに曲げずに中管 2 の軸へ(k_route.ease)→ 直線。
-- 長さは、B♭ 管の全長を Dahlia に合わせる値(tools/bb_length.py の mouthpipe_target)。
+- 長さは、B♭ 管の全長を 2754.041 に合わせる値(tools/bb_length.py の mouthpipe_target)。
 - 管の内径は model202611 の mouthpipe_try.bore(シャンク + log 型)。
 """
 

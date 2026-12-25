@@ -343,7 +343,7 @@ def f1_head():
 
 F1_ALONG = 6.4 + 1.4  # ベル平面の中で 1番管に沿わせる所の、1番管の内側の輪郭から F 管 1 の芯線までの距離(2026-12-24 ユーザー指示)
 F1_ROLL = 140.0  # 1番管の下から内側へ回り込むのに使う、1番管の芯線に沿った長さ
-F1_ALONG_END = -112.0  # 1番管から離れる所(ベルの内円の中心から見た角度、度)。遅いほど、y = −90 の直線へ入る曲がりがきつい(−128 で R 22、−112 で 29、−105 で 31)
+F1_ALONG_END = -112.0  # 1番管から内へ離れ始める所(ベルの内円の中心から見た角度、度)。ここまでは必ず 1番管の内側に沿う(強い条件、2026-12-25 ユーザー指示)
 
 
 def bell_plane():
@@ -357,7 +357,7 @@ def bell_plane():
 
 
 @memo("k_f1_along")
-def f1_along(roll=F1_ROLL, end=F1_ALONG_END):
+def f1_along():
     """円を離れる点(F1_LEAVE_Y)→ 1番管のまわりを下から内側へ回り込んでベル平面へ上がる → ベル平面の中で、1番管の内側の輪郭から F1_ALONG の線に沿う。
     1番管の芯線に直交する断面の中の極座標(距離・角度)を、円の続きから目標へ滑らかに(両端で G2)移す。点列(約 1 mm おき)。"""
     import k_branch1 as B1
@@ -366,6 +366,7 @@ def f1_along(roll=F1_ROLL, end=F1_ALONG_END):
     import numpy as np
     from scipy.interpolate import CubicSpline
 
+    roll, end = F1_ROLL, F1_ALONG_END  # 引数の既定値にすると、値を変えてもキャッシュが気づかない
     w = B1.wire()
     u = np.linspace(0, 1, int(w.length / 2))
     sl, dd = B1.inner_diameter(w.length)
@@ -405,36 +406,60 @@ def f1_along(roll=F1_ROLL, end=F1_ALONG_END):
     return np.array(out).tolist()
 
 
-F1_LINE = (-90.0, 51.0)  # 1番管から離れたあと、+X へまっすぐ走る線の (y, z)(2026-12-24 ユーザー指示)
-F1_LINE_X = -6.0  # その直線の始まり(曲がりの最小半径がいちばん大きくなる x)
-F1_BACK = (-154.0, 51.0)  # 2 つの U 字管の間の、−X へ戻る直線の (y, z)。z は 51 より下げない(2026-12-24 ユーザー指示)。周りの管とも、B♭ 第 3 の頭管を −Y へ抜くときに通る範囲とも 3 以上あく所(2026-12-24)
-F1_U_X = (15.72, -7.0)  # U 字管 1(+X 側)・2(−X 側)の曲がり始めの x。1 は F 管の全長が tools/f_length.py の目標 3695.109 になるように決める
+F1_LINE_X = -13.51  # 1番管から離れて折り返したあと、+X へ走る直線の始まり。折り返しの左端と U 字管 1 の先端の x が、ベルの内円の中心を通る平面 x = 5 について対称になる値(2026-12-25 ユーザー指示)
+BELL_C = (5.0, -50.0)  # ベルの内円の中心(model_k.BELL_CENTER の x・y)
+F1_RISE = 100.0  # 1番管から離れたあと、ベル平面へ上がりきるまでの道のり
+F1_BACK = (-54.0, 51.0)  # 2 つの U 字管の間の、−X へ戻る直線の (y, z)。U 字管 2 を外管 1 に直接つないで吹込管の下をくぐれる傾きになる所(隙間は芯線での計算で約 1.7)。z は 51 より下げない
+F1_U1_PITCH = 50.0  # U 字管 1 のピッチ。先端の x を F 管抜差の頭とそろえて対に見せる(2026-12-25 ユーザー指示)
+F1_U1_X = 40.077  # U 字管 1 の曲がり始めの x。先端の x を F 管抜差の頭とそろえる
+
+
+def f1_line():
+    """+X へ走る直線の (y, z)。ベル平面の上で、F1_BACK から F1_U1_PITCH 離れた −Y 側(2026-12-25 ユーザー指示: model202611 のような U ターン式)。"""
+    n, c = bell_plane()
+    k, (y0, z0) = -float(n[1] / n[2]), F1_BACK
+    h = float(c / n[2]) + k * y0 - z0  # y = y0 − t のとき z − z0 = h − k·t
+    t = (h * k + ((h * k) ** 2 - (1 + k * k) * (h * h - F1_U1_PITCH**2)) ** 0.5) / (1 + k * k)
+    return y0 - t, z0 + h - k * t
 
 
 @memo("k_f1_turn")
 def f1_turn():
-    """1番管から離れる点(f1_along の終わり)→ 時計回りに曲がりながら下がる → F1_LINE の直線の始まり(+X 向き)。両端は G2。
+    """1番管から離れる点(f1_along の終わり)→ 時計回りに、内円より外へ出ずに内へ折り返す → +X へ走る直線(f1_line)の始まり。両端は G2。
     dict: along(f1_along のうち使う部分)・pts・rmin・length(along 込み)。"""
     import numpy as np
-    from scipy.interpolate import CubicSpline
+    from scipy.interpolate import BPoly, CubicSpline
 
-    al = np.array(f1_along())
+    al, line = np.array(f1_along()), f1_line()
     h = np.r_[0, np.cumsum(np.linalg.norm(np.diff(al[:, :2], axis=0), axis=1))]
     sp = CubicSpline(h, al)
     a, d1, d2 = sp(h[-4]), sp(h[-4], 1), sp(h[-4], 2)
     al = np.r_[al[:-4], [a]]
     e = np.array([1.0, -1.0])  # ease は反時計回りなので y を裏返して解く
-    s, xy, _ = R.ease(a[:2] * e, d1[:2] * e, 1 / abs(float(d1[0] * d2[1] - d1[1] * d2[0])), np.array([F1_LINE_X, F1_LINE[0]]) * e, (1.0, 0.0))
-    p, rmin = R.rise(s, xy * e, [a[2], float(d1[2]), float(d2[2])], [F1_LINE[1], 0.0, 0.0])
+    s, xy, _ = R.ease(a[:2] * e, d1[:2] * e, 1 / abs(float(d1[0] * d2[1] - d1[1] * d2[0])), np.array([F1_LINE_X, line[0]]) * e, (1.0, 0.0), inward=True)
+    far = np.linalg.norm(xy * e - np.array(BELL_C), axis=1)
+    assert far.max() < far[0] + 0.05, f"1番管に沿う線より外へ出ている: {far.max() - far[0]:.2f}"  # 強い条件(2026-12-25 ユーザー指示)
+    # 高さ: ベル平面からの離れを、道のり F1_RISE で 0 にし、その先は平面の上を走る
+    pn, pc = bell_plane()
+    k, z0 = -float(pn[1] / pn[2]), float(pc / pn[2])
+    n = int(np.searchsorted(s, F1_RISE))
+    off = np.zeros(len(s))
+    off[:n] = BPoly.from_derivatives([0, F1_RISE], [[float(a[2] - k * a[1] - z0), float(d1[2] - k * d1[1]), float(d2[2] - k * d2[1])], [0.0, 0.0, 0.0]])(s[:n])
+    p = np.c_[xy * e, z0 + k * xy[:, 1] * e[1] + off]
+    v = CubicSpline(s, p)
+    v1, v2 = v(s, 1), v(s, 2)
+    rmin = float((np.linalg.norm(v1, axis=1) ** 3 / np.maximum(np.linalg.norm(np.cross(v1, v2), axis=1), 1e-9)).min())
     n = sum(float(np.linalg.norm(np.diff(q, axis=0), axis=1).sum()) for q in (al, p))
     return {"along": al.tolist(), "pts": p[::5].tolist(), "rmin": rmin, "length": n}
 
 
 def f1_us():
     """向かい合う U 字管 2 つ(ubows.u_bow、両端に直線 5)の (始まりの yz, 終わりの yz, 曲がり始めの x, 頭の向き)。
-    1: F1_LINE → F1_BACK(+X 側)、2: F1_BACK → 中管 1 の芯(−X 側)。戻りの直線の位置が違うので、2 つの平面はねじれる(2026-12-24 ユーザー指示)。"""
+    1: ベル平面の直線から F1_BACK へ(先端 +X)、2: 吹込管の下をくぐって −Y 側へ、中管 1 の高さへ上がり、F 管抜差の外管 1 に直接入る(先端 −X)。"""
+    from ubows import LEG
+
     q = KS.tube_end("f_slide", 1)[0]
-    return [(F1_LINE, F1_BACK, F1_U_X[0], 1.0), (F1_BACK, (q[1], q[2]), F1_U_X[1], -1.0)]
+    return [(f1_line(), F1_BACK, F1_U1_X, 1.0), (F1_BACK, (q[1], q[2]), q[0] - LEG, -1.0)]
 
 
 def u_plane(u):
@@ -465,15 +490,15 @@ def f1_us_line():
 
 
 def f1_straights():
-    """U 字管の前後の直線 3 本の (始まり, 終わり)。"""
+    """U 字管の手前の直線と、2 つの U 字管の間の直線の (始まり, 終わり)。"""
     from ubows import LEG
 
-    (a, b, x1, _), (_, c, x2, _) = f1_us()
-    return [((F1_LINE_X, *a), (x1 - LEG, *a)), ((x1 - LEG, *b), (x2 + LEG, *b)), ((x2 + LEG, *c), KS.tube_end("f_slide", 1)[0])]
+    (a, b, x1, _), (_, _, x2, _) = f1_us()
+    return [((F1_LINE_X, *a), (x1 - LEG, *a)), ((x1 - LEG, *b), (x2 + LEG, *b))]
 
 
 def f1_tail():
-    """円を離れる点から先、中管 1 の手前まで。dict: pts(芯線の点)・curve(F1_LINE の直線の始まりまでの点)・rmin・length。"""
+    """円を離れる点から先、中管 1 の手前まで。dict: pts(芯線の点)・curve(+X へ走る直線の始まりまでの点)・rmin・length。"""
     import numpy as np
 
     t = f1_turn()
@@ -484,13 +509,13 @@ def f1_tail():
         n = max(2, int(abs(e[1][0] - e[0][0]) / 2) + 1)
         return np.linspace(e[0], e[1], n).tolist()
 
-    return {"curve": curve, "pts": curve + line(st[0]) + us[0]["pts"] + line(st[1]) + us[1]["pts"] + line(st[2]), "rmin": t["rmin"],
+    return {"curve": curve, "pts": curve + line(st[0]) + us[0]["pts"] + line(st[1]) + us[1]["pts"], "rmin": t["rmin"],
             "length": t["length"] + sum(abs(b[0] - a[0]) for a, b in st) + sum(u["length"] for u in us)}
 
 
 @part("k_f_tube_1")
 def f_tube_1():
-    """第 1 の口 → 円 → 1番管に沿う → F1_LINE の直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
+    """第 1 の口 → 円 → 1番管に沿う → +X へ走る直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
     c = f1_tail()["curve"]
@@ -501,7 +526,7 @@ def f_tube_1():
 
 @part("k_f1_u_tubes")
 def f1_u_tubes():
-    """U 字管 1・2(両端の直線 5 込み)と、その間・中管 1 の手前の直管。"""
+    """U 字管 1・2(両端の直線 5 込み)と、その間の直管。"""
     from build123d import Compound, Edge, Vector
     from ubows import u_bow
 
@@ -509,8 +534,8 @@ def f1_u_tubes():
     for u in f1_us():
         pl, pitch = u_plane(u)
         us.append(pl.from_local_coords(u_bow(pitch)[0]))
-    st = [R.sweep([Edge.make_line(Vector(*a), Vector(*b))]) for a, b in f1_straights()[1:]]
-    return Compound(children=[us[0], st[0], us[1], st[1]])
+    a, b = f1_straights()[1]
+    return Compound(children=[us[0], R.sweep([Edge.make_line(Vector(*a), Vector(*b))]), us[1]])
 
 
 def body():

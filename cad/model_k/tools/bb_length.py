@@ -25,7 +25,7 @@ import knuckle as KN  # noqa: E402
 import ubows  # noqa: E402
 from make_centerline import build_wire  # noqa: E402
 
-DAHLIA_CSV = ROOT / "cad/model202611/bb_length/bb_lengths.csv"
+BB_TARGET = 2754.041  # B♭ 管の全長の目標。model202611 の 2026-12-12 の値(f′ +10.1)。model202611 はその後 2758.584 になったが、model_k は変えない(2026-12-25 ユーザー判断)
 OUT = ROOT / "cad/model_k/bb_lengths.csv"
 MOUTHPIECE_OUT = 46.0  # model202611 と同じ
 PORT_IN, PORT_LEN = 6.4 * math.sqrt(2), 12.8
@@ -33,11 +33,6 @@ PORT_IN, PORT_LEN = 6.4 * math.sqrt(2), 12.8
 
 def through(a, b):
     return (a - PORT_IN) + PORT_LEN + (b - PORT_IN)
-
-
-def dahlia_total():
-    with open(DAHLIA_CSV, encoding="utf-8") as f:
-        return float(list(csv.DictReader(f))[-1]["cumulative_mm"])
 
 
 def u_length(a, b, d):
@@ -75,8 +70,8 @@ def parts():
 
 
 def mouthpipe_target():
-    """全長を Dahlia に合わせるための吹込管の芯線の長さ。"""
-    return dahlia_total() - MOUTHPIECE_OUT - sum(p[2] for p in parts())
+    """全長を BB_TARGET に合わせるための吹込管の芯線の長さ。"""
+    return BB_TARGET - MOUTHPIECE_OUT - sum(p[2] for p in parts())
 
 
 def main():
@@ -92,7 +87,7 @@ def main():
             t += v
             w.writerow([i, n, f"{v:.3f}", f"{t:.3f}", note])
             print(f"{i:18s} {v:9.3f} {t:9.3f}  {n}")
-    print(f"全長 {t:.3f}(Dahlia {dahlia_total():.3f}、差 {t - dahlia_total():+.3f})、吹込管の目標 {target:.3f}")
+    print(f"全長 {t:.3f}(目標 {BB_TARGET:.3f}、差 {t - BB_TARGET:+.3f})、吹込管の目標 {target:.3f}")
 
 
 if __name__ == "__main__":
