@@ -17,7 +17,7 @@
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 レバーを押し切った F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
     uv run python cad/model_k/ocp/model_k.py --open-f  # 第 4 の連絡棒を反対側の腕につなぐ(静止が F 管)。押し切りは --press4 も付ける
-    uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)。--bb3-pull も同じ
+    uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)。--bb3-pull、--bb1-pull なども同じ
     uv run python cad/model_k/ocp/model_k.py --valves  # 植込まわりだけ
 """
 
@@ -207,6 +207,22 @@ def f3_slide():
     return {**out, "bow": k_f3bow.bow()}
 
 
+@part("k_slides12")
+def slides12():
+    """{抜差: {名前: 形}}: 第 1・第 2 の B♭・F 抜差。形は model202611 のまま、抜かずに奥まで差し込んだ位置(外管のほかを抜き量だけ +Y へ。第 3 と同じ)。"""
+    import valve1_bb1_slide as B1
+    import valve1_f1_slide as F1
+    import valve2_bb2_slide as B2
+    import valve2_f2_slide as F2
+    from build123d import Pos
+
+    b1, b2, f1 = B1.build(), B2.build(), F1.build()
+    d = {"bb1": (b1[0], b1[4]), "bb2": (b2[0], B2.D_TUNED), "f1": (f1[0], f1[2]["d"]), "f2": (F2.build()[0], F2.D_NOMINAL)}
+    return {k: {n: sh if n.startswith("outer") else Pos(0, y, 0) * sh for n, sh in parts.items()} for k, (parts, y) in d.items()}
+
+
+PULL_OUT_12 = {"bb1": 72.0, "f1": 72.0, "bb2": 44.0, "f2": 44.0}  # 抜き取る量(中管の先端が外管の端から 10 離れるまで)
+
 F3_PULL_OUT = 72.0  # 奥まで差し込んだ位置から、中管の先端が外管の端から 10 離れるまで(y −18.5 → −90.5。外管の端は −80.5)
 
 
@@ -225,7 +241,7 @@ def tubes():
     from build123d import Pos
 
     out = [("bb_u1", T.bb_u1()), ("bb_s1", T.bb_s1()), ("bb_u2", T.bb_u2())]
-    for name, parts, full in (("bb3", bb3_slide(), BB3_PULL_OUT), ("f3", f3_slide(), F3_PULL_OUT)):
+    for name, parts, full in (("bb3", bb3_slide(), BB3_PULL_OUT), ("f3", f3_slide(), F3_PULL_OUT), *((k, v, PULL_OUT_12[k]) for k, v in slides12().items())):
         d = pull(name, full)
         out += [(f"{name}_{n}", sh if n.startswith(("outer", "dummy")) else Pos(0, -d, 0) * sh) for n, sh in parts.items()]
     return out
