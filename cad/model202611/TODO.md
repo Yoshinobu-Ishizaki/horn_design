@@ -58,8 +58,8 @@ Bb 側はタグ `model202611-bb-side-completed`(2026-11-25、5e25e6f)で一区�
   - [x] 形の案(2026-12-25): `body_assy/f_slide/ocp/f_loop.py`。U 字管 3 つのループで F 管 3695.100。
   - [x] 設計: F 迂回路を 327.6 伸ばす(全長 3695.1)。2026-12-25 にユーザーが `f_loop.py` の形を確認し、コミットした(9e9921d)。
   - 残り(ブランチ `dahlia_f_length`、この順に進める):
-    - [ ] 1. `f_loop.py` を組立の連鎖(f_slide_inner・f_route・f_route_r・main_slide_fit、桂)へつなぐ。今は保存した全体の形に重ねて表示しているだけ。
-    - [ ] 2. 外した支柱 4 組(`f_brace_branch1`・`f_brace_mouthpipe`・`f_brace_routes`・`brace_ms2_f1`)を新しい管の位置に付け直す。残した `f_brace_route_bell`・`f_brace_route_r_bell` と新しいループの隙間は未測定。
+    - [x] 1. `f_loop.py` を組立の連鎖(f_slide_inner・f_route・f_route_r・main_slide_fit、桂)へつなぐ。→ 2026-12-25。あわせて U1・U2 をピッチ 50、3 本の直線をベル平面の上に(`f_slide/worklog.md` #62)。
+    - [x] 2. 支柱 4 組。→ 2026-12-25、相手を変えて付け直し(f_brace_mouthpipe・f_brace_loop_branch1・f_brace_slide_loop・f_brace_tube1_branch1、`f_slide/worklog.md` #63)。新しいループの U 字管とまわりの部品の隙間は未測定。
     - [ ] 3. B♭ 管・F 管の全長と f′ を測り直し、README を更新する。12-13 に U 字管の曲線が変わり、B♭ は 2754.0 → 約 2758.6、f′ は約 +7〜8 セントの見込み(目標 +10〜15 を少し外れる)。
     - [ ] 4. main にマージし、model_k に取り込む(model_k の `TODO.md` が衝突したら main 側を採る)。
 - model_horner・model_a103・model_k は実際の流路で数えていて、この誤りはない。見つけた経緯は model_k ブランチの `cad/model_k/worklog.md` の #77・#78。

@@ -229,7 +229,7 @@ def hook(M, branch, others):
 
     branch, p0, n0, c0 = MPL.hook(M, branch, others)
     bell = dict(others)["bell03_bell_wall"]
-    d = dict(zip(n0, p0))
+    d = {k: x for k, x in zip(n0, p0) if k in STAY_INPUTS}  # ラムダが閉じ込める値もキーに入るので、使う部品だけにする(F の経路を変えても作り直さない。2026-12-25)
     key = [np.round(np.asarray(M, float), 9).tolist()] + [fingerprint(x) for x in [bell] + [d[k] for k in STAY_INPUTS]] + [checks_enabled()]
     built = []
     stay, path = cached("mouthpipe_stay_step", key, __file__, lambda: built.append(1) or build(M, d, bell))

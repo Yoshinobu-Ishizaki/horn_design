@@ -77,6 +77,7 @@ def hook(M, branch, others):
 
     branch, p0, n0, c0 = FS.hook(M, branch, others)
     d = dict(list(others) + list(zip(n0, p0)))
+    bell_wall = d["bell03_bell_wall"]  # 下のラムダは d でなくこれを使う(d だと全部品がキャッシュのキーに入る。2026-12-25)
     gap, x_end, br_st = arg("--gap", GAP), arg("--x-end", X_END), arg("--br-st", BR_ST)
 
     # 中管側: 中管 1 の軸(y・z は外形の中心)、-X の端面の x - gap から x_end まで
@@ -123,7 +124,7 @@ def hook(M, branch, others):
     w_xy1 = arg("--w-xy1", W_XY1)
     cp, info = memo_join("f_route_join1", (S1, t0, np.zeros(3), B, t1, K, b1_clear, bell_clear) + ((w_xy1,) if w_xy1 else ()),
                          lambda: g2_join(S1, t0, np.zeros(3), B, t1, K, w_xy=w_xy1, obstacles=[(surface_tree(branch, S1, B), b1_clear + 0.1),
-                                                                                   (dense_tree(d["bell03_bell_wall"], S1, B), bell_clear + BELL_PAD, BELL_W)]))
+                                                                                   (dense_tree(bell_wall, S1, B), bell_clear + BELL_PAD, BELL_W)]))
     e_j = Edge.make_bezier(*[Vector(*q) for q in cp])
     Bj, tj, Kj = frame(e_j, 1.0)
     A0, ta, Ka = frame(e_j, 0.0)
@@ -142,7 +143,7 @@ def hook(M, branch, others):
     C, tc, Kc = frame(e_mid, 1.0)
     w_xy = arg("--w-xy", W_XY)
     cp2, info2 = memo_join("f_route_join2", (C, tc, Kc, E1, -u, w_xy, bell_clear),
-                           lambda: g2_join(C, tc, Kc, E1, -u, np.zeros(3), w_xy=w_xy, obstacles=[(dense_tree(d["bell03_bell_wall"], C, E1), bell_clear + BELL_PAD, BELL_W)]))
+                           lambda: g2_join(C, tc, Kc, E1, -u, np.zeros(3), w_xy=w_xy, obstacles=[(dense_tree(bell_wall, C, E1), bell_clear + BELL_PAD, BELL_W)]))
     e_j2 = Edge.make_bezier(*[Vector(*q) for q in cp2])
     C2, tc2, Kc2 = frame(e_j2, 0.0)
     D2, td2, Kd2 = frame(e_j2, 1.0)
