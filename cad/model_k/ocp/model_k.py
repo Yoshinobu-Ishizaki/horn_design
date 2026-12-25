@@ -16,6 +16,7 @@
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
     uv run python cad/model_k/ocp/model_k.py --f       # 第 4 レバーを押し切った F 管の状態で(既定は基本姿勢 = B♭ 管の状態)
+    uv run python cad/model_k/ocp/model_k.py --open-f  # 第 4 の連絡棒を反対側の腕につなぐ(静止が F 管)。押し切りは --press4 も付ける
     uv run python cad/model_k/ocp/model_k.py --f3-pull # F 第 3 抜差を抜き取った位置で(--f3-pull=30 で 30 抜いた位置)。--bb3-pull も同じ
     uv run python cad/model_k/ocp/model_k.py --valves  # 植込まわりだけ
 """
@@ -150,12 +151,12 @@ def valves():
 V4_ROTOR_BASE = 90.0  # 基本姿勢: k_rotor4 の向き(F 管の状態)から反時計回り(+Z から見て)に 90° = B♭ 管の状態(2026-12-23 ユーザー指示)
 
 
-def rotor4(f=False):
-    """[(名前, 形)]: 第 4 ローター。既定は基本姿勢(B♭ 管)、f: F 管の状態。"""
+def rotor4(angle=0.0):
+    """[(名前, 形)]: 第 4 ローター。既定は基本姿勢(B♭ 管)。angle: そこから回す角度(−90 で F 管)。"""
     from build123d import Pos, Rot
     from k_rotor4 import rotor4 as make
 
-    return [("valve4_rotor", Pos(V4_X, V4_Y, 0) * Rot(0, 0, 0.0 if f else V4_ROTOR_BASE) * make())]
+    return [("valve4_rotor", Pos(V4_X, V4_Y, 0) * Rot(0, 0, V4_ROTOR_BASE + angle) * make())]
 
 
 def v4_y_exit(floor):
@@ -241,7 +242,8 @@ def main():
     import k_levers
     import k_mouthpipe
 
-    items = valves() + rotor4("--f" in sys.argv) + tubes() + list(KF.valve_ferrules().items()) + k_levers.parts() + k_lever4.parts(k_lever4.TURN if "--f" in sys.argv else 0.0)
+    open_f, press4 = "--open-f" in sys.argv, 1.0 if {"--f", "--press4"} & set(sys.argv) else 0.0
+    items = valves() + rotor4(k_lever4.rotor_angle(press4, open_f)) + tubes() + list(KF.valve_ferrules().items()) + k_levers.parts() + k_lever4.parts(press4, open_f)
     if "--valves" not in sys.argv:
         items += bell() + k_body.body() + [("mouthpipe", k_mouthpipe.mouthpipe()), *KF.body_ferrules().items(), *KF.bell_ferrule().items()]
     show(*[s for _, s in items], names=[n for n, _ in items],

@@ -87,17 +87,24 @@ def levers():
     return out
 
 
+def revolver(opposite=False):
+    """回転子(軸が原点、第 2・3 植込の向き)。高さ +REVOLVER_EXTRA とザグリ込み。opposite: 足と反対の側にも腕(第 4 用)。"""
+    import revolver as RV
+    from build123d import Align, Cylinder, Pos
+
+    d, depth = REVOLVER_CBORE
+    rv = RV.revolver(opposite=opposite) - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return rv.solids()[0] if len(rv.solids()) == 1 else rv
+
+
 @part("k_rotors123")
 def rotors():
     """{名前: 形}: 第 1〜3 のローター・中ブタ・バルブキャップ・回転子・ストッパーゴム・ストッパー。"""
-    import revolver as RV
     import rotor_assy as RA
     import valve_row as VR
-    from build123d import Align, Cylinder, Plane, Pos
+    from build123d import Plane, Pos
 
-    d, depth = REVOLVER_CBORE
-    rv = RV.revolver() - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    rv = rv.solids()[0] if len(rv.solids()) == 1 else rv
+    rv = revolver()
     out = {n: sh for n, sh, _ in RA.parts(list(VALVES)) if not n.endswith("_revolver")}
     return {**out, **{f"{v}_revolver": Pos(VR.VALVES[v], 0, 0) * (rv.mirror(Plane.YZ) if v in RA.MIRRORED else rv) for v in VALVES}}
 

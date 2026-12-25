@@ -7,7 +7,9 @@
   → 玉の下の短い直線。洋白 φ5 の丸棒(しなりを減らすため。2026-12-26 ユーザー指示、前は φ4)。S 字は Z から END_Z まで上がりながら +Y へ寄る(2026-12-26 ユーザー指示「見た目としなりの改善のため、X 方向の長い部分を S 字に」。
   前はまっすぐ延ばして真上へ 32 立ち上げていた)。玉は、丸棒の先に立てた φ5 の突起に載せる。
 - 指板は model202611 の第 4 レバーと同じ形(lever4.finger_plate)。中央 PLATE_C は、第 1 レバーの指板から見て model202611 とほぼ同じ所。
-- 回転子・ストッパー・キャップは第 2・3 植込と同じ形・同じ向きで、第 4 の軸へ平行移動する。ローターは k_rotor4(軸のカットを同じ向きにそろえてある)。
+- ストッパー・キャップは第 2・3 植込と同じ形・同じ向きで、第 4 の軸へ平行移動する。回転子は、反対側にも腕を出す(長い足は片方だけ。2026-12-26 ユーザー指示)。
+  反対側の腕に連絡棒をつなぐとオープン F: 静止が F 管、押すと回転子が反時計回りに回って B♭ 管。玉の x が第 4 の軸の x なので、2 つの腕は左右対称で連絡棒の長さが同じ。
+ ローターは k_rotor4(軸のカットを同じ向きにそろえてある)。
 - ホルダは、第 1 植込のケースの胴から +Y へ、45° と 135° の枝管の間に直接立てる(2026-12-26 ユーザー指示)。足 2 枚は枝管のない高さ
   (1 階と 2 階の枝管の間、2 階の枝管とフランジの間)に置く。底の板も幅 8 のままケースに付け、2 階の枝管に当たる所は Y 方向に見た円弧で切り欠く(同日)。
 """
@@ -38,14 +40,14 @@ NOTCH_R, NOTCH_X = 5.5, 2.6  # 枝管を逃がす切り欠きの R と、いち�
 CASE_R = 13.0  # ケースの胴の外半径
 
 
-def ball_a():
-    """回転子側の玉の中心(静止)。第 2・3 植込と同じ、軸から見て (+X, +Y) の 45°。"""
+def ball_a(open_f=False):
+    """回転子側の玉の中心(静止)。第 2・3 植込と同じ、軸から見て (+X, +Y) の 45°。open_f: 反対側の腕で、(−X, +Y) の 45°。"""
     import bearing as BR
     import model_k as K
     import revolver as RV
 
     f = RV.FOOT_DIST / math.sqrt(2)
-    return np.array([K.V4_X + f, K.V4_Y + f, RV.Z1 + RV.PIN_RAISE + BR.BALL_H])
+    return np.array([K.V4_X + (-f if open_f else f), K.V4_Y + f, RV.Z1 + RV.PIN_RAISE + BR.BALL_H])
 
 
 def ball_b():
@@ -127,12 +129,13 @@ def holder():
 
 @part("k_rotor_parts4")
 def valve_parts():
-    """{名前: 形}: 第 4 の中ブタ・バルブキャップ・ストッパーゴム・ストッパー・回転子(静止)。第 2 植込の部品の平行移動。"""
+    """{名前: 形}: 第 4 の中ブタ・バルブキャップ・ストッパーゴム・ストッパー・回転子(足が +X・+Y の側 = B♭ 管)。回転子のほかは第 2 植込の部品の平行移動。"""
     import model_k as K
     from build123d import Pos
 
     m = Pos(K.V4_X, K.V4_Y, 0)  # 第 2 植込は原点
-    return {n.replace("valve2", "valve4"): m * sh for n, sh in KL.rotors().items() if n.startswith("valve2_") and n != "valve2_rotor"}
+    out = {n.replace("valve2", "valve4"): m * sh for n, sh in KL.rotors().items() if n.startswith("valve2_") and n not in ("valve2_rotor", "valve2_revolver")}
+    return {**out, "valve4_revolver": m * KL.revolver(opposite=True)}
 
 
 def _rot(p, c, deg):
@@ -141,28 +144,34 @@ def _rot(p, c, deg):
     return np.array([c[0] + d[0] * math.cos(a) - d[1] * math.sin(a), c[1] + d[0] * math.sin(a) + d[1] * math.cos(a), p[2]])
 
 
-def lever_turn(turn):
-    """回転子を turn 度回したときの、レバーの回転角(度)。連絡棒の長さが変わらない角。"""
+def lever_turn(turn, open_f=False):
+    """回転子を静止から turn 度回したときの、レバーの回転角(度)。連絡棒の長さが変わらない角。"""
     import model_k as K
     from scipy.optimize import brentq
 
-    a0, b0 = ball_a(), ball_b()
+    a0, b0 = ball_a(open_f), ball_b()
     a, n = _rot(a0, (K.V4_X, K.V4_Y), turn), np.linalg.norm(b0 - a0)
     return 0.0 if turn == 0 else brentq(lambda t: np.linalg.norm(_rot(b0, PIVOT, t) - a) - n, 0.0, 20.0)
 
 
-def parts(turn=0.0):
-    """[(名前, 形)]: 第 4 のローター以外の動く部品と、鍵管・ストッパーなど。turn: 回転子の回転(静止 0、押し切り TURN)。"""
+def rotor_angle(press=0.0, open_f=False):
+    """ローター・回転子の、B♭ 管の姿勢からの角度(度)。press: 押し込みの割合 0〜1。"""
+    return TURN * (1.0 - press if open_f else press)
+
+
+def parts(press=0.0, open_f=False):
+    """[(名前, 形)]: 第 4 のローター以外の動く部品と、鍵管・ストッパーなど。press: 押し込みの割合 0〜1。open_f: 連絡棒を反対側の腕につなぐ。"""
     import bearing as BR
     import bearing_on_valve2 as BV
     import model_k as K
     from build123d import Axis, Pos
 
-    th = lever_turn(turn)
-    a, b = _rot(ball_a(), (K.V4_X, K.V4_Y), turn), _rot(ball_b(), PIVOT, th)
+    turn, rv = (-TURN if open_f else TURN) * press, rotor_angle(press, open_f)
+    th = lever_turn(turn, open_f)
+    a, b = _rot(ball_a(open_f), (K.V4_X, K.V4_Y), turn), _rot(ball_b(), PIVOT, th)
     ax4, axp = Axis((K.V4_X, K.V4_Y, 0), (0, 0, 1)), Axis((*PIVOT, 0), (0, 0, 1))
-    out = {n: sh.rotate(ax4, turn) if turn and n == "valve4_revolver" else sh for n, sh in valve_parts().items()}
-    out.update({n: sh.rotate(axp, th) if turn and "key" not in n else sh for n, sh in lever().items()})
+    out = {n: sh.rotate(ax4, rv) if rv and n == "valve4_revolver" else sh for n, sh in valve_parts().items()}
+    out.update({n: sh.rotate(axp, th) if th and "key" not in n else sh for n, sh in lever().items()})
     la, lb = Pos(*map(float, a)), Pos(*map(float, b))
     oa, ob, rod = BV._link_shapes(la, lb)
     return [("lever4_holder", holder()), *out.items(), ("valve4_lever_bearing_ball", la * BR.bearing()), ("valve4_lever_bearing_outer", oa),
