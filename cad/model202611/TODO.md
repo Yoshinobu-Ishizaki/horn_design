@@ -62,5 +62,5 @@ Bb 側はタグ `model202611-bb-side-completed`(2026-11-25、5e25e6f)で一区�
     - [x] 2. 支柱 4 組。→ 2026-12-25、相手を変えて付け直し(f_brace_mouthpipe・f_brace_loop_branch1・f_brace_slide_loop・f_brace_tube1_branch1、`f_slide/worklog.md` #63)。新しいループの U 字管とまわりの部品の隙間は未測定。
     - [x] 3. B♭ 管・F 管の全長と f′ を測り直し、README を更新する。→ 2026-12-25: B♭ 2758.584・f′ +7.7、F 3695.100・f′ +20.1(F − B♭ +12.4)。
     - [x] 3b. B♭ の f′ +7.7 は目標 +10〜15 より低い。→ 許容(2026-12-25 ユーザー判断)。
-    - [ ] 4. main にマージし、model_k に取り込む(model_k の `TODO.md` が衝突したら main 側を採る)。
+    - [x] 4. main にマージし、model_k に取り込む(model_k の `TODO.md` が衝突したら main 側を採る)。 → 2026-12-25 済(PR #4)。
 - model_horner・model_a103・model_k は実際の流路で数えていて、この誤りはない。見つけた経緯は model_k ブランチの `cad/model_k/worklog.md` の #77・#78。
