@@ -11,6 +11,7 @@
 - ベル: bell03。Z 軸まわりの回転は 15°(make_centerline.ASSEMBLY_ROT_Z)。
   曲げ内側の円の中心は BELL_CENTER、傾き(TILT_DEG)は model202611 と同じ値で仮。1番管は k_branch1。
 - 管の継ぎ目の桂: k_ferrules。
+- 第 1〜3 レバー(支持台・ホルダ・ローターまわり・連絡棒も): k_levers。
 - 管体組立の管: 主管抜差・F 管抜差は k_slides、吹込管は k_mouthpipe、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
@@ -236,13 +237,14 @@ def main():
 
     import k_body
     import k_ferrules as KF
+    import k_levers
     import k_mouthpipe
 
-    items = valves() + rotor4("--f" in sys.argv) + tubes() + list(KF.valve_ferrules().items())
+    items = valves() + rotor4("--f" in sys.argv) + tubes() + list(KF.valve_ferrules().items()) + k_levers.parts()
     if "--valves" not in sys.argv:
         items += bell() + k_body.body() + [("mouthpipe", k_mouthpipe.mouthpipe()), *KF.body_ferrules().items(), *KF.bell_ferrule().items()]
     show(*[s for _, s in items], names=[n for n, _ in items],
-         colors=["#4080d0" if n == "valve4_rotor" else "#c8c8d0" if "ferrule" in n else "#d8b860" for n, _ in items],
+         colors=["#4080d0" if n.endswith("_rotor") else "#c8c8d0" if "ferrule" in n else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
 
 
