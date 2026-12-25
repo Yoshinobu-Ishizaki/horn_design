@@ -413,6 +413,7 @@ F1_BACK = (-68.5, 51.0)  # 2 つの U 字管の間の、−X へ戻る直線の 
 F1_U1_PITCH = 43.639  # U 字管 1 のピッチ。+X へ走る直線が y = −110 になる値(2026-12-25 ユーザー指示の A 案)
 F1_U1_X = 54.766  # U 字管 1 の曲がり始めの x。F 管の全長が tools/f_length.py の目標になるように決める
 F1_U2_X = -13.0  # U 字管 2 の曲がり始めの x。吹込管の下をくぐれる位置(隙間は芯線での計算で約 1.5)
+F1_J1_X = 5.0  # F 管 1 と J 字管 1 の継ぎ目(桂の中央)の x。+X へ走る直線の上(2026-12-26 ユーザー指示)
 
 
 def f1_line():
@@ -514,26 +515,39 @@ def f1_tail():
 
 @part("k_f_tube_1")
 def f_tube_1():
-    """第 1 の口 → 円 → 1番管に沿う → 折り返し → +X へ走る直線 → U 字管 1 の手前。直線・曲線(1 本のスプライン)・直線。"""
+    """第 1 の口 → 円 → 1番管に沿う → +X へ走る直線の途中(x = F1_J1_X)。直線・曲線(1 本のスプライン)・直線。"""
     from build123d import Edge, Vector
 
     c = f1_tail()["curve"]
     q = [Vector(*v) for v in [*f1_head()["pts"][::-4], *f1_guide()[4::4], *c[4:-3:4], c[-1]]]
     e = Edge.make_spline(q, tangents=[Vector(1, 0, 0), Vector(1, 0, 0)], scale=False)
-    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*f1_straights()[0][1]))])
+    return R.sweep([Edge.make_line(Vector(*V1_F_EXIT), q[0]), e, Edge.make_line(q[-1], Vector(*f1_joints()[0]))])
+
+
+def f1_joints():
+    """F 管 1 の継ぎ目の中心 2 つ: F 管 1 と J 字管 1、J 字管 1 と 2。管軸はどちらも X。
+    2 つ目の x は、外管 1 に入る直線の終わりと同じにして、J 字管 2 を足の長さがそろった U 字にする(2026-12-26 ユーザー指示)。"""
+    st = f1_straights()
+    out = []
+    for x, (a, b) in zip((F1_J1_X, st[2][1][0]), st[:2]):
+        assert min(a[0], b[0]) < x < max(a[0], b[0]), (x, a, b)  # 直線の上
+        out.append((x, a[1], a[2]))
+    return out
 
 
 @part("k_f1_j_tubes")
 def f1_j_tubes():
-    """{名前: 形}: U 字管(両端の直線 5 込み)とその先の直線を 1 本にした J 字管 2 本(2026-12-25 ユーザー指示)。
-    1: U 字管 1 + −X へ戻る直線、2: U 字管 2 + 外管 1 に入る直線。"""
+    """{名前: 形}: U 字管(両端の直線 5 込み)とその前後の直線を 1 本にした J 字管 2 本(2026-12-25 ユーザー指示)。
+    1: 継ぎ目 1 → U 字管 1 → 継ぎ目 2、2: 継ぎ目 2 → U 字管 2 → 外管 1。"""
     from build123d import Compound, Edge, Vector
     from ubows import u_bow
 
+    (j1, j2), st = f1_joints(), f1_straights()
     out = {}
-    for i, (u, (a, b)) in enumerate(zip(f1_us(), f1_straights()[1:]), start=1):
+    for i, (u, ends) in enumerate(zip(f1_us(), (((j1, st[0][1]), (st[1][0], j2)), ((j2, st[1][1]), st[2]))), start=1):
         pl, pitch = u_plane(u)
-        out[f"f_tube_1_j{i}"] = Compound(children=[pl.from_local_coords(u_bow(pitch)[0]), R.sweep([Edge.make_line(Vector(*a), Vector(*b))])])
+        lines = [R.sweep([Edge.make_line(Vector(*a), Vector(*b))]) for a, b in ends]
+        out[f"f_tube_1_j{i}"] = Compound(children=[lines[0], pl.from_local_coords(u_bow(pitch)[0]), lines[1]])
     return out
 
 

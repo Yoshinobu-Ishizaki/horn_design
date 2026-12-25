@@ -4,7 +4,7 @@
 - ベルと 1番管の継ぎ目は、model202611 の ferrule_bell_branch1(L14、テーパー)をこのモデルのベルの置き方で置く(horner と同じ)。
 - ここに無い桂: 第 3・第 4 の間(model_k.v34_ferrules)、1番管と第 4(k_branch1.end_ferrule)、抜差(k_slides、第 3 抜差)。
 - 抜差の中管の手前の管の端(主管補助管・吹込管・F 管 1・2)は外管が 4 かぶるので、桂は付けない。
-- F 管 1 の U 字管 1・2 は、その先の直線と 1 本の J 字管なので、桂は J 字管 1 の手前と、J 字管 1・2 の間の 2 個(2026-12-25 ユーザー指示)。
+- F 管 1 の U 字管 1・2 は、前後の直線と 1 本の J 字管なので、桂は J 字管 1 の手前と、J 字管 1・2 の間の 2 個(2026-12-25 ユーザー指示)。
 """
 
 from __future__ import annotations
@@ -43,9 +43,9 @@ def body_joints():
     import k_body as KB
     import model_k as K
 
-    st = KB.f1_straights()
+    j1, j2 = KB.f1_joints()
     return {"v4_main_aux": K.v4_y_exit("F2"), "v4_f_tube_2": ((K.V4_X - K.V4_TUBE_END, K.V4_Y, K.FLOORS["F2"]), X), "v1_f_tube_1": (KB.V1_F_EXIT, X),
-            "f1_j1": (st[0][1], X), "f1_j1_j2": (st[1][1], X)}
+            "f1_j1": (j1, X), "f1_j1_j2": (j2, X)}
 
 
 def place(joints):
