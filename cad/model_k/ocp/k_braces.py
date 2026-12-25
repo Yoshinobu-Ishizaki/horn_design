@@ -2,7 +2,8 @@
 
 - brace_j1_bb1: F 管 1 の J 字管 1・2 の継ぎ目の桂(x 25)と、真下の B♭ 第 1 抜差の左の外管。
 - brace_bb_u1_bb1: B♭ の戻りの U 字管の桂 ferrule_bb_u1_s1(x 45)と B♭ 第 1 抜差の右の外管の背合わせ(芯なし)。
-- brace_main_aux_bb: 主管補助管(中管 1 の手前の直線)と、B♭ の戻りの直管 bb_s1。x 10。
+- brace_main_aux_bb: 主管補助管(中管 1 の手前の直線)と、B♭ の戻りの直管 bb_s1。x 35。
+- brace_f_slide_j1: F 管抜差の外管 1 と、その下の J 字管 1 の直管。x 35。
 - brace_mouthpipe_f_slide: 吹込管と F 管抜差の外管 1。x 25。
 - brace_f_slide_branch1: F 管抜差の外管 2 と 1番管。x は、平面 x の中の芯(上から見て Y と平行)が 1番管の軸にも直交する所(f_slide_branch1_x)。
 - brace_f_tube_1_branch1: F 管 1 がベル平面の中で 1番管に沿う所と 1番管の背合わせ(芯なし)。x −5。
@@ -24,7 +25,7 @@ from shape_cache import memo, part  # noqa: E402
 
 R_OUTER = 6.8  # 外管の外半径(管の部分)
 R_TUBE = 6.4
-AUX_X, MOUTHPIPE_X, F1_BRANCH1_X = 10.0, 25.0, -5.0
+AUX_X, MOUTHPIPE_X, F1_BRANCH1_X, F_SLIDE_J1_X = 35.0, 25.0, -5.0, 35.0
 
 
 def report(i):
@@ -62,6 +63,21 @@ def main_aux_bb():
     x = np.array([1.0, 0.0, 0.0])
     a, b = ((AUX_X, *p[1:]) for p in (KS.tube_end("main_slide", 1)[0], KT.bb_u1_end()))
     ps, i = FB.brace_between("brace_main_aux_bb", np.array(a), x, R_TUBE, np.array(b), x, R_TUBE, FB.T_SEAT, AUX_X)
+    report(i)
+    return dict(ps)
+
+
+@part("k_brace_f_slide_j1")
+def f_slide_j1():
+    """F 管抜差の外管 1 と、その下を通る J 字管 1 の直管(どちらも軸 X)。"""
+    import f_slide_braces as FB
+    import k_body as KB
+    import k_slides as KS
+    import numpy as np
+
+    x = np.array([1.0, 0.0, 0.0])
+    a, b = ((F_SLIDE_J1_X, *p[1:]) for p in (KS.tube_end("f_slide", 1)[0], KB.f1_joints()[0]))
+    ps, i = FB.brace_between("brace_f_slide_j1", np.array(a), x, R_OUTER, np.array(b), x, R_TUBE, FB.T_SEAT, F_SLIDE_J1_X)
     report(i)
     return dict(ps)
 
@@ -122,7 +138,7 @@ def parts(shapes):
     import k_body as KB
 
     pts = [[round(float(v), 6) for v in p] for p in KB.f1_along() if abs(p[0] - F1_BRANCH1_X) < 15]
-    out = [j1_bb1(), main_aux_bb(), bb_u1_bb1(shapes["ferrule_bb_u1_s1"], shapes["bb1_outer_tube_R"]),
+    out = [j1_bb1(), main_aux_bb(), f_slide_j1(), bb_u1_bb1(shapes["ferrule_bb_u1_s1"], shapes["bb1_outer_tube_R"]),
            plane_x("brace_mouthpipe_f_slide", shapes["f_slide_outer_tube_1"], shapes["mouthpipe"], MOUTHPIPE_X),
            plane_x("brace_f_slide_branch1", shapes["f_slide_outer_tube_2"], shapes["branch1_wall"], f_slide_branch1_x()), f1_branch1(shapes["branch1_wall"], pts)]
     return [x for d in out for x in d.items()]
