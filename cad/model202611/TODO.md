@@ -60,6 +60,7 @@ Bb 側はタグ `model202611-bb-side-completed`(2026-11-25、5e25e6f)で一区�
   - 残り(ブランチ `dahlia_f_length`、この順に進める):
     - [x] 1. `f_loop.py` を組立の連鎖(f_slide_inner・f_route・f_route_r・main_slide_fit、桂)へつなぐ。→ 2026-12-25。あわせて U1・U2 をピッチ 50、3 本の直線をベル平面の上に(`f_slide/worklog.md` #62)。
     - [x] 2. 支柱 4 組。→ 2026-12-25、相手を変えて付け直し(f_brace_mouthpipe・f_brace_loop_branch1・f_brace_slide_loop・f_brace_tube1_branch1、`f_slide/worklog.md` #63)。新しいループの U 字管とまわりの部品の隙間は未測定。
-    - [ ] 3. B♭ 管・F 管の全長と f′ を測り直し、README を更新する。12-13 に U 字管の曲線が変わり、B♭ は 2754.0 → 約 2758.6、f′ は約 +7〜8 セントの見込み(目標 +10〜15 を少し外れる)。
+    - [x] 3. B♭ 管・F 管の全長と f′ を測り直し、README を更新する。→ 2026-12-25: B♭ 2758.584・f′ +7.7、F 3695.100・f′ +20.1(F − B♭ +12.4)。
+    - [ ] 3b. B♭ の f′ +7.7 が目標 +10〜15 より低い。直すなら全長を約 4.3 短くする(+10)。許容するかはユーザーが決める。
     - [ ] 4. main にマージし、model_k に取り込む(model_k の `TODO.md` が衝突したら main 側を採る)。
 - model_horner・model_a103・model_k は実際の流路で数えていて、この誤りはない。見つけた経緯は model_k ブランチの `cad/model_k/worklog.md` の #77・#78。
