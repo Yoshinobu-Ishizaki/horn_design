@@ -2,6 +2,8 @@
 
 model202611(Dahlia)の部品の作り方を、このモデルのベルの置き方(model_k.bell_matrix)・1番管・吹込管(k_mouthpipe.wire)に当てる(horner と同じ)。
 - ベルの補強板(bell_body_plate)、ベルスクリューの上の支柱座と 1番管への支柱(bell_stay_seat)、小指掛け(finger_hook_on_assy)。
+- F 管 1・2 とベルの支柱(2026-12-26 ユーザー指示「y = −50 ぐらい、どちらも表面に直交するように」): F 管 1 は y −50 でベルの細い側と背合わせの座
+  (間 1.55、芯なし)。F 管 2 は y −50 だと芯が 6° 傾くので、芯が両方の面に直交する y −72(間 4.86、座と芯)。
 - 吹込管の補強管 100・吹込桂(mouthpipe_sleeve の寸法)、補強座(mouthpipe_plate の作り)、ベルとの支柱(mouthpipe_stay)。
 """
 
@@ -124,8 +126,85 @@ def mouthpipe_stay(bell, tube, sleeve_, receiver):
     return MPS.build(matrix(), p, bell)[0]
 
 
+F1_BRACE_Y = -50.0
+F2_BRACE_Y = (-85.0, -60.0)  # この間で、芯線の点とベルの外面の最近点を結ぶ線が、芯線に直交する所
+
+
+@part("k_f1_bell_brace")
+def f1_bell_brace(bell, pts):
+    """{名前: 形}: F 管 1 とベルの細い側の背合わせ支柱。pts: F 管 1 の芯線の、F1_BRACE_Y の前後の点。
+    ベルの側も、その場の円筒(最近点を通る母線の向き、半径はその場の断面から)に巻く。細いので面への貼り付け(wrap)では座ができない。"""
+    import f_slide_braces as FB
+    import numpy as np
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Plane
+    from scipy.interpolate import CubicSpline
+
+    p = np.array(pts)
+    f = CubicSpline(np.arange(len(p)), p)
+    u = float(CubicSpline(np.arange(len(p)), p[:, 1] - F1_BRACE_Y).roots(extrapolate=False)[0])
+    c, t = f(u), f(u, 1) / np.linalg.norm(f(u, 1))
+    q, q1, q2 = (FB.foot_on_bell(c + d * t, bell) for d in (0.0, -FB.DX, FB.DX))
+    tb = (q2 - q1) / np.linalg.norm(q2 - q1)
+    n = (q - c) / np.linalg.norm(q - c)
+    rb = bell_radius(q, bell, tb, n)
+    gap = float(np.linalg.norm(q - c)) - 6.4
+    print(f"brace_f_tube_1_bell: C {c.round(2).tolist()}, Q {q.round(2).tolist()}, gap {gap:.3f}, bell r {rb:.3f}, "
+          f"{np.degrees(np.arccos(abs(n @ t))):.2f} / {np.degrees(np.arccos(abs(n @ tb))):.2f} deg to the axes")
+    out = {}
+    for k, o, ax, r, x in (("a", c, t, 6.4, n), ("b", q + rb * n, tb, rb, -n)):
+        x = x - (x @ ax) * ax
+        out[f"brace_f_tube_1_bell_seat_{k}"] = Plane(origin=tuple(o), x_dir=tuple(x), z_dir=tuple(ax)) * seat_on_cylinder(r, 0.0, 0.0, gap / 2)[0]
+    return out
+
+
+def bell_radius(q, bell, tb, n):
+    """ベルの細い側の、点 q での断面(tb に直交)の外半径: 断面の輪のうち q を通るものの、n の向きの差し渡しの半分。"""
+    import numpy as np
+    from build123d import Plane
+
+    sec = bell.intersect(Plane(origin=tuple(q), z_dir=tuple(tb)))
+    pts = np.array([tuple(e @ k) for e in sec.edges() for k in np.linspace(0, 1, 361)])
+    s = (pts - q) @ n
+    return float(s[np.linalg.norm(pts - q, axis=1) < 40].max() / 2)
+
+
+@part("k_f2_bell_brace")
+def f2_bell_brace(bell, pts):
+    """{名前: 形}: F 管 2 とベルの支柱(座 2 枚と芯)。pts: F 管 2 の芯線の、F2_BRACE_Y の間の点。"""
+    import f_slide_braces as FB
+    import numpy as np
+    from build123d import Line, Vector, Wire
+    from scipy.interpolate import CubicSpline
+    from scipy.optimize import brentq
+
+    f = CubicSpline(np.arange(len(pts)), np.array(pts))
+
+    def tilt(u):
+        n = FB.foot_on_bell(f(u), bell) - f(u)
+        return float(n @ f(u, 1))
+
+    u = brentq(tilt, 0, len(pts) - 1, xtol=1e-6)
+    c, t = f(u), f(u, 1) / np.linalg.norm(f(u, 1))
+    cl = Wire([Line(Vector(*(c - 0.05 * t)), Vector(*(c + 0.05 * t)))])
+    ps, i = FB.tube_bell_brace("brace_f_tube_2_bell", cl, 6.4, bell, edges="all")
+    print(f"brace_f_tube_2_bell: C {[round(v, 2) for v in i['C']]}, gap {i['gap']:.3f}, core {i['core_len']:.3f}, {i['perp']:.3f} deg to the tube, {i['bell_normal_angle']:.3f} deg to the bell normal")
+    return dict(ps)
+
+
+def f_tube_braces(bell):
+    """[(名前, 形)]: F 管 1・2 とベルの支柱。"""
+    import k_body as KB
+
+    def near(pts, a, b):
+        return [[round(float(v), 6) for v in p] for p in pts if a <= p[1] <= b]
+
+    p1 = near(KB.f1_guide(), F1_BRACE_Y - 8, F1_BRACE_Y + 8)
+    return [*f1_bell_brace(bell, p1).items(), *f2_bell_brace(bell, near(KB.f2_route()["pts"], *F2_BRACE_Y)).items()]
+
+
 def parts(shapes):
     """[(名前, 形)]。shapes: model_k.bell() と吹込管の {名前: 形}。"""
     bell, sl = shapes["bell03_bell_wall"], sleeve()
     return [("bell_body_plate", bell_plate(bell)), *bell_stay(bell, shapes["branch1_wall"], shapes["bellscrew"]).items(), *finger_hook(bell).items(), *sl.items(),
-            ("mouthpipe_plate", mouthpipe_plate()), ("mouthpipe_stay", mouthpipe_stay(bell, shapes["mouthpipe"], *sl.values()))]
+            ("mouthpipe_plate", mouthpipe_plate()), ("mouthpipe_stay", mouthpipe_stay(bell, shapes["mouthpipe"], *sl.values())), *f_tube_braces(bell)]
