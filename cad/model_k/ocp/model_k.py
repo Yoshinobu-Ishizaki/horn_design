@@ -14,6 +14,7 @@
 - 第 1〜3 レバー(支持台・ホルダ・ローターまわり・連絡棒も): k_levers。第 4 レバーと第 4 の回転子まわり: k_lever4。
 - 第 1〜3 抜差の支柱と第 2 の引手環: k_slide_fittings。
 - ベルの補強板・支柱座と 1番管への支柱・小指掛け、吹込管の補強管・吹込桂・補強座・ベルとの支柱: k_fittings。
+- 管どうしの支柱: k_braces。
 - 管体組立の管: 主管抜差・F 管抜差は k_slides、吹込管は k_mouthpipe、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
@@ -257,6 +258,7 @@ def main():
     from claude_cad.viewer import show
 
     import k_body
+    import k_braces
     import k_ferrules as KF
     import k_fittings
     import k_lever4
@@ -267,7 +269,7 @@ def main():
     items = valves() + rotor4(k_lever4.rotor_angle(press4, open_f)) + tubes() + list(KF.valve_ferrules().items()) + k_levers.parts() + k_lever4.parts(press4, open_f)
     if "--valves" not in sys.argv:
         items += bell() + k_body.body() + [("mouthpipe", k_mouthpipe.mouthpipe()), *KF.body_ferrules().items(), *KF.bell_ferrule().items()]
-        items += k_fittings.parts(dict(items))
+        items += k_fittings.parts(dict(items)) + k_braces.parts(dict(items))
     show(*[s for _, s in items], names=[n for n, _ in items],
          colors=["#4080d0" if n.endswith("_rotor") else "#c8c8d0" if "ferrule" in n else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
