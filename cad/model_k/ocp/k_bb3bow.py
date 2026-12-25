@@ -2,7 +2,7 @@
 
 model202611 の b3bow は、奥まで差し込むと左肩が 1番管に 6.1 食い込む。桂から桂までの芯線の長さを同じ 349.506 に保ち、
 F 第 3 の頭管 k_f3bow を縮小したような形にした(2026-12-24 ユーザー指示。先に作った、曲線部を下げて張り出しを細くした形は不採用)。
-曲率は、曲線部の弧長の 3 次 B スプライン 1 本で表す(両端の制御点は 0。直線と曲率までつながる)。制御点 CTRL は次の条件で解いた値:
+曲率は、一定の段 4 つを余弦でなだらかにつなぐ(両端は 0。直線と曲率までつながる。2026-12-26 から。前は B スプライン)。形は最初、次の条件で解いた:
 曲率 × 長さの分布を k_f3bow に近づける、内側の管を第 3 の −X 側の外管へ寄せる(隙間 4〜5。k_f3bow は約 5)、
 1番管・ベル・ベルスクリューに当たらない(抜き量 0〜62 の全部。中管を 10 短くしてムダ管を入れる前提)、自分どうし 3.55、
 曲率の変化はなだらかに。
@@ -10,6 +10,9 @@ F 第 3 の頭管 k_f3bow を縮小したような形にした(2026-12-24 ユー
 −X 側の直線に続く最初の曲げ(内側の U)を R17.5(b3bow と同じ)→ R15 に小さくした。空いた長さを、桂に刺さる直線部(14.5・14.5。b3bow は 7・14)と、
 外管への近さに回した。
 自分どうしが一番近い所は、内側の U の底(接線が X 方向)にそろえた。外側の曲線の底も同じ X にあり、支柱は Y 方向にまっすぐ立つ。
+2026-12-26 ユーザー指示「底の y を B♭ 第 1 の頭管とほとんど同じに(F の 1・3 に倣う)」「−X 側外管への膨らみは維持、もっと丸く(F 第 3 と相似に)」「自分どうしの最近接は底に」
+「+Y 側をもっと円に、全体の曲率を下げて変動を少なく」: 底の y −143.5(芯線。外面 −149.9 = B♭ 第 1)、直線 14.5 → 19.5、頂点の y −55 → −59、張り出しの x −111 → −114。
+内側と外側の U の底は同じ X で、間隔 3.6。
 1番管かベルの位置を変えたら、解き直しが要るかを確かめる。
 座標は b3bow と同じ局所(入口の脚 x = 0、出口の脚 x = 20、脚は −Y へ、継ぎ目 y = 0)。ワールドは x_w = −25 − x、y_w = Y_JOINT + y。
 """
@@ -24,39 +27,46 @@ from shape_cache import memo, part
 Z_BOW = 34.0
 PITCH = 20.0
 LENGTH = 349.50550016685213  # 桂から桂までの芯線の長さ(model202611 の trimmed_bow("b3bow") と同じ)
-LEGS = (14.47418708, 14.46844359)  # 継ぎ目から曲がり始めまでの直線(入口、出口)
-CTRL = [0.01199916, 0.03254415, 0.03300751, 0.02356494, 0.02330775, 0.02114515, 0.01808409, 0.01810572, 0.01878593, 0.02206058, 0.02917074, 0.04456603, 0.05399971, 0.05649185, 0.02348068, -0.03884171, -0.06788738, -0.06649749, -0.06202275, -0.02054015]  # 曲率の制御点(両端の 0 を除く)
+LEGS = (19.47418708, 19.46844359)  # 継ぎ目から曲がり始めまでの直線(入口、出口)。底の y が B♭ 第 1 の頭管とそろう長さ(2026-12-26 ユーザー指示。前は 14.5)
+K = (0.0304, 0.0189, 0.0438, -0.0617)  # 曲率の段: 手前の弧、左側、+Y 側の半周(R 22.8)、内側の U(R 16.2)
+STEPS = (7.9957, 23.5444, 38.2908, 66.7052, 43.0079, 52.9086, 17.9995, 9.8655)  # 移り変わりの長さと段の長さを交互に(0 → K1、K1、→ K2、K2、→ K3、K3、→ K4、最後の → 0)
 N = 2001
 
 
 @memo("k_bb3bow_curve")
 def curve():
-    """dict: s・k・xy(曲線部の弧長・曲率・点)。CTRL の丸めの分は、制御点を最小の量だけ動かして両端の位置と向きに合わせる。"""
+    """dict: s・k・xy(曲線部の弧長・曲率・点)。K・STEPS の丸めの分は、値を最小の量だけ動かして両端の位置と向きに合わせる。"""
     import numpy as np
-    from scipy.interpolate import BSpline
 
     a, b = LEGS
-    n = len(CTRL) + 2
     s = np.linspace(0.0, LENGTH - a - b, N)
-    knots = np.r_[[0.0] * 3, np.linspace(0, 1, n - 2), [1.0] * 3]
-    basis = BSpline.design_matrix(np.clip(np.linspace(0, 1, N), 0, 1 - 1e-12), knots, 3).toarray()[:, 1:-1]
+    scale = np.r_[np.full(4, 0.005), np.full(8, 5.0)]
 
     def cum(f):
         return np.r_[0.0, np.cumsum((f[1:] + f[:-1]) / 2 * s[1])]
 
-    def shape(c):
-        th = -math.pi / 2 + cum(basis @ c)
+    def step(s0, w):
+        return 0.5 - 0.5 * np.cos(math.pi * np.clip((s - s0) / w, 0, 1))
+
+    def kappa(v):
+        k = np.r_[0.0, v[:4]]
+        w, ln, last = v[4:11:2], np.r_[v[5:11:2], 0.0], v[11]
+        s0 = np.r_[0.0, np.cumsum(w + ln)[:-1]]
+        return sum((k[i + 1] - k[i]) * step(s0[i], w[i]) for i in range(4)) - k[4] * step(s[-1] - last, last)
+
+    def shape(v):
+        th = -math.pi / 2 + cum(kappa(v))
         return th, np.column_stack([cum(np.cos(th)), -a + cum(np.sin(th))])
 
-    def miss(c):
-        th, p = shape(c)
+    def miss(v):
+        th, p = shape(v)
         return np.r_[(th[-1] - math.pi / 2) * 100, p[-1] - [PITCH, -b]]
 
-    c = np.array(CTRL)
+    v = np.r_[K, STEPS]
     for _ in range(8):
-        jac = np.column_stack([(miss(c + 1e-6 * e) - miss(c - 1e-6 * e)) / 2e-6 for e in np.eye(len(c))])
-        c = c - np.linalg.lstsq(jac, miss(c), rcond=None)[0]
-    return {"s": s, "k": basis @ c, "xy": shape(c)[1], "miss": miss(c)}
+        jac = np.column_stack([(miss(v + 1e-4 * e) - miss(v - 1e-4 * e)) / 2e-4 for e in np.diag(scale)])
+        v = v - scale * np.linalg.lstsq(jac, miss(v), rcond=None)[0]
+    return {"s": s, "k": kappa(v), "xy": shape(v)[1], "miss": miss(v)}
 
 
 @part("k_bb3bow")

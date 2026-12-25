@@ -12,6 +12,8 @@
   曲げ内側の円の中心は BELL_CENTER、傾き(TILT_DEG)は model202611 と同じ値で仮。1番管は k_branch1。
 - 管の継ぎ目の桂: k_ferrules。
 - 第 1〜3 レバー(支持台・ホルダ・ローターまわり・連絡棒も): k_levers。第 4 レバーと第 4 の回転子まわり: k_lever4。
+- 第 1〜3 抜差の支柱と第 2 の引手環: k_slide_fittings。
+- ベルの補強板・支柱座と 1番管への支柱・小指掛け、吹込管の補強管・吹込桂・補強座・ベルとの支柱: k_fittings。
 - 管体組立の管: 主管抜差・F 管抜差は k_slides、吹込管は k_mouthpipe、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
 
     uv run python cad/model_k/ocp/model_k.py           # 植込組立と管体組立
@@ -236,7 +238,8 @@ def pull(name, full):
 
 
 def tubes():
-    """[(名前, 形)]: 植込まわりの管。"""
+    """[(名前, 形)]: 植込まわりの管と、第 1〜3 抜差(支柱・引手環も)。"""
+    import k_slide_fittings as SF
     import k_tubes as T
     from build123d import Pos
 
@@ -244,7 +247,8 @@ def tubes():
     for name, parts, full in (("bb3", bb3_slide(), BB3_PULL_OUT), ("f3", f3_slide(), F3_PULL_OUT), *((k, v, PULL_OUT_12[k]) for k, v in slides12().items())):
         d = pull(name, full)
         out += [(f"{name}_{n}", sh if n.startswith(("outer", "dummy")) else Pos(0, -d, 0) * sh) for n, sh in parts.items()]
-    return out
+        out += [(n if n.startswith("brace") else f"{name}_{n}", Pos(0, -d, 0) * sh) for n, sh in SF.moving(name)]
+    return out + SF.fixed()
 
 
 def main():
@@ -254,6 +258,7 @@ def main():
 
     import k_body
     import k_ferrules as KF
+    import k_fittings
     import k_lever4
     import k_levers
     import k_mouthpipe
@@ -262,6 +267,7 @@ def main():
     items = valves() + rotor4(k_lever4.rotor_angle(press4, open_f)) + tubes() + list(KF.valve_ferrules().items()) + k_levers.parts() + k_lever4.parts(press4, open_f)
     if "--valves" not in sys.argv:
         items += bell() + k_body.body() + [("mouthpipe", k_mouthpipe.mouthpipe()), *KF.body_ferrules().items(), *KF.bell_ferrule().items()]
+        items += k_fittings.parts(dict(items))
     show(*[s for _, s in items], names=[n for n, _ in items],
          colors=["#4080d0" if n.endswith("_rotor") else "#c8c8d0" if "ferrule" in n else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
