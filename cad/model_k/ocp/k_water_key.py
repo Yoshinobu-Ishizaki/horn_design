@@ -2,8 +2,8 @@
 
 作りは model_a103 の mouthpipe_assy、寸法は model202611・horner と同じ(レバー長さ 40、臼から孔まで 12、ゴムの厚さ 4)。
 - 吹込管: 細端の直線がマウスピースへ向かって ENTRY_TILT 上がる構えで一番低くなる所(horner でのユーザー指示と同じ 20°)。
-- U 字管: 同じ構えで一番低いのは、U を bb_s1 の側から測って 43° の所。そこは皿が F 管 2 に近いので、U2_ANGLE に寄せる
-  (臼の軸の、真下からの傾きは 26° → 29°)。レバーは bb_s1 の側へ。
+- U 字管: U の頂点(一番 −X に出た所、bb_s1 の側から測って U2_ANGLE)。レバーは U に沿って第 4 の側へ(2026-12-26 ユーザー指示)。
+  同じ構えで一番低いのは 43° の所だが、台・腕がベルに当たる。70° 未満は台が 0.4 以下、80° では押し切ると皿が当たり、90° で 3.4 残る。
 a103 のモジュールは他のモデルと名前が重なるので、tools/water_key_export.py を別のプロセスで動かす。
 """
 
@@ -24,7 +24,7 @@ if str(ROOT / "cad/valves/ocp") not in sys.path:
 from shape_cache import part  # noqa: E402
 
 ENTRY_TILT = 20.0
-U2_ANGLE = 30.0
+U2_ANGLE = 90.0
 PARAMS = {"lever_len": 40.0, "lever_tube_dx": 12.0, "cork_t": 4.0}
 EXPORT = ROOT / "cad/model_k/tools/water_key_export.py"
 SOURCES = (EXPORT, ROOT / "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py")  # 別のプロセスで動くので、中身を鍵にする
@@ -62,11 +62,11 @@ def u2_key(tube, sources):  # noqa: ARG001
     from knuckle import OD
 
     a, b = (Vector(*p) for p in KT.bb_u2_ends())
-    d, run = Vector(-1, 0, 0), 60.0  # 芯線は bb_s1 の中の run から始める(レバーがその上に沿う)
+    d = Vector(-1, 0, 0)
     m, r, e = (a + b) / 2 + d * KT.U_STRAIGHT, (b - a).length / 2, (a - b).normalized()
     q = math.radians(U2_ANGLE)
-    w = Wire([Line(a - d * run, m + e * r), ThreePointArc(m + e * r, m + d * r, m - e * r), Line(m - e * r, b)])
-    out = export(w, tube, {"key_s": run + KT.U_STRAIGHT + r * q, "inner": tuple((e * math.cos(q) + d * math.sin(q)) * -1), "od": OD})
+    w = Wire([Line(b, m - e * r), ThreePointArc(m - e * r, m + d * r, m + e * r), Line(m + e * r, a)])  # 第 4 の側から(レバーは始まりの側へ出る)
+    out = export(w, tube, {"key_s": KT.U_STRAIGHT + r * (math.pi - q), "inner": tuple((e * math.cos(q) + d * math.sin(q)) * -1), "od": OD})
     return {"bb_u2" if k == "wall" else f"bb_u2_{k}": v for k, v in out.items()}
 
 
