@@ -201,6 +201,9 @@ def stay_path(c1, uc, c2):
     a = leg(c1, P1, True)
     m = [np.array(list(uc.position_at(t))) for t in np.linspace(0, 1, max(int(uc.length / 0.25), 8) + 1)]
     b = leg(c2, P2, False)
+    # 最短点の探索の誤差(1e-7 台)で確認用の ref の Wire が「Edges are disconnected」になる環境があるので、端点を P1・P2 に一致させる
+    # (2026-12-26。path を作る pts には a[-1]・b[0] を使わないので、形は変わらない)
+    a[-1], b[0] = P1, P2
     pts = a[:-1] + m + b[1:]
     arr = Array1_gp_Pnt(1, len(pts))
     for i, q in enumerate(pts):
