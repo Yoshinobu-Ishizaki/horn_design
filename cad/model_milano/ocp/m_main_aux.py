@@ -1,7 +1,7 @@
 """model_milano の主管補助管: V5 の吹込管用の枝管(+Z へ 29.46° 上がる)から、1番管の直線の上(+Z 側)を越えて、主管抜差の中管 1 まで。
 
 芯線は 4 次の B スプライン 1 本(曲率が連続)。両端はまっすぐ(V5 側 START、主管側 END)。曲げの強さとその変化を小さくし、
-1番管との外面どうしの距離を GAP 以上、曲げ半径を RMIN 以上にする条件で解く。  # GAP_CHECK_REQUESTED(1番管だけ。ほかの部品とは計算しない)
+途中で −X へ向かわず、1番管との外面どうしの距離を GAP 以上、曲げ半径を RMIN 以上にする条件で解く。  # GAP_CHECK_REQUESTED(1番管だけ。ほかの部品とは計算しない)
 解いた結果は solved/main_aux.json。つながりの位置・1番管・定数を変えたら `uv run python cad/model_milano/ocp/m_main_aux.py` で解き直す
 (古いままだとエラーで止まる)。
 """
@@ -24,7 +24,7 @@ SOLVED = HERE / "solved/main_aux.json"
 BORE, WALL = 12.0, 0.4
 GAP = 1.4
 RMIN = 20.0
-START, END = 5.0, 98.0  # 両端のまっすぐな部分。主管側は x −36 まで延ばし、曲げを −X の端に小さくまとめる(2026-12-26 ユーザー指示)
+START, END = 5.0, 95.0  # 両端のまっすぐな部分。主管側は x −33 まで延ばし、曲げを −X の端に小さくまとめる(2026-12-26 ユーザー指示)
 N_CTRL, N_S = 14, 301
 LIFTS = (0.0, 10.0)  # 解き始めの形(2 通りから良い方)
 W_K, W_DK = 1.0, 25.0  # 曲率、曲率の変化の重み
@@ -102,7 +102,8 @@ def solve():
         t = v / sp[:, None]
         kn = np.linalg.norm(k, axis=1)
         return np.r_[(k[1:] * np.sqrt(ds)[:, None] * W_K).ravel(), (np.diff(np.cross(k, t), axis=0) / np.sqrt(ds)[:, None] * W_DK).ravel(),
-                     np.maximum(GAP + 0.02 - gap, 0) * 3, np.maximum(kn - 1 / RMIN, 0) * 300, np.diff(sp) / sp.mean() * 0.2]
+                     np.maximum(GAP + 0.02 - gap, 0) * 3, np.maximum(kn - 1 / RMIN, 0) * 300, np.diff(sp) / sp.mean() * 0.2,
+                     np.maximum(-t[:, 0], 0) * 100]  # 途中で −X へ向かわない(2026-12-26 ユーザー指示)
 
     # 大きく回り込む解に行かないよう、制御点を両端のまわりの箱に収める
     lo, hi = np.minimum(a, b) - 25, np.maximum(a, b) + 25
@@ -121,7 +122,7 @@ def solve():
     i, j, h = int(kn.argmax()), int(gap.argmin()), int(el.argmax())
     length = float(((sp[1:] + sp[:-1]) / 2).sum() / (N_S - 1)) + START + END
     info = {"cost": float(best.cost), "length": length, "rmin": float(1 / kn[i]), "rmin_at": p[i].round(1).tolist(), "gap_branch1": float(gap[j]), "gap_at": p[j].round(1).tolist(),
-            "steepest_deg": float(el[h]), "steepest_at": p[h].round(1).tolist(), "lowest_deg": float(el.min()), "zmax": float(p[:, 2].max()), "y": [float(p[:, 1].min()), float(p[:, 1].max())], "xmin": float(p[:, 0].min())}
+            "steepest_deg": float(el[h]), "steepest_at": p[h].round(1).tolist(), "lowest_deg": float(el.min()), "zmax": float(p[:, 2].max()), "y": [float(p[:, 1].min()), float(p[:, 1].max())], "xmin": float(p[:, 0].min()), "tx_min": float((v[:, 0] / sp).min())}
     return {"points": p[::6].round(6).tolist(), "info": info}
 
 
