@@ -6,15 +6,15 @@ f2_tube_v4,V4 → 2 つめの抜差の脚 2,73.644,1691.333,m_f_slide2.wires
 f2_slide,2 つめの抜差: 隙間 2・中管 2・頭,112.114,1803.447,中管 22
 f2_tube_v1,2 つめの抜差の脚 1 → 第 1,32.633,1836.080,m_f_slide2.wires
 valves123,第 1 → 第 2 → 第 3 ローター通過(F の階),113.947,1950.027,枝管はどれも 21.642
-f_tube_v3,F 管(第 3 → 中管 1),230.406,2180.433,m_f_tubes.wire
-f_slide,F 管抜差: 隙間 2・中管 1・頭・中管 2,207.661,2388.094,中管 49.57・63.57
-f_tube_v5,F 管(V5 → 中管 2),284.608,2672.702,m_f_tubes.wire
-v5,V5: 左上の枝管 + ポート + 左下の枝管,39.397,2712.098,21.642・23.056
-main_aux,主管補助管,178.251,2890.349,m_main_aux.wire
-main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2891.349,m_slides.GAP
-main_slide_inner,主管抜差: 中管 1,45.000,2936.349,m_slides.LENGTHS
-main_bow,主管頭 U(直管 5×2 込み),92.521,3028.869,u_bow(50)
-main_slide_inner2,主管抜差: 中管 2,60.000,3088.869,m_slides.LENGTHS
-mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3089.869,m_slides.GAP
-mouthpipe,吹込管(太い端 → 入口の端面),559.234,3649.104,m_mouthpipe.wire
-mouthpiece_out,マウスピースの飛び出し,46.000,3695.104,model202611 と同じ
+f_tube_v3,F 管(第 3 → 中管 1),231.179,2181.206,m_f_tubes.wire
+f_slide,F 管抜差: 隙間 2・中管 1・頭・中管 2,206.701,2387.906,中管 49.09・63.09
+f_tube_v5,F 管(V5 → 中管 2),284.799,2672.705,m_f_tubes.wire
+v5,V5: 左上の枝管 + ポート + 左下の枝管,39.397,2712.102,21.642・23.056
+main_aux,主管補助管,178.251,2890.352,m_main_aux.wire
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2891.352,m_slides.GAP
+main_slide_inner,主管抜差: 中管 1,45.000,2936.352,m_slides.LENGTHS
+main_bow,主管頭 U(直管 5×2 込み),92.521,3028.873,u_bow(50)
+main_slide_inner2,主管抜差: 中管 2,60.000,3088.873,m_slides.LENGTHS
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3089.873,m_slides.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),559.234,3649.107,m_mouthpipe.wire
+mouthpiece_out,マウスピースの飛び出し,46.000,3695.107,model202611 と同じ

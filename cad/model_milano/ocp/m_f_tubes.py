@@ -26,11 +26,13 @@ SOLVED = HERE / "solved/f_tubes.json"
 BORE, WALL = 12.0, 0.4
 GAP = 1.4  # 仮
 LEGS = {"f_tube_v5": (5.0, 5.0), "f_tube_v3": (3.0, 5.0)}  # 両端のまっすぐな部分
-RMIN = {"f_tube_v5": 22.0, "f_tube_v3": 25.0}
+RMIN = {"f_tube_v5": 28.0, "f_tube_v3": 25.0}
 SEEN = 3.0  # f_tube_v5: +Z から見た、ベルの輪郭との隙間(ねらい)
 SEEN_Y = (30.0, -80.0)  # f_tube_v5: SEEN にそろえる y の範囲(端は 15 かけて弱める)
 ARC_X = -50.0  # f_tube_v5: 曲がりの変化を抑えるのは、SEEN_Y の始まりから、中管 2 の手前のこの x まで
 W_SEEN, W_ARC = 0.05, 1500.0
+SLOPE = 20.0  # f_tube_v5: +Z へ上がる傾きの上限(度)。V5 を出てすぐ上がり始め、途中だけ急になってうねって見えないようにする(2026-12-26 ユーザー指示)
+W_SLOPE, W_DSLOPE = 30.0, 10.0  # 傾きの上限、傾きの変化の重み
 W_TURN = 100.0  # 逆向きに曲がらない条件の重み
 SHIFT = {"f_tube_v5": 1.5, "f_tube_v3": 0.0}  # 解いた曲線を、形はそのままで −X へ動かす量。両端の直線がその分長くなる(ベルとの隙間を詰める。2026-12-26 ユーザー指示)
 SOLVE_X = {"f_tube_v5": -33.0, "f_tube_v3": -21.0}  # 解いたときの、抜差の側の端の x
@@ -59,7 +61,7 @@ def inputs():
     import m_mouthpipe
 
     return {"ends": [[round(float(v), 6) for p in ends(n) for v in p] for n in LEGS], "branch1": m_branch1.inputs(), "mouthpipe": m_mouthpipe.inputs(),
-            "const": [GAP, *LEGS.values(), *RMIN.values(), SEEN, SEEN_Y, ARC_X, W_SEEN, W_ARC, W_TURN, *VIA.values()]}
+            "const": [GAP, *SHIFT.values(), *LEGS.values(), *RMIN.values(), SEEN, SEEN_Y, ARC_X, W_SEEN, W_ARC, SLOPE, W_SLOPE, W_DSLOPE, W_TURN, *VIA.values()]}
 
 
 def solve():
@@ -95,7 +97,8 @@ def solve():
         ln = np.linalg.norm(d, axis=1)
         k = (d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0]) / (ln[1:] * ln[:-1]) / ((ln[1:] + ln[:-1]) / 2)
         return np.r_[np.diff(k) * np.minimum(on[1:-2], on[2:-1]) * W_ARC, (seen - SEEN) * on * ramp(y - SEEN_Y[1] + 15) * W_SEEN,
-                     np.maximum(SEEN - 0.5 - seen, 0) * on * 0.2, shape(p, t)]
+                     np.maximum(SEEN - 0.5 - seen, 0) * on * 0.2,
+                     np.maximum(t[:, 2] - np.sin(np.radians(SLOPE)), 0) * W_SLOPE, np.diff(t[:, 2]) * W_DSLOPE, shape(p, t)]
 
     def shape(p, t):  # 下がらない。+Z から見て、逆向き(時計回り)に曲がらない
         turn = t[:-1, 0] * t[1:, 1] - t[:-1, 1] * t[1:, 0]
@@ -103,10 +106,11 @@ def solve():
 
     out = {}
     n = "f_tube_v5"
-    out[n] = m_route.tube(*ends(n), LEGS[n], VIA[n], others(2), along, r=r, gap=GAP, rmin=RMIN[n])
+    shift = np.array([SHIFT[n], 0.0, 0.0])  # 解いた後で −X へ動かすので、まわりの部品を逆へずらして解く
+    out[n] = m_route.tube(*ends(n), LEGS[n], VIA[n], others(2) + shift, along, r=r, gap=GAP, rmin=RMIN[n])
     s, d, e, _ = (np.array(v) for v in ends(n))
     tck, _ = splprep(np.vstack([s, out[n]["points"], e]).T, s=0)
-    pts[n] = m_route.ring(np.array(splev(np.linspace(0, 1, 400), tck)).T, r)
+    pts[n] = m_route.ring(np.array(splev(np.linspace(0, 1, 400), tck)).T - shift, r)
     n = "f_tube_v3"
     out[n] = m_route.tube(*ends(n), LEGS[n], VIA[n], others(1), shape, r=r, gap=GAP, rmin=RMIN[n])
     return out
