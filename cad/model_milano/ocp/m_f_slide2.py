@@ -1,15 +1,14 @@
 """model_milano の F 管の 2 つめの抜差(第 1 と V4 の間。−Y へ抜く U 字。2026-12-26 ユーザー指示)。
 
-- 第 1 の F の階の口(+X 向き)→ f2_tube_v1: R_IN の 4 分の 1 円で −Y へ → 脚 1 → 頭(ピッチ 30 の U)→ 脚 2 → f2_tube_v4: 1番管の下をくぐって上がり、
-  V4 の F の口(右上、+X 向き)へ。脚と頭は第 1 の F の階と同じ高さ(Z)の平面の中。
+- 第 1 の F の階の口(+X 向き、Z 17)→ f2_tube_v1: Z 17 のまま R_IN の 4 分の 1 円で −Y へ → 脚 1 → 頭 → 脚 2 → f2_tube_v4: V4 の F の口
+  (右上、+X 向き、Z 34)から Z 34 のまま R_OUT の 4 分の 1 円で −Y へ向く L 字。
+- 頭(ピッチ PITCH の U)は、Z 17 の脚 1 と Z 34 の脚 2 を斜めに跨ぐ。
 - 桂・外管は m_slides と同じ組み方: 桂 L10(頭側 4)、外管は管の端に 4 差し込み、中管の開いた端と管の端の隙間 1。
-- f2_tube_v4 は、周りの部品との外面どうしの距離を GAP 以上にして解く(m_route.tube)。  # GAP_CHECK_REQUESTED
-  結果は solved/f_slide2.json。つながりの位置・1番管・定数を変えたら `uv run python cad/model_milano/ocp/m_f_slide2.py` で解き直す。
 """
 
 from __future__ import annotations
 
-import json
+import math
 import sys
 from pathlib import Path
 
@@ -21,26 +20,23 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/tubes/ocp", ROOT / 
 
 from shape_cache import part  # noqa: E402
 
-SOLVED = HERE / "solved/f_slide2.json"
-BORE, WALL, GAP = 12.0, 0.4, 1.4
-Z = 17.0  # 第 1 の F の階
-START = (52.5, 10.0, Z)  # 第 1 の F の階の、右の枝管の端面
-LEG_X = (72.0, 102.0)  # 脚 1・2 の芯の x
-R_IN = 16.0
+BORE, WALL = 12.0, 0.4
+Z = (17.0, 34.0)  # 脚 1(第 1 の F の階)・脚 2(V4 の口の階)
+START = (52.5, 10.0)  # 第 1 の F の階の、右の枝管の端面
+PITCH = 34.0  # 頭の芯の間隔(斜め)。30 だと、1番管の U 字の下で脚 2 との隙間が 1.39 になる
+LEG_X = (72.0, 72.0 + math.sqrt(PITCH**2 - (Z[1] - Z[0]) ** 2))  # 脚 1・2 の芯の x
+R_IN, R_OUT = 16.0, 24.0
 END_Y = -10.0  # 脚につながる管の端の y(両方)
 INNER = 22.0  # 中管の長さ
 SLIDE_GAP, OUTER_INSERT, FERRULE_L, FERRULE_ON_BOW = 1.0, 4.0, 10, 4.0
-LEGS, RMIN = (3.0, 4.0), 17.0  # f2_tube_v4 の両端のまっすぐな部分、曲げ半径の下限
-VIA = [(88, 44, 31), (98, 33, 22), (102, 15, 18)]  # 解き始めの折れ線
 
 
-def ends():
-    """f2_tube_v4 の (V4 の口, 外向き, 脚 2 の管の端, 抜差へ入る向き)。"""
+def port():
+    """V4 の F の口の端面の中心(外向きは +X)。"""
     import model_milano as M
-    import wing_valve as W
 
     x, y = M.WING_XY["valve4"]
-    return (x + 17.5, y + 10.0, W.Z), (1.0, 0.0, 0.0), (LEG_X[1], END_Y, Z), (0.0, -1.0, 0.0)
+    return (x + 17.5, y + 10.0)
 
 
 def head_y():
@@ -48,38 +44,15 @@ def head_y():
     return END_Y - SLIDE_GAP - INNER
 
 
-def inputs():
-    import m_branch1
-
-    return {"ends": [list(p) for p in ends()], "branch1": m_branch1.inputs(), "leg1": m_branch1.LEG, "const": [GAP, *LEGS, RMIN, *VIA]}
-
-
-def solve():
-    import m_route
-    import model_milano as M
-    import numpy as np
-
-    pts = np.vstack([m_route.cloud(s) for n, s in M.base().items() if n != "valve4_knuckle_f" and s.bounding_box().max.X > 45])
-    return m_route.tube(*ends(), LEGS, VIA, pts, lambda p, t: np.zeros(1), r=BORE / 2 + WALL, gap=GAP, rmin=RMIN, n=14)
-
-
-def route():
-    d = json.loads(SOLVED.read_text(encoding="utf-8"))
-    if d["inputs"] != json.loads(json.dumps(inputs())):
-        raise ValueError("F 管の 2 つめの抜差: 解いたときから、つながりの位置・1番管・定数のどれかが変わっている。uv run python cad/model_milano/ocp/m_f_slide2.py で解き直す")
-    return d["value"]
-
-
 def wires():
-    """{名前: 芯線}。弁の口 → 抜差の管の端。"""
-    from build123d import Edge, Line, RadiusArc, Vector, Wire
+    """{名前: 芯線}。弁の口 → 抜差の管の端(+X へ出て、4 分の 1 円で −Y へ)。"""
+    from build123d import Line, RadiusArc, Vector, Wire
 
-    x, y, z = START
-    a, b = Vector(LEG_X[0] - R_IN, y, z), Vector(LEG_X[0], y - R_IN, z)
-    p0, d0, p1, d1 = (Vector(*v) for v in ends())
-    pts = [Vector(*p) for p in route()["points"]]
-    return {"f2_tube_v1": Wire([Line(Vector(x, y, z), a), RadiusArc(a, b, R_IN), Line(b, Vector(LEG_X[0], END_Y, z))]),
-            "f2_tube_v4": Wire([Line(p0, pts[0]), Edge.make_spline(pts, tangents=[d0, d1], scale=False), Line(pts[-1], p1)])}
+    out = {}
+    for n, (x, y), xe, z, r in (("f2_tube_v1", START, LEG_X[0], Z[0], R_IN), ("f2_tube_v4", port(), LEG_X[1], Z[1], R_OUT)):
+        a, b = Vector(xe - r, y, z), Vector(xe, y - r, z)
+        out[n] = Wire([Line(Vector(x, y, z), a), RadiusArc(a, b, r), Line(b, Vector(xe, END_Y, z))])
+    return out
 
 
 @part("milano_f_slide2")
@@ -98,21 +71,11 @@ def parts():
         s = np.linspace(0, w.length, 81)
         out[n] = variable_pipe_wall(w, s, np.full(len(s), BORE), WALL, method="sweep", binormal="discrete")[0]
     h, on = head_y(), FERRULE_L - FERRULE_ON_BOW
-    for i, x in enumerate(LEG_X, start=1):
-        out[f"f2_slide_inner_tube_{i}"] = Plane(origin=(x, h + INNER, Z), z_dir=(0, -1, 0)) * inner_tube(INNER)
-        out[f"f2_slide_ferrule_{i}"] = Plane(origin=(x, h - FERRULE_ON_BOW, Z), z_dir=(0, 1, 0)) * ferrule(FERRULE_L)
-        out[f"f2_slide_outer_tube_{i}"] = Plane(origin=(x, h + on, Z), z_dir=(0, 1, 0)) * outer_tube(INNER + SLIDE_GAP + OUTER_INSERT - on)
-    w = np.array([-1.0, 0.0, 0.0])
-    bow, _ = u_bow(LEG_X[1] - LEG_X[0])
-    out["f2_slide_bow"] = Location(Plane(origin=(sum(LEG_X) / 2, h, Z), x_dir=tuple(w), z_dir=tuple(np.cross(w, [0.0, -1.0, 0.0])))) * bow
+    for i, (x, z) in enumerate(zip(LEG_X, Z), start=1):
+        out[f"f2_slide_inner_tube_{i}"] = Plane(origin=(x, h + INNER, z), z_dir=(0, -1, 0)) * inner_tube(INNER)
+        out[f"f2_slide_ferrule_{i}"] = Plane(origin=(x, h - FERRULE_ON_BOW, z), z_dir=(0, 1, 0)) * ferrule(FERRULE_L)
+        out[f"f2_slide_outer_tube_{i}"] = Plane(origin=(x, h + on, z), z_dir=(0, 1, 0)) * outer_tube(INNER + SLIDE_GAP + OUTER_INSERT - on)
+    w = np.array([LEG_X[0] - LEG_X[1], 0.0, Z[0] - Z[1]]) / PITCH
+    bow, _ = u_bow(PITCH)
+    out["f2_slide_bow"] = Location(Plane(origin=(sum(LEG_X) / 2, h, sum(Z) / 2), x_dir=tuple(w), z_dir=tuple(np.cross(w, [0.0, -1.0, 0.0])))) * bow
     return out
-
-
-if __name__ == "__main__":
-    import m_f_slide2 as F
-
-    value = F.solve()
-    SOLVED.parent.mkdir(exist_ok=True)
-    SOLVED.write_text(json.dumps({"inputs": F.inputs(), "value": value}, ensure_ascii=False) + "\n", encoding="utf-8")
-    for key, v in value["info"].items():
-        print(key, v)

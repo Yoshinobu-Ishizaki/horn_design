@@ -1,9 +1,10 @@
-"""model_milano の 1番管: V4 の右下の口(+X 向き)からベルの細い端まで。
+"""model_milano の 1番管: V4 の右下の口(+X 向きで、+Z へ 29.46° 上がる)からベルの細い端まで。
 
 形(model_a103 と同じ考え方。2026-12-26 ユーザー指示): V4 の口から U 字で折り返し、ベルの平面の中を −X へまっすぐ進み、左側の大きな C と
 下を回る円弧でベルへつながる。直線から先はすべてベルの平面の中。
 
-- 直線は y = LINE_Y。U 字は、口と直線の始まりを結ぶ 1 つの平面の半円(どちらも X 向きなので 1 つの平面に乗る)。
+- 直線は y = LINE_Y。U 字は、口から上がりながら回って直線の始まり(x = U_X)へ入る 1 本の滑らかな曲線(m_route.tube)。1番管の全長が LENGTH になるように解く。
+  結果は solved/branch1_u.json。
 - 左の C から下の円弧、ベルの細い端までは、曲率を 1 本の 3 次 B スプラインにして解く(どこでも曲率が連続)。
 - ベルに沿う範囲(ベルの内円の中心から見た角度 ALONG、組立の +X から)では、ベルとの外面どうしの距離を GAP にする。  # GAP_CHECK_REQUESTED
 - 解いた結果は solved/branch1.json に置き、組立はそれを読む。つながりの位置や定数を変えたら `uv run python cad/model_milano/ocp/m_branch1.py` で
@@ -27,9 +28,11 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import part  # noqa: E402
 
-SOLVED = HERE / "solved/branch1.json"
+SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
-LEG = 18.0  # U 字の両端のまっすぐな部分。5 → 18(2026-12-26): 吹込管の巻きを −X 側のベルから離して短くした分を、ここ(+X 側の空き)で補う
+LENGTH = 701.651  # 1番管の全長。V4 の枝管を持ち上がる形にして √2 延びた分を引いた値(B♭ 管の全長は変わらない)
+U_X = 90.0  # 直線の +X の端(U 字の始まり)
+U_LEGS, U_RMIN = (0.5, 4.0), 34.0  # U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
 BOTTOM_L, BOTTOM_R = 270.0, 133.0  # 下を回る部分: ベルの細い端からこの長さまでは、この半径の 1 つの円弧に近づける。ベルの端と ALONG の始まりを、向きも合わせてほぼそのまま結ぶ円
@@ -39,12 +42,13 @@ W_BOTTOM, W_SMOOTH = 400.0, (900.0, 6000.0)  # 下を回る部分の曲率、曲
 
 
 def port():
-    """V4 の右下の口の端面の中心(外向きは +X)。"""
+    """V4 の右下の口の (端面の中心, 外向き)。"""
     import model_milano as M
     import wing_valve as W
 
     x, y = M.WING_XY["valve4"]
-    return (x + 17.5, y - 10.0, W.Z)
+    c, d = W.raised_end("valve4")
+    return (x + c[0], y + c[1], c[2]), d
 
 
 def inputs():
@@ -133,17 +137,45 @@ def centerline():
     return d["value"]
 
 
-def wire():
-    """芯線(ワールド)。ベルの細い端 → 下の円弧・左の C → 直線(+X へ) → U 字 → V4 の口。"""
-    from build123d import Edge, Line, ThreePointArc, Vector, Wire
+def inputs_u():
+    return {"line": inputs(), "port": [[round(v, 6) for v in p] for p in port()], "const": [LENGTH, U_X, *U_LEGS, U_RMIN]}
+
+
+def solve_u():
+    """直線の端 → V4 の口。まわりの部品は第 1〜3 と V4 を見る。"""
+    import m_route
+    import model_milano as M
+    import numpy as np
+    from build123d import Edge, Vector
 
     c = centerline()
     pts = [Vector(*p) for p in c["points"]]
-    x, y, z = port()
-    e = pts[-1]
-    a, b = Vector(x + LEG, e.Y, e.Z), Vector(x + LEG, y, z)  # U 字の半円の両端
-    top = (a + b) * 0.5 + Vector((a - b).length / 2, 0, 0)
-    return Wire([Edge.make_spline(pts, tangents=[Vector(*c["t0"]), Vector(1, 0, 0)], scale=False), Line(e, a), ThreePointArc(a, top, b), Line(b, Vector(x, y, z))])
+    left = Edge.make_spline(pts, tangents=[Vector(*c["t0"]), Vector(1, 0, 0)], scale=False).length
+    e, (p1, d) = pts[-1], port()
+    want = LENGTH - left - (U_X - e.X) - sum(U_LEGS)
+    obstacle = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings()).items() if n != "valve4_knuckle_common" and s.bounding_box().max.X > 45])
+    x, y, z = p1
+    via = [(U_X + 30, LINE_Y + 12, e.Z), (U_X + 36, (y + LINE_Y) / 2, (e.Z + z) / 2 + 6), (U_X + 26, y - 6, z + 12)]
+    return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle,
+                        lambda p, t: np.array([np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want]) * 3, rmin=U_RMIN, n=13)
+
+
+def u_points():
+    d = json.loads(SOLVED_U.read_text(encoding="utf-8"))
+    if d["inputs"] != json.loads(json.dumps(inputs_u())):
+        raise ValueError("1番管の U 字: 解いたときから条件が変わっている。uv run python cad/model_milano/ocp/m_branch1.py で解き直す")
+    return d["value"]["points"]
+
+
+def wire():
+    """芯線(ワールド)。ベルの細い端 → 下の円弧・左の C → 直線(+X へ) → U 字 → V4 の口。"""
+    from build123d import Edge, Line, Vector, Wire
+
+    c = centerline()
+    pts, u = [Vector(*p) for p in c["points"]], [Vector(*p) for p in u_points()]
+    p1, d = (Vector(*v) for v in port())
+    return Wire([Edge.make_spline(pts, tangents=[Vector(*c["t0"]), Vector(1, 0, 0)], scale=False), Line(pts[-1], u[0]),
+                 Edge.make_spline(u, tangents=[Vector(1, 0, 0), d * -1], scale=False), Line(u[-1], p1)])
 
 
 @part("milano_branch1_wall")
@@ -163,8 +195,13 @@ def branch1():
 if __name__ == "__main__":
     import m_branch1 as B
 
-    value = B.solve()
     SOLVED.parent.mkdir(exist_ok=True)
-    SOLVED.write_text(json.dumps({"inputs": B.inputs(), "value": value}, ensure_ascii=False) + "\n", encoding="utf-8")
-    for key, v in value["info"].items():
-        print(key, v)
+    try:  # 直線から先は、条件が変わったときだけ解き直す
+        B.centerline()
+    except (FileNotFoundError, ValueError):
+        SOLVED.write_text(json.dumps({"inputs": B.inputs(), "value": B.solve()}, ensure_ascii=False) + "\n", encoding="utf-8")
+    SOLVED_U.write_text(json.dumps({"inputs": B.inputs_u(), "value": B.solve_u()}, ensure_ascii=False) + "\n", encoding="utf-8")
+    for path in (SOLVED, SOLVED_U):
+        for key, v in json.loads(path.read_text(encoding="utf-8"))["value"]["info"].items():
+            print(key, v)
+    print("全長", B.wire().length)

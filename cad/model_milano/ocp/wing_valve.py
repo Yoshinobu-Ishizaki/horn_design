@@ -4,7 +4,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 内径のテーパ・軸・肉の逃し・通路の断面と曲がりは cad/valves の valve_case・cad/rotor の rotor と同じ。座標は組立と同じ(軸は Z、x = y = 0)。
 
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
-  V4(ベルの側)    共通 315°(右下、+X 向き。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
+  V4(ベルの側)    共通 315°(右下、+Z から見て +X 向きで、+Z へ 29.46° 上がる。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
   V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、+Z から見て −Y 向きで、+Z へ 29.46° 上がる。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
 どちらも反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
 通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。
@@ -26,7 +26,7 @@ CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common": 225.0, "bb": 315.0, "f": 135.0}}
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
-RAISED = {("valve5", "common")}  # Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
+RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
@@ -41,6 +41,19 @@ def _place(v, shape):
     from build123d import Pos, Rot
 
     return Pos(0, 0, 2 * Z) * Rot(180, 0, 0) * shape if FLIP[v] else shape
+
+
+def raised_end(v, port="common"):
+    """持ち上がる枝管の (端面の中心, 外向き)。単弁の軸を x = y = 0 とした座標。"""
+    import math
+
+    import valve4_knuckle as V4K
+    from knuckle import D1, L2
+
+    a = PORTS[v][port]
+    d = V4K.exit_axis_world(*V4K.solve()[:2], a)
+    s, a = D1 + V4K.PULL_OUT, math.radians(a)
+    return (s * math.cos(a) + L2 * d[0], s * math.sin(a) + L2 * d[1], Z + L2 * d[2]), d
 
 
 @part("milano_wing_case")
@@ -65,7 +78,7 @@ def knuckles(v):
 
     out = {}
     for port, (a, turn) in _ports(v).items():
-        if (v, port) in RAISED:  # 225° の口から、+Z から見て −Y へ
+        if port in RAISED[v]:  # +Z から見て反時計回りに 45° 折れて、+Z へ上がる
             import valve4_knuckle as V4K
 
             th, ps = V4K.solve()[:2]

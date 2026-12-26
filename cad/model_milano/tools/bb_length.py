@@ -38,13 +38,13 @@ def through(a, b):
 def parts():
     """[(id, 名前, 長さ, 注)]: 吹込管とマウスピースを除く。"""
     k = KN.D1 + KN.L2  # 45° の枝管の中心 → 端面
-    kc = k + V4K.PULL_OUT  # V5 の持ち上がる枝管
+    kc = k + V4K.PULL_OUT  # V4・V5 の持ち上がる枝管
     _, im = ubows.u_bow(MS.PITCHES[0], with_solid=False)
     n1, n2 = MS.LENGTHS["main_slide"]
     return [
         ("bell", "ベル(リム → 曲げ終わり)", build_wire().length, "make_centerline.build_wire"),
         ("branch1", "1番管(V4 の枝管まで)", B1.wire().length, "m_branch1.wire"),
-        ("v4", "V4: 右下の枝管 + ポート + 左下の枝管", through(k, k), f"枝管 {k:.3f}"),
+        ("v4", "V4: 右下の枝管 + ポート + 左下の枝管", through(kc, k), f"{kc:.3f}・{k:.3f}"),
         ("valves123", "第 1 → 第 2 → 第 3 ローター通過(B♭ の階)", 3 * through(k, k), f"枝管はどれも {k:.3f}"),
         ("v5", "V5: 右下の枝管 + ポート + 左下の枝管", through(k, kc), f"{k:.3f}・{kc:.3f}"),
         ("main_aux", "主管補助管", MA.wire().length, "m_main_aux.wire"),

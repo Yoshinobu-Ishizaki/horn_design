@@ -32,21 +32,13 @@ W_K, W_DK = 1.0, 25.0  # 曲率、曲率の変化の重み
 
 def ends():
     """(V5 の口の中心, 外向き, 主管 1 の管の端, 中管へ入る向き)。"""
-    import math
-
     import m_slides
     import model_milano as M
-    import valve4_knuckle as V4K
     import wing_valve as W
-    from knuckle import D1, L2
 
-    th, ps = V4K.solve()[:2]
-    d = V4K.exit_axis_world(th, ps, W.PORTS["valve5"]["common"])
-    a = math.radians(W.PORTS["valve5"]["common"])
-    s = D1 + V4K.PULL_OUT
     x, y = M.WING_XY["valve5"]
-    c = (x + s * math.cos(a), y + s * math.sin(a), W.Z)
-    return (tuple(c[i] + L2 * d[i] for i in range(3)), d, *m_slides.tube_end("main_slide", 1))
+    c, d = W.raised_end("valve5")
+    return ((x + c[0], y + c[1], c[2]), d, *m_slides.tube_end("main_slide", 1))
 
 
 def _branch1():
@@ -64,7 +56,7 @@ def _branch1():
 def inputs():
     import m_branch1 as B
 
-    return {"ends": [[round(float(v), 6) for v in p] for p in ends()], "branch1": B.inputs(), "port": list(B.port()),
+    return {"ends": [[round(float(v), 6) for v in p] for p in ends()], "branch1": B.inputs(), "port": [list(p) for p in B.port()],
             "const": [BORE, WALL, GAP, RMIN, START, END, N_CTRL, N_S, W_K, W_DK]}
 
 

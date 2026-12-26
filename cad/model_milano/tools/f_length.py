@@ -31,7 +31,7 @@ def parts():
         p["bell"], p["branch1"],
         ("v4", "V4: 右下の枝管 + ポート + 右上の枝管", p["v4"][2], p["v4"][3]),
         ("f2_tube_v4", "V4 → 2 つめの抜差の脚 2", w["f2_tube_v4"].length, "m_f_slide2.wires"),
-        ("f2_slide", "2 つめの抜差: 隙間 2・中管 2・頭", 2 * (F2.SLIDE_GAP + F2.INNER) + bow(F2.LEG_X[1] - F2.LEG_X[0]), f"中管 {F2.INNER:g}"),
+        ("f2_slide", "2 つめの抜差: 隙間 2・中管 2・頭", 2 * (F2.SLIDE_GAP + F2.INNER) + bow(F2.PITCH), f"中管 {F2.INNER:g}"),
         ("f2_tube_v1", "2 つめの抜差の脚 1 → 第 1", w["f2_tube_v1"].length, "m_f_slide2.wires"),
         ("valves123", "第 1 → 第 2 → 第 3 ローター通過(F の階)", *p["valves123"][2:]),
         ("f_tube_v3", "F 管(第 3 → 中管 1)", FT.wire("f_tube_v3").length, "m_f_tubes.wire"),
