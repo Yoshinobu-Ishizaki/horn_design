@@ -34,6 +34,16 @@
   3. それでも大きいバイナリ(目安 1 MB 超)を履歴に入れる必要があるときは、Git LFS(`git lfs track`、`.gitattributes` に記録)を使う。無料枠は容量 1 GB・転送 1 GB/月。
   - Claude の hook `.claude/hooks/generated_commit_guard.py` が、Claude の `git commit` で PDF・GIF・WebP・動画と 1 MB を超えるファイルが入るときに止める(ユーザーが手でするコミットは止めない)。ユーザーがそのファイルのコミットを指示したときだけ、コマンドに `# GENERATED_COMMIT_REQUESTED` を付けて通す。勝手に付けない。
 
+## ビューアの無い所(クラウドのセッション)で進めるとき
+
+ユーザーはスマホから画像で確認する(2026-12-26)。VS Code・OCP Viewer・計測用バックエンドは起動しない。
+
+- 初めに `uv sync`。修正したら、表示の代わりに画像を作り、ユーザーに送る(`output/snapshots/`、コミットしない):
+  `uv run python cad/model202611/render/snapshot.py --run cad/model_horner/ocp/model_horner.py`(model202611 は `--run cad/basic_parts/ocp/finger_hook_on_assy.py --whole`)。
+- 変えた所が見えるように、`--only <部品名の正規表現>` や `--box=x0,y0,z0,x1,y1,z1` で拡大した画像も付ける。向き・使い方は `snapshot.py` の冒頭。
+- スクリプトを直接動かすときは `OCP_HEADLESS=1` を付ける(`show` は形の記録だけをし、ビューアには送らない)。
+- `output/` は空で始まる。最初の組立は 6〜10 分ほどかかるので、バックグラウンドで動かす。吹込管の芯線(`output/model_a103/`)は無ければ自動で作る(`cad/model_a103/tools/make_mouthpipe.py`)。
+
 ## 作業の置き場所
 
 - 設計の作業は `cad/<名前>/` で行う(名前は最初にユーザーに確認する。`cad/` には FreeCAD のファイルもある)。ビューアに出すモデルのコードは `cad/<名前>/ocp/`。`.py` が増えたら `lib/`・`parts/`・`tools/` に分ける。

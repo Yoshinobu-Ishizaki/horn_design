@@ -20,6 +20,10 @@ if str(HERE) not in sys.path:
 import m202611  # noqa: E402  202611 のフォルダを import のパスの後ろに足したままにする(_tube のキャッシュの判定で引けるように)
 A103_ROT_Z = 5.0  # model_a103 の valve_layout.BELL_ROT_Z
 SRC = ROOT / "output/model_a103/mouthpipe_a103_centerline.brep"
+if not SRC.exists():  # output/ は git 管理外。clone した直後は a103 のスクリプトから作る(2026-12-26)
+    import runpy
+
+    runpy.run_path(str(ROOT / "cad/model_a103/tools/make_mouthpipe.py"))["ensure"]()
 # 太い端の直線を主管抜差の中管 2 の軸に一致させる(2026-12-20 ユーザー指示「吹込管の太い端の直線を主管抜差の中管 2 に向ける。直線部は伸ばして
 # 端面から 1mm に」「軸がぴったり一致するか確認すること」): 直線は中管 2 の −X の端面から GAP 離れた軸上の点から −X へ STRAIGHT。
 # 続く 5 次ベジェは、入口側の制御点 3 つ(P3〜P5、a103 から移したもの)はそのまま、直線側の 3 つを J, J − a·X, J − 2a·X(両端 G2)。

@@ -62,6 +62,15 @@ uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole
 - 表示した部品は `output/viewer_registry/` に記録される(部品ごとの BREP)。ビューアのホバーで出る部品名で、`uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` のように面を引ける。
 - 確認用の計算(隙間・断面の途切れなど)は `--check` を付けたときだけ走る。
 
+### ビューアなしで画像にする
+
+```bash
+uv run python cad/model202611/render/snapshot.py --run cad/basic_parts/ocp/finger_hook_on_assy.py --whole   # 組み立てて output/snapshots/ に PNG
+uv run python cad/model202611/render/snapshot.py --only '^lever' --views front,iso                           # 最後に組み立てた形から、選んだ部品だけ
+```
+
+画面も GPU も要らないので、クラウドでも動く。ほかのモデルも `--run` で同じように描ける。
+
 ### 回転するアニメーションを作る
 
 ```bash

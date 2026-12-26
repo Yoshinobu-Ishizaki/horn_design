@@ -105,6 +105,13 @@ def fit_join_xmin(j, xmin, v_mid=None, to_xy=None):
     def mixed(x):  # 曲がりの向きが混じったか(反時計回りの曲率が出たか)
         return float(MT.MP.curv2(join_ctrl_m(x, j), 300)[1].max()) > 0.0
 
+    if len(best) == 4:  # 5 次(既定): 差分進化で全体から探し直す(4 秒)。Nelder-Mead だけでは局所解に止まり、環境で解が変わった
+        # (費用 1.681・最小 R 60.11・全長 521.811 など)。これなら乱数の種によらず 1.482・67.66・520.380 に着く(2026-12-26)
+        from scipy.optimize import differential_evolution
+
+        H = float(np.linalg.norm(j[4] - j[0]))
+        de = differential_evolution(cost, [(0.005 * H, 0.9 * H)] * 4, seed=0, popsize=15, maxiter=250, tol=1e-10, polish=False, init="sobol").x
+        best = min(best, de, key=cost)
     if mixed(best) or (not HEAD_K and cost(best) > 1e3):  # 曲がりの向きが混じった: 差分進化で探し直す(つなぎの端の距離に比べた範囲は MT.fit_join と同じ)
         from scipy.optimize import differential_evolution
 
