@@ -122,7 +122,9 @@ def branch1():
 
 
 def build(f=False):
-    return valves123() | wings(f) | slides() | bell() | branch1()
+    import m_slides
+
+    return valves123() | wings(f) | slides() | m_slides.slides() | bell() | branch1()
 
 
 def main():
