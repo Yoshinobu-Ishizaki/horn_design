@@ -15,4 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import valve_layout  # noqa: E402
 
 if __name__ == "__main__":
+    import runpy
+
+    # 吹込管の芯線(output/、git 管理外)が無ければ作る(2026-12-26)
+    runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools/make_mouthpipe.py"))["ensure"]()
     valve_layout.main()

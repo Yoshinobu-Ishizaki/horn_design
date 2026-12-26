@@ -34,6 +34,7 @@ uv run python cad/model_a103/ocp/model_a103.py            # 全体を OCP CAD Vi
 uv run python cad/model_a103/ocp/model_a103.py --press    # 第 4 レバーを押した姿
 ```
 
+- 吹込管の芯線(`output/model_a103/`、git 管理外)は、無ければ最初に自動で作る。作り直すときは `uv run python cad/model_a103/tools/make_mouthpipe.py --force`。
 - 途中の形は `output/cache/` に覚えておき、次からはそこから読む。キャッシュが空のときの最初の組立は時間がかかる。
 - 組立の中身は `ocp/valve_layout.py`。ほかのスクリプトが import しているので、名前はそのままにしてある。
 
