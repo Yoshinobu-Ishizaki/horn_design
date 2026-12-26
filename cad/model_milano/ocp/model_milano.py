@@ -1,7 +1,7 @@
 """model_milano の組立を出す入口。
 
 - 第 1〜3 植込(x = +35 / 0 / −35)と抜差: model202611(Dahlia)のまま。枝管だけ、外側もすべて ±X を向く 45° の枝管にする。
-- 切替の単弁(wing_valve): V4 は (55, 35)。左下の枝管(−Y 向き)が、第 1 の B♭ の階の右上の枝管(+Y 向き、出口 (45, 17.5))と一直線に突き合う位置。V5(左)は未定。
+- 切替の単弁(wing_valve): V4 は (55, 35)。左下の枝管(−Y 向き)が、第 1 の B♭ の階の右上の枝管(+Y 向き、出口 (45, 17.5))と一直線に突き合う位置。V5 は X = 0 に対して V4 と左右対称で、第 3 の左上と突き合う。
 - ベル: bell03。Dahlia と同じ姿勢(Z まわり 15°、曲げの内側の円の中心 (5, −60, 48)、傾き bell_place.TILT_DEG)。
 
     uv run python cad/model_milano/ocp/model_milano.py [--f]     # --f: 切替を F 管の状態に
@@ -20,15 +20,15 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import cached, part  # noqa: E402
 
-WING_XY = {"valve4": (55.0, 35.0)}  # 枝管の出口は軸から (10, 17.5): x = 35 + 10 + 10、y = 17.5 + 17.5
+WING_XY = {"valve4": (55.0, 35.0), "valve5": (-55.0, 35.0)}  # 枝管の出口は軸から (10, 17.5): x = 35 + 10 + 10、y = 17.5 + 17.5
 BELL_CENTER = (5.0, -60.0, 48.0)
 
 
 @part("milano_valves123")
 def valves123():
-    """{名前: 形}: 第 1〜3 のケースと枝管(枝管は 45°。第 1 の B♭ の階の右上だけ、V4 へ向けて +Y 向き)。"""
+    """{名前: 形}: 第 1〜3 のケースと枝管(枝管は 45°。B♭ の階の、第 1 の右上と第 3 の左上だけ、V4・V5 へ向けて +Y 向き)。"""
     import bore_cut
-    from build123d import Pos, Rot
+    from build123d import Plane, Pos, Rot
     from knuckle import knuckle
     from valve_row import MIRROR_STOPPER, VALVES, place_unit
 
@@ -37,8 +37,10 @@ def valves123():
         case, ks, names = place_unit(VALVES[v], True, v in MIRROR_STOPPER)
         out[f"{v}_case"] = case
         out |= {f"{v}_{n}": k for n, k in zip(names, bore_cut.cut(ks, VALVES[v]))}
-    del out["valve1_knuckle_L1_135"]  # B♭ の階の右上(名前の角度は反転する前のケースのもの)
-    out["valve1_knuckle_F2_45_plusy"] = bore_cut.cut([Pos(VALVES["valve1"], 0, 34.0) * Rot(0, 0, 45.0) * knuckle(45.0)], VALVES["valve1"])[0]
+    # B♭ の階の両端(消す名前の角度は、反転する前のケースのもの)
+    for v, old, a, k in (("valve1", "L1_135", 45.0, knuckle(45.0)), ("valve3", "L1_45", 135.0, knuckle(45.0).mirror(Plane.XZ))):
+        del out[f"{v}_knuckle_{old}"]
+        out[f"{v}_knuckle_F2_{a:.0f}_plusy"] = bore_cut.cut([Pos(VALVES[v], 0, 34.0) * Rot(0, 0, a) * k], VALVES[v])[0]
     return out
 
 
