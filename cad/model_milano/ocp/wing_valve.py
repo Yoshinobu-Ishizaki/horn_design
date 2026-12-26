@@ -5,7 +5,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
   V4(ベルの側)    共通 315°(右下、+X 向き。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
-  V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、−Y 向き。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
+  V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、+Z から見て −Y 向きで、+Z へ 29.46° 上がる。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
 どちらも反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
 通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。
 """
@@ -26,6 +26,7 @@ CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common": 225.0, "bb": 315.0, "f": 135.0}}
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
+RAISED = {("valve5", "common")}  # Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
@@ -64,6 +65,13 @@ def knuckles(v):
 
     out = {}
     for port, (a, turn) in _ports(v).items():
+        if (v, port) in RAISED:  # 225° の口から、+Z から見て −Y へ
+            import valve4_knuckle as V4K
+
+            th, ps = V4K.solve()[:2]
+            k = Pos(0, 0, Z) * Rot(0, 0, PORTS[v][port]) * Pos(V4K.PULL_OUT, 0, 0) * Rot(ps, 0, 0) * knuckle(th)
+            out[port] = _place(v, bore_cut.cut([_place(v, k)], 0.0)[0])  # _place は 2 回かけると元に戻る
+            continue
         k = knuckle(45.0)
         out[port] = _place(v, bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn > 0 else k.mirror(Plane.XZ))], 0.0)[0])
     return out
