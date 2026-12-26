@@ -4,7 +4,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 内径のテーパ・軸・肉の逃し・通路の断面と曲がりは cad/valves の valve_case・cad/rotor の rotor と同じ。座標は組立と同じ(軸は Z、x = y = 0)。
 
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
-  V4(吹込管の側)  共通 315°(右下、−Y 向き。吹込管から)  B♭ 225°(左下、斜め 45° のまっすぐな管。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
+  V4(吹込管の側)  共通 315°(右下、−Y 向き。吹込管から)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
   V5(ベルの側)    未定
 V4 は反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
 通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。
@@ -25,7 +25,7 @@ from shape_cache import part  # noqa: E402
 CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}}
-TURN = {"valve4": {"common": -1, "bb": 0, "f": -1}}  # 枝管の折れる向き(+1 反時計回り、0 はまっすぐな管)
+TURN = {"valve4": {"common": -1, "bb": 1, "f": -1}}  # 枝管の折れる向き(+1 反時計回り)
 FLIP = {"valve4": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 PASS_MID = {"valve4": 270.0}  # B♭ の状態での通路の真ん中の向き
 
@@ -60,12 +60,12 @@ def knuckles(v):
     """{口: 枝管}(内径へ出た分は切ってある)。"""
     import bore_cut
     from build123d import Plane, Pos, Rot
-    from knuckle import knuckle, straight_tube
+    from knuckle import knuckle
 
     out = {}
     for port, (a, turn) in _ports(v).items():
-        k = knuckle(45.0) if turn else straight_tube()
-        out[port] = _place(v, bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn >= 0 else k.mirror(Plane.XZ))], 0.0)[0])
+        k = knuckle(45.0)
+        out[port] = _place(v, bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn > 0 else k.mirror(Plane.XZ))], 0.0)[0])
     return out
 
 
