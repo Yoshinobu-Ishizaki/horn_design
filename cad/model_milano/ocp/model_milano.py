@@ -131,12 +131,15 @@ def base(f=False):
 
 
 def build(f=False):
+    import m_ferrules
     import m_f_slide2
     import m_f_tubes
     import m_levers
     import m_linkage
+    import m_slide_fittings
 
-    return base(f) | m_f_tubes.f_tubes() | m_f_slide2.parts() | m_levers.parts() | m_linkage.parts(m_linkage.TURN if f else 0.0)
+    out = base(f) | m_f_tubes.f_tubes() | m_f_slide2.parts() | m_levers.parts() | m_linkage.parts(m_linkage.TURN if f else 0.0)
+    return out | m_ferrules.parts() | m_slide_fittings.parts(out)
 
 
 def main():
