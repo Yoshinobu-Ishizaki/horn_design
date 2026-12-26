@@ -1,9 +1,10 @@
-"""model_milano の吹込管(model_k の k_mouthpipe の写し。長さだけが違う)。
+"""model_milano の吹込管(入口の側の作図は model_k の k_mouthpipe の写し)。
 
 - 細い端(入口)は、ベルに対して model202611(Dahlia)と同じ位置(2026-12-26 ユーザー指示)。ベルが +Y へ 10 動いているので、その分ずらす。
 - 芯線は 1 つの平面の中。平面は、主管抜差の中管 2 の軸(+X)と入口の点を含む面。
 - 形(入口から逆向きに): 直線 → ベルの内円を平面へ投影して外側へ OFFSET ずらした曲線に接し、それに沿って +Y 側を回る(ここまで Dahlia と同じ作図)
-  → x = FOLLOW_X から、全長が合う道のりで、曲がりの変化をいちばん少なく、逆向きに曲げずに中管 2 の軸へ(m_route.ease)→ 直線。
+  → x = FOLLOW_X で沿うのをやめ、左は x = LEFT_X までで回って中管 2 の軸へ → 直線。−X 側でベルに沿わせない(F 管のループを置く場所を空ける。
+  2026-12-26 ユーザー指示)。全長が合う道のりで、逆向きに曲げず、曲げ半径を RMIN 以上にして、曲がりの変化をいちばん少なくする(m_route.loop)。
 - 長さは、B♭ 管の全長を 2754.041 に合わせる値(tools/bb_length.py の mouthpipe_target)。
 - 管の内径は model202611 の mouthpipe_try.bore(シャンク + log 型)。
 解いた結果は solved/mouthpipe.json。主管・ベル・定数を変えたら `uv run python cad/model_milano/ocp/m_mouthpipe.py` で解き直す(古いままだとエラーで止まる)。
@@ -30,10 +31,13 @@ from shape_cache import part  # noqa: E402
 
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0 - 0.0065, 71.96452607738142 - 0.0794)  # model_k の値(Dahlia の入口 + ベルの移動。−0.08 はベルとの最小の隙間を 1.4 にする分)
-OFFSET = 2.9  # 内円の投影を外側へずらす量。Dahlia・model_k は 6。巻きが長く、左上でベルの太い側へふくらむので、ベルとの隙間が 1.4 になるまで減らした
-LENGTH = 613.243  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
+OFFSET = 6.0  # Dahlia の OFFSET_OUT
+LENGTH = 575.244  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
 FOLLOW_X = 17.5  # オフセット曲線に沿う区間の終わりの x(Dahlia と同じ)
 THICK_STRAIGHT = 25.0  # 中管 2 の側の直線
+LEFT_X = -90.0  # 芯線の左端の x(Dahlia は −61.5)。右へ寄せるほど短くなり、この長さではほぼ限界
+RMIN = 60.0
+GAP = 1.4  # つなぎの部分の、ベルとの外面どうしの距離の下限(Dahlia の作図と同じ条件)
 
 
 def frame():
@@ -45,6 +49,20 @@ def frame():
     e2 = m - (m @ ax) * ax
     e2 /= np.linalg.norm(e2)
     return t0, ax, e2, np.cross(ax, e2)
+
+
+def bell_points():
+    """ベルの芯線の点(ワールド)と外半径。"""
+    import bell03_surface as BS
+    import bell_place as BP
+    import model_milano as M
+    import numpy as np
+
+    t = np.array(M.bell_matrix())
+    cl = BS.centerline()
+    ld, dd = BS.read_ld(BS.LD_CSV)
+    u = np.linspace(0, 1, 900)
+    return np.array([list(cl.position_at(v)) for v in u]) @ t[:3, :3].T + t[:3, 3], np.interp(u * cl.length, ld, dd) / 2 + BP.WALL
 
 
 def solve(follow_x=None, straight=None, total=None):
@@ -61,7 +79,15 @@ def solve(follow_x=None, straight=None, total=None):
     fol = oe.pos(np.linspace(ft, fe, 401))
     kap = abs(float(oe.kappa(fe)[0]))
     ln = [float(np.linalg.norm(c["M2"] - fol[0])), float(np.linalg.norm(np.diff(fol, axis=0), axis=1).sum())]
-    s, join, kj = m_route.ease(fol[-1], sgn * oe.tan(fe)[0], 1 / kap, np.array([-straight, 0.0]), (1.0, 0.0), length=total - sum(ln) - straight)
+    bp, br = bell_points()
+
+    def keep(q, along):
+        """0 以上に保つ量: 左端の x、ベルとの距離。"""
+        p = to3(q[::8])
+        g = (np.linalg.norm(p[:, None] - bp[None], axis=2) - br).min(1) - MT.bore(sum(ln) + along[::8]) / 2 - MT.WALL_MP
+        return np.r_[(p[:, 0] - LEFT_X) / 10, (g - GAP - 0.03) / 5]
+
+    s, join, kj = m_route.loop(fol[-1], sgn * oe.tan(fe)[0], kap, np.array([-straight, 0.0]), (1.0, 0.0), total - sum(ln) - straight, RMIN, keep)
     ln += [float(s[-1]), float(straight)]
     xy = to3(join)
     info = {"lengths": ln, "length": sum(ln), "r_follow": 1 / kap, "rmin": float(1 / np.abs(kj).max()), "rmin_at": xy[int(np.abs(kj).argmax())].round(1).tolist(),
@@ -73,7 +99,7 @@ def inputs():
     import model_milano as M
 
     return {"bell": [round(v, 6) for r in M.bell_matrix() for v in r], "main2": [round(v, 6) for p in MS.tube_end("main_slide", 2) for v in p],
-            "const": [*ENTRY, OFFSET, LENGTH, FOLLOW_X, THICK_STRAIGHT]}
+            "const": [*ENTRY, OFFSET, LENGTH, FOLLOW_X, THICK_STRAIGHT, LEFT_X, RMIN, GAP]}
 
 
 def route():
