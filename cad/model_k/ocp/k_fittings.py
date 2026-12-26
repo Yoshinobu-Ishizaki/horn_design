@@ -140,6 +140,7 @@ F2_BRACE_Y = (-85.0, -60.0)  # この間で、芯線の点とベルの外面の�
 
 
 MP_BRACE_X = -13.25  # 吹込管とベルの隙間が一番小さい所(ここで 1.4 = 座 0.7 × 2。2026-12-26 ユーザー指示)
+MP_SEAT_LEN = 12.0  # その吹込管側の座の長さ。標準のブランク(楕円 18 × 6)を相似に縮めて、補強板の縁をよける(a103 と同じ。2026-12-26 ユーザー指示)
 
 
 @part("k_mouthpipe_bell_brace")
@@ -147,8 +148,15 @@ def mouthpipe_bell_brace(bell, tube):
     """{名前: 形}: 吹込管とベルの、隙間が一番小さい所の背合わせ支柱(芯なし)。"""
     import f_slide_braces as FB
     import k_mouthpipe as KM
+    import numpy as np
+    from brace_plate_blank import CHORD, WIDTH, blank_face
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Plane
 
     ps, i = FB.back_to_back("brace_mouthpipe_bell", KM.wire(), None, bell, ("x", MP_BRACE_X), tube=tube)
+    t, n = np.array(i["T"]), np.array(i["n"])
+    small = blank_face(chord=MP_SEAT_LEN, width=WIDTH * MP_SEAT_LEN / CHORD)
+    ps[0] = (ps[0][0], Plane(origin=tuple(i["C"]), x_dir=tuple(n - (n @ t) * t), z_dir=tuple(t)) * seat_on_cylinder(i["tube_r"], 0.0, 0.0, i["t"], outline=small)[0])
     print(f"brace_mouthpipe_bell: C {[round(v, 2) for v in i['C']]}, gap {i['gap']:.4f}, seat {i['t']:.4f}")
     return dict(ps)
 
