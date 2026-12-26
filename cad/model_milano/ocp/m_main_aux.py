@@ -23,9 +23,10 @@ from shape_cache import part  # noqa: E402
 SOLVED = HERE / "solved/main_aux.json"
 BORE, WALL = 12.0, 0.4
 GAP = 1.4
-RMIN = 30.0
-START, END = 5.0, 20.0  # 両端のまっすぐな部分
+RMIN = 20.0
+START, END = 5.0, 98.0  # 両端のまっすぐな部分。主管側は x −36 まで延ばし、曲げを −X の端に小さくまとめる(2026-12-26 ユーザー指示)
 N_CTRL, N_S = 14, 301
+LIFTS = (0.0, 10.0)  # 解き始めの形(2 通りから良い方)
 W_K, W_DK = 1.0, 25.0  # 曲率、曲率の変化の重み
 
 
@@ -84,7 +85,7 @@ def solve():
 
     def ctrl(x):
         # 両端の 3 点ずつは端の直線の上に置く(向きと曲率 0 を守る)
-        s, e = np.cumsum(np.exp(x[:2])), np.cumsum(np.exp(x[2:4]))
+        s, e = (np.cumsum(np.exp(v)) for v in (x[:2], x[2:4]))
         return np.r_[[a, a + s[0] * d0, a + s[1] * d0], x[4:].reshape(-1, 3), [b - e[1] * d1, b - e[0] * d1, b]]
 
     def curve(x):
@@ -103,12 +104,15 @@ def solve():
         return np.r_[(k[1:] * np.sqrt(ds)[:, None] * W_K).ravel(), (np.diff(np.cross(k, t), axis=0) / np.sqrt(ds)[:, None] * W_DK).ravel(),
                      np.maximum(GAP + 0.02 - gap, 0) * 3, np.maximum(kn - 1 / RMIN, 0) * 300, np.diff(sp) / sp.mean() * 0.2]
 
+    # 大きく回り込む解に行かないよう、制御点を両端のまわりの箱に収める
+    lo, hi = np.minimum(a, b) - 25, np.maximum(a, b) + 25
+    bounds = (np.r_[np.full(4, -2.0), np.tile(lo, N_CTRL - 6)], np.r_[np.full(4, 3.5), np.tile(hi, N_CTRL - 6)])
     best = None
-    for lift in (0.0, 15.0):
+    for lift in LIFTS:
         m = np.linspace(0.2, 0.8, N_CTRL - 6)[:, None]
-        c = a + np.array([5.0, -45.0, 38.0 + lift])  # 初めの形: a → c → b
+        c = np.array([a[0], b[1], b[2] + lift])  # 初めの形: a → c → b
         mid = (1 - m) ** 2 * a + 2 * m * (1 - m) * c + m**2 * b
-        sol = least_squares(resid, np.r_[np.log([6.0, 8.0, 8.0, 10.0]), mid.ravel()], max_nfev=120)
+        sol = least_squares(resid, np.r_[np.log([6.0, 8.0, 8.0, 10.0]), mid.ravel()], bounds=bounds, max_nfev=120)
         if best is None or sol.cost < best.cost:
             best = sol
     p, v, sp, k, gap = curve(best.x)
