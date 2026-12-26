@@ -46,6 +46,13 @@ def setup():
 setup()
 
 
+def base_hole(p):
+    """レバー支持台の孔の中心(板の厚さの中央)。"""
+    import lever_base as LB
+
+    return tuple(LB.placed_hole(p)[0])
+
+
 def holder_location():
     """レバーホルダの Location: レバー支持台の孔の中心、板の −Z の面の上。"""
     import lever_base as LB

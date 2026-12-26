@@ -6,7 +6,8 @@
 - 「離すと F、押すと B♭」(open F)にするときは、V4・V5 とも、回転子を外してローターを 90° 回し、戻すだけ(軸のカットは 4 面。通路が 2 本なので 180° で同じ)。リンクも回る向きも変えない(2026-12-27 ユーザー案)。
 - ストッパーは V4 だけ。V5 は連絡棒で止まる。
 - V4・V5 は回転子の側が −Z なので、リンクは −Z 側を通る。玉の中心は、レバーの棒が Z −6、横の棒はその手前の段で Z −10.5(wing_valve.BAR_UP)。横の棒は両端を斜めにし、真ん中を −Y へ 8 下げて(DIP。y 18〜20.6)、第 1〜3 レバー(m_levers)から離す(2026-12-27 ユーザー指示)。
-- レバーの軸は (32, 48)。ホルダは「コ」の字の板で、第 1〜3 レバーのホルダ(lever_holder)の +X の端の +Y の面に付ける。V4 のケースには何も付けない。
+- レバーの軸は (35, 42)。ホルダは、レバー支持台を第 1〜3 レバーのホルダと反対側(+Z)から挟む板。2 か所のねじで共締めするので、ねじのまわりに回らない(2026-12-27 ユーザー指示)。
+- 玉へ向かう棒は、軸のすぐ脇で −Z へ下り、V4 のケースの手前(Z 3)を通る。指板と棒が V 字にならず、親指の入る所が空く(同日)。
 - 部品は共通のもの(cad/rotor の回転子・ゴム・ストッパー、cad/lever_bearing のベアリング、cad/lever の鍵管・第 4 指板)。レバーの棒とホルダだけ、この形に合わせて作る。
 
 角度は Z まわり、+X から、+Z から見て反時計回り。
@@ -26,22 +27,25 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/rotor/ocp", ROOT / 
     if str(p) not in sys.path:
         sys.path.append(str(p))
 
+import m_levers  # noqa: E402
 import wing_valve as W  # noqa: E402
 from shape_cache import part  # noqa: E402
 
 XY = {"valve4": (55.0, 35.0), "valve5": (-55.0, 35.0)}  # 単弁の軸(model_milano.WING_XY と同じ)
 TURN = 90.0  # 押すと、ストッパーのゴムからゴムまで反時計回りに回る
-PIVOT = (32.0, 48.0)  # レバーの軸(Z に平行)。第 1 レバーの腕(x 26 まで)のすぐ横。玉から遠いほど、レバーの回る角度が小さい
-BALL_B = (66.0, 55.0)  # レバー側の玉の中心(離した状態)
-HUB_Z = (23.5, 41.5)  # 鍵管(長さ 18)の範囲
-BASE_Y, BASE_Z = 37.3, 5.5  # ホルダの背の板: 第 1〜3 レバーのホルダ(Z 0.5〜15.5)の +Y の面と、下の端
+PIVOT = (35.0, 42.0)  # レバーの軸(Z に平行)。+Z から見て右下へ寄せるほど、親指の送りが増える
+BALL_B = (68.0, 53.0)  # レバー側の玉の中心(離した状態)
+HUB_Z = (21.5, 39.5)  # 鍵管(長さ 18)の範囲。下の端は、ホルダの板の上の面
+STRAP_X, STRAP_W = (-21.5, 24.0), 8.0  # ホルダの板: レバー支持台 2 つ(幅 8、x ±17.5)の +Z の面に沿う部分の端と、軸へ斜めに曲がる所の x、幅
+WEB = 8.5  # 軸から「コ」の字の背の板の外の面まで
 LUG_T, LUG_R, PIN_D = 3.0, 4.0, 3.0  # ホルダ: 板の厚さ、先の丸み(幅 8)、軸の孔
 ROD_D = 4.0  # レバーの丸棒
-FINGER_Z, FINGER_DEG = 38.0, 58.0  # 指板の棒の高さと、離した状態の向き
-FINGER_R = (5.0, 23.0)  # 指板の棒: 指板の側の始まりと先端(軸から)。指板は始まりから 1 離れて長さ 25、中央は 18.5
-ARM_Z, ARM_OUT = 28.0, 30.0  # 玉へ向かう棒: 鍵管を出る高さと向き。V4 のケースの外側を回る
+FINGER_Z, FINGER_DEG = 36.0, 66.0  # 指板の棒の高さと、離した状態の向き
+FINGER_R = (6.2, 24.2)  # 指板の棒: 指板の側の始まりと先端(軸から)。指板は始まりから 1 離れて長さ 25、中央は 19.7
+ARM_Z, ARM_LOW = 24.5, 3.0  # 玉へ向かう棒: 鍵管を出る高さと、V4 のケース(Z 10 から)の手前を通る高さ
+ARM_C = (1.0, 8.5)  # 下りる所(軸から)。親指の入る所(指板の +X 側、Z 28〜44)に棒を通さない
 DIP, SLOPE, BEND_R = 8.0, 30.0, 10.0  # 横の棒: 真ん中を −Y へ下げる量、両端の傾き(度)、曲げ半径
-ARM_END = 5.0  # 玉の手前の、Z に平行な直線
+ARM_R = 5.0  # 棒の曲げ半径
 
 
 def _d(deg):
@@ -80,16 +84,24 @@ def lever_turn(s=TURN):
 
 @part("milano_lever4_holder")
 def holder():
-    """ホルダ: 背の板と、鍵管の両端の耳 2 枚の「コ」の字。背の板の下の端を、第 1〜3 レバーのホルダの +Y の面にろう付けする。軸の孔 φ3。"""
-    from build123d import Align, Box, Cylinder, Pos
+    """ホルダ: レバー支持台を、第 1〜3 レバーのホルダと反対側(+Z)から挟む板。2 か所のねじで共締めし、+X の端を軸へ斜めに延ばして「コ」の字に曲げる。軸の孔 φ3。"""
+    from build123d import Align, Box, Cylinder, Pos, Rot
 
-    al = (Align.CENTER, Align.MIN, Align.MIN)
-    (x, y), top = PIVOT, HUB_Z[1] + LUG_T
-    s = Pos(x, BASE_Y, BASE_Z) * Box(2 * LUG_R, LUG_T, top - BASE_Z, align=al)
-    for z in (HUB_Z[0] - LUG_T, HUB_Z[1]):
-        s += Pos(x, BASE_Y, z) * Box(2 * LUG_R, y - BASE_Y, LUG_T, align=al)
-        s += Pos(x, y, z) * Cylinder(LUG_R, LUG_T, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    return s - Pos(x, y, 0) * Cylinder(PIN_D / 2, 100, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    lo, mid = (Align.MIN, Align.CENTER, Align.MIN), (Align.CENTER, Align.CENTER, Align.MIN)
+    seats = [m_levers.base_hole(p) for p in m_levers.BASE_JOINTS.values()]
+    y0, z0, z1 = seats[0][1], HUB_Z[0] - LUG_T, HUB_Z[1]
+    a, b = STRAP_X
+    s = Pos(a, y0, z0) * Box(b - a, STRAP_W, LUG_T, align=lo) + Pos(b, y0, z0) * Cylinder(STRAP_W / 2, LUG_T, align=mid)
+    for x, y, _ in seats:
+        s -= Pos(x, y, 0) * Cylinder(4.5 / 2, 100, align=mid)
+    d = np.array(PIVOT) - (b, y0)
+    n = float(np.hypot(*d))
+    u = Box(n, 2 * LUG_R, LUG_T, align=lo)  # 軸の側の「コ」の字: 局所の +X が軸へ向かう
+    u += Pos(n - WEB, 0, 0) * Box(LUG_T, 2 * LUG_R, z1 + LUG_T - z0, align=lo) + Pos(n - WEB, 0, z1 - z0) * Box(WEB, 2 * LUG_R, LUG_T, align=lo)
+    for z in (0, z1 - z0):
+        u += Pos(n, 0, z) * Cylinder(LUG_R, LUG_T, align=mid)
+    s += Pos(b, y0, z0) * Rot(0, 0, math.degrees(math.atan2(d[1], d[0]))) * u
+    return s - Pos(*PIVOT, 0) * Cylinder(PIN_D / 2, 100, align=mid)
 
 
 @part("milano_lever4")
@@ -98,7 +110,7 @@ def lever():
     import bearing as B
     import key_tube as K
     import lever4 as L4
-    from build123d import Align, Circle, Cylinder, Line, Plane, Pos, Spline, Wire, sweep
+    from build123d import Align, Circle, Cylinder, FilletPolyline, Line, Plane, Pos, Wire, sweep
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     hub = Pos(*PIVOT, HUB_Z[0]) * Cylinder(2.5, HUB_Z[1] - HUB_Z[0], align=al)
@@ -111,10 +123,11 @@ def lever():
     u = _d(FINGER_DEG)
     at = lambda r: (*(np.array(PIVOT) + r * u), FINGER_Z)  # noqa: E731
     end = ball_z() + B.BALL_H  # 玉の +Z のカットの面
-    top = (*BALL_B, end + ARM_END)
-    curve = Spline((*PIVOT, ARM_Z), top, tangents=[(*_d(ARM_OUT), 0), (0, 0, -1)], tangent_scalars=[1.0, 1.0])
+    c = np.array(PIVOT) + ARM_C
+    pts = [(*PIVOT, ARM_Z), (*c, ARM_Z), (*c, ARM_LOW), (*BALL_B, ARM_LOW), (*BALL_B, end)]
+    curve = Wire(FilletPolyline(*pts, radius=ARM_R).edges())
     return {"lever4_key_tube": tube, "lever4_finger_rod": rod(Wire([Line(at(FINGER_R[1]), at(0))])),
-            "lever4_arm": rod(Wire([curve, Line(top, (*BALL_B, end))])),
+            "lever4_arm": rod(curve),
             "lever4_finger_plate": L4.finger_plate(Wire([Line(at(FINGER_R[1]), at(FINGER_R[0]))]))[0]}
 
 
