@@ -31,9 +31,9 @@ from shape_cache import part  # noqa: E402
 
 SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
-LENGTH = 717.651  # 1番管の全長。主管頭を −X へ 10 寄せる分、697.651 から 20 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
-U_X = 0.0  # 直線の +X の端(S 字と U 字の始まり)
-U_GAP = 2.0  # U 字と、ベル・まわりの部品との外面どうしの距離の下限
+LENGTH = 737.651  # 1番管の全長。主管頭を −X へ 20 寄せる分、697.651 から 40 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
+U_X = -25.0  # 直線の +X の端(S 字と U 字の始まり)
+U_GAP = 3.4  # U 字と、ベル・まわりの部品との外面どうしの距離の下限。ベルとの間に後で支柱を入れる(2026-12-26 ユーザー指示)
 U_LEGS, U_RMIN = (0.5, 4.0), 36.0  # S 字と U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
@@ -158,14 +158,14 @@ def solve_u():
     near = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings() | M.bell()).items() if n != "valve4_knuckle_common"])
     obstacle = near[(near[:, 0] > U_X) & (near[:, 1] > -100)]
     x, y, z = p1
-    via = [(U_X + 35, LINE_Y - 5, e.Z), (95, LINE_Y - 15, e.Z + 1), (x + 46, LINE_Y, e.Z), (x + 52, -15, e.Z), (x + 42, y - 12, z + 16)]
+    via = [(U_X + 35, LINE_Y - 5, e.Z), (U_X + 70, LINE_Y - 22, e.Z + 1), (92, LINE_Y - 28, e.Z + 2), (x + 46, LINE_Y - 10, e.Z), (x + 52, -15, e.Z), (x + 42, y - 12, z + 16)]
     m = np.array(M.bell_matrix())
 
     def extra(p, t):
         out = (p - m[:3, 3]) @ m[:3, 2] * np.clip((-25 - p[:, 1]) / 10, 0, 1)
         return np.r_[(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want) * 3, out]
 
-    return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle, extra, gap=U_GAP, rmin=U_RMIN, n=18)
+    return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle, extra, gap=U_GAP, rmin=U_RMIN, n=20)
 
 
 def u_points():
