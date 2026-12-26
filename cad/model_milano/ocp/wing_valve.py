@@ -6,6 +6,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
   V4(吹込管の側)  共通 315°(右下、−Y 向き。吹込管から)  B♭ 225°(左下、−X 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
   V5(ベルの側)    未定
+V4 は反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
 通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。
 """
 
@@ -25,7 +26,20 @@ CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}}
 TURN = {"valve4": {"common": -1, "bb": -1, "f": -1}}  # 枝管の折れる向き(+1 反時計回り)
+FLIP = {"valve4": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 PASS_MID = {"valve4": 270.0}  # B♭ の状態での通路の真ん中の向き
+
+
+def _ports(v):
+    """{口: (角度, 折れる向き)}。反転する前の座標。"""
+    s = -1 if FLIP[v] else 1
+    return {p: (s * a % 360.0, s * TURN[v][p]) for p, a in PORTS[v].items()}
+
+
+def _place(v, shape):
+    from build123d import Pos, Rot
+
+    return Pos(0, 0, 2 * Z) * Rot(180, 0, 0) * shape if FLIP[v] else shape
 
 
 @part("milano_wing_case")
@@ -36,9 +50,9 @@ def case(v):
     from valve_row import Z_TOP
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
-    c = VC.valve_case(openings={Z_TOP - Z: [(180.0 - a) % 360.0 for a in PORTS[v].values()]})
+    c = VC.valve_case(openings={Z_TOP - Z: [(180.0 - a) % 360.0 for a, _ in _ports(v).values()]})
     c = Pos(0, 0, Z_TOP) * Rot(0, 180, 0) * c - Pos(0, 0, -5) * Cylinder(40, CUT + 5, align=al)
-    return c - Pos(0, 0, CUT) * (Cylinder(20, 4.5, align=al) - Cylinder(12.65, 4.5, align=al))
+    return _place(v, c - Pos(0, 0, CUT) * (Cylinder(20, 4.5, align=al) - Cylinder(12.65, 4.5, align=al)))
 
 
 @part("milano_wing_knuckles")
@@ -49,9 +63,9 @@ def knuckles(v):
     from knuckle import knuckle
 
     out = {}
-    for port, a in PORTS[v].items():
+    for port, (a, turn) in _ports(v).items():
         k = knuckle(45.0)
-        out[port] = bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if TURN[v][port] > 0 else k.mirror(Plane.XZ))], 0.0)[0]
+        out[port] = _place(v, bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn > 0 else k.mirror(Plane.XZ))], 0.0)[0])
     return out
 
 
@@ -74,4 +88,4 @@ def rotor(v, f=False):
     b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - R.flats()
     pa = Rot(0, 0, PASS_MID[v] - 90.0) * R.passage(Z)  # rotor.passage の真ん中は 90°
     b = b - pa - Rot(0, 0, 180) * pa
-    return Rot(0, 0, 90.0 if f else 0.0) * b
+    return Rot(0, 0, 90.0 if f else 0.0) * _place(v, b)  # 向かい合わせの 2 本なので、反転しても通路の向きは同じ
