@@ -123,9 +123,10 @@ def branch1():
 
 def build(f=False):
     import m_main_aux
+    import m_mouthpipe
     import m_slides
 
-    return valves123() | wings(f) | slides() | m_slides.slides() | bell() | branch1() | {"main_aux_tube": m_main_aux.main_aux()}
+    return valves123() | wings(f) | slides() | m_slides.slides() | bell() | branch1() | {"main_aux_tube": m_main_aux.main_aux(), "mouthpipe": m_mouthpipe.mouthpipe()}
 
 
 def main():

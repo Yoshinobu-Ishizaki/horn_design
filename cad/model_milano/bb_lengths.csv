@@ -1,0 +1,14 @@
+id,name,length_mm,cumulative_mm,note
+bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wire
+branch1,1番管(V4 の枝管まで),677.066,1517.701,m_branch1.wire
+v4,V4: 右下の枝管 + ポート + 左下の枝管,37.982,1555.683,枝管 21.642
+valves123,第 1 → 第 2 → 第 3 ローター通過(B♭ の階),113.947,1669.630,枝管はどれも 21.642
+v5,V5: 右下の枝管 + ポート + 左下の枝管,39.397,1709.026,21.642・23.056
+main_aux,主管補助管,186.251,1895.277,m_main_aux.wire
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,1896.277,m_slides.GAP
+main_slide_inner,主管抜差: 中管 1,45.000,1941.277,m_slides.LENGTHS
+main_bow,主管頭 U(直管 5×2 込み),92.521,2033.797,u_bow(50)
+main_slide_inner2,主管抜差: 中管 2,60.000,2093.797,m_slides.LENGTHS
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,2094.797,m_slides.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),613.241,2708.039,m_mouthpipe.wire
+mouthpiece_out,マウスピースの飛び出し,46.000,2754.039,model202611 と同じ
