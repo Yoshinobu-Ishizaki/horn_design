@@ -32,6 +32,7 @@ SEEN_Y = (30.0, -80.0)  # f_tube_v5: SEEN にそろえる y の範囲(端は 15 
 ARC_X = -25.0  # f_tube_v5: 曲がりの変化を抑えるのは、SEEN_Y の始まりから、中管 2 の手前のこの x まで
 W_SEEN, W_ARC = 0.05, 1500.0
 W_TURN = 100.0  # 逆向きに曲がらない条件の重み
+SHIFT = {"f_tube_v5": 2.0, "f_tube_v3": 0.0}  # 解いた曲線を、形はそのままで −X へ動かす量。両端の直線がその分長くなる(ベルとの隙間を詰める。2026-12-26 ユーザー指示)
 VIA = {"f_tube_v5": [(-105, 35, 42), (-117, 5, 58), (-118, -45, 72), (-112, -90, 80), (-85, -135, 84), (-50, -158, 86)],
        "f_tube_v3": [(-85, 8, 20), (-104, -5, 38), (-107, -30, 64), (-103, -60, 80), (-75, -98, 83), (-35, -110, 83)]}  # 解き始めの折れ線
 
@@ -118,7 +119,7 @@ def wire(name):
     from build123d import Edge, Line, Vector, Wire
 
     p0, d0, p1, d1 = (Vector(*v) for v in ends(name))
-    pts = [Vector(*p) for p in routes()[name]["points"]]
+    pts = [Vector(*p) - Vector(SHIFT[name], 0, 0) for p in routes()[name]["points"]]
     return Wire([Line(p0, pts[0]), Edge.make_spline(pts, tangents=[d0, d1], scale=False), Line(pts[-1], p1)])
 
 
