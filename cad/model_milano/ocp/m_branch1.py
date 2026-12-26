@@ -30,9 +30,10 @@ from shape_cache import part  # noqa: E402
 
 SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
-LENGTH = 701.651  # 1番管の全長。V4 の枝管を持ち上がる形にして √2 延びた分を引いた値(B♭ 管の全長は変わらない)
+LENGTH = 697.651  # 1番管の全長。701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
 U_X = 90.0  # 直線の +X の端(U 字の始まり)
-U_LEGS, U_RMIN = (0.5, 4.0), 34.0  # U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
+U_GAP = 2.0  # U 字と、ベル・まわりの部品との外面どうしの距離の下限
+U_LEGS, U_RMIN = (0.5, 4.0), 33.0  # U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
 BOTTOM_L, BOTTOM_R = 270.0, 133.0  # 下を回る部分: ベルの細い端からこの長さまでは、この半径の 1 つの円弧に近づける。ベルの端と ALONG の始まりを、向きも合わせてほぼそのまま結ぶ円
@@ -138,11 +139,11 @@ def centerline():
 
 
 def inputs_u():
-    return {"line": inputs(), "port": [[round(v, 6) for v in p] for p in port()], "const": [LENGTH, U_X, *U_LEGS, U_RMIN]}
+    return {"line": inputs(), "port": [[round(v, 6) for v in p] for p in port()], "const": [LENGTH, U_X, *U_LEGS, U_RMIN, U_GAP]}
 
 
 def solve_u():
-    """直線の端 → V4 の口。まわりの部品は第 1〜3 と V4 を見る。"""
+    """直線の端 → V4 の口。まわりの部品は第 1〜3・V4・ベルを見る。"""
     import m_route
     import model_milano as M
     import numpy as np
@@ -153,11 +154,12 @@ def solve_u():
     left = Edge.make_spline(pts, tangents=[Vector(*c["t0"]), Vector(1, 0, 0)], scale=False).length
     e, (p1, d) = pts[-1], port()
     want = LENGTH - left - (U_X - e.X) - sum(U_LEGS)
-    obstacle = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings()).items() if n != "valve4_knuckle_common" and s.bounding_box().max.X > 45])
+    near = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings() | M.bell()).items() if n != "valve4_knuckle_common"])
+    obstacle = near[(near[:, 0] > 45) & (near[:, 1] > -75)]
     x, y, z = p1
     via = [(U_X + 30, LINE_Y + 12, e.Z), (U_X + 36, (y + LINE_Y) / 2, (e.Z + z) / 2 + 6), (U_X + 26, y - 6, z + 12)]
     return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle,
-                        lambda p, t: np.array([np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want]) * 3, rmin=U_RMIN, n=13)
+                        lambda p, t: np.array([np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want]) * 3, gap=U_GAP, rmin=U_RMIN, n=13)
 
 
 def u_points():

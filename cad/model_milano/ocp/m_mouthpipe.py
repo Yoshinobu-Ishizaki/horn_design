@@ -32,10 +32,10 @@ from shape_cache import part  # noqa: E402
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0 - 0.0065, 71.96452607738142 - 0.0794)  # model_k の値(Dahlia の入口 + ベルの移動。−0.08 はベルとの最小の隙間を 1.4 にする分)
 OFFSET = 6.0  # Dahlia の OFFSET_OUT
-LENGTH = 575.244  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
+LENGTH = 579.239  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
 FOLLOW_X = 17.5  # オフセット曲線に沿う区間の終わりの x(Dahlia と同じ)
 THICK_STRAIGHT = 25.0  # 中管 2 の側の直線
-LEFT_X = -90.0  # 芯線の左端の x(Dahlia は −61.5)。右へ寄せるほど短くなり、この長さではほぼ限界
+LEFT_X = -92.5  # 芯線の左端の x(Dahlia は −61.5)。右へ寄せるほど短くなり、この長さではほぼ限界
 RMIN = 60.0
 GAP = 1.4  # つなぎの部分の、ベルとの外面どうしの距離の下限(Dahlia の作図と同じ条件)
 

@@ -1,14 +1,14 @@
 id,name,length_mm,cumulative_mm,note
 bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wire
-branch1,1番管(V4 の枝管まで),701.653,1542.288,m_branch1.wire
-v4,V4: 右下の枝管 + ポート + 左下の枝管,39.397,1581.685,23.056・21.642
-valves123,第 1 → 第 2 → 第 3 ローター通過(B♭ の階),113.947,1695.632,枝管はどれも 21.642
-v5,V5: 右下の枝管 + ポート + 左下の枝管,39.397,1735.029,21.642・23.056
-main_aux,主管補助管,198.251,1933.279,m_main_aux.wire
-main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,1934.279,m_slides.GAP
-main_slide_inner,主管抜差: 中管 1,45.000,1979.279,m_slides.LENGTHS
-main_bow,主管頭 U(直管 5×2 込み),92.521,2071.800,u_bow(50)
-main_slide_inner2,主管抜差: 中管 2,60.000,2131.800,m_slides.LENGTHS
-mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,2132.800,m_slides.GAP
-mouthpipe,吹込管(太い端 → 入口の端面),575.239,2708.039,m_mouthpipe.wire
-mouthpiece_out,マウスピースの飛び出し,46.000,2754.039,model202611 と同じ
+branch1,1番管(V4 の枝管まで),697.655,1538.290,m_branch1.wire
+v4,V4: 右下の枝管 + ポート + 左下の枝管,39.397,1577.687,23.056・21.642
+valves123,第 1 → 第 2 → 第 3 ローター通過(B♭ の階),113.947,1691.634,枝管はどれも 21.642
+v5,V5: 右下の枝管 + ポート + 左下の枝管,39.397,1731.030,21.642・23.056
+main_aux,主管補助管,198.251,1929.281,m_main_aux.wire
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,1930.281,m_slides.GAP
+main_slide_inner,主管抜差: 中管 1,45.000,1975.281,m_slides.LENGTHS
+main_bow,主管頭 U(直管 5×2 込み),92.521,2067.802,u_bow(50)
+main_slide_inner2,主管抜差: 中管 2,60.000,2127.802,m_slides.LENGTHS
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,2128.802,m_slides.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),579.234,2708.036,m_mouthpipe.wire
+mouthpiece_out,マウスピースの飛び出し,46.000,2754.036,model202611 と同じ
