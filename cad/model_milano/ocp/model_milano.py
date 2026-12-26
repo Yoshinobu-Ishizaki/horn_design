@@ -57,25 +57,72 @@ def wings(f=False):
     return out
 
 
+BB3_INNER_SHORT = 10.0  # B♭ 第 3 の中管を短くする量。その長さのムダ管を外管の奥に入れる(model_k と同じ)
+
+
+@part("milano_bb3_slide")
+def bb3_slide():
+    """{名前: 形}: B♭ 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は m_bb3bow。"""
+    import bb_slide as S
+    import m_bb3bow
+    import valve3_bb3_slide as B3
+    from build123d import Pos, Rot
+    from inner_tube import inner_tube
+
+    parts, info = B3.build()[:2]
+    y = m_bb3bow.Y_JOINT
+    out = {n: sh if n.startswith("outer") else Pos(0, y - info["y_b"], 0) * sh for n, sh in parts.items() if n != "bow" and not n.startswith("inner")}
+    for n, x in (("L", -35 - S.PITCH / 2), ("R", -35 + S.PITCH / 2)):
+        out[f"inner_tube_{n}"] = Pos(x, y, S.Z_B) * Rot(-90, 0, 0) * inner_tube(B3.L_TUBE - BB3_INNER_SHORT)
+        out[f"dummy_tube_{n}"] = Pos(x, S.Y_STUB - BB3_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(BB3_INNER_SHORT)
+    return {**out, "bow": m_bb3bow.bow()}
+
+
+@part("milano_f3_slide")
+def f3_slide():
+    """{名前: 形}: F 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は m_f3bow。"""
+    import m_f3bow
+    import valve3_f3_slide as F3
+    from build123d import Pos
+
+    parts, _, cfg = F3.build()
+    out = {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items() if n != "bow"}
+    return {**out, "bow": m_f3bow.bow()}
+
+
 def slides():
-    """{名前: 形}: 第 1〜3 の B♭・F の抜差(Dahlia の共通部品。頭管は仮)。"""
+    """{名前: 形}: 第 1〜3 の B♭・F の抜差。第 1・第 2 は Dahlia の共通部品、第 3 は model_k の形。"""
     import all_slides
 
-    return {f"{t}_{k}": s for t, p in all_slides.collect().items() for k, s in p.items()}
+    groups = all_slides.collect() | {"Bb3": bb3_slide(), "F3": f3_slide()}
+    return {f"{t}_{k}": s for t, p in groups.items() for k, s in p.items()}
+
+
+def bell_matrix():
+    """ベルの、設計の座標 → ワールドの 4×4 行列(list)。"""
+    import bell_place as BP
+
+    x, b, c = BELL_CENTER
+    m, _, _ = BP.tilt_about_top_tangent(BP.placed_manual(b, c, x)[2], BP.TILT_DEG)
+    return m.tolist()
 
 
 def bell():
     import bell_place as BP
+    import numpy as np
 
-    x, b, c = BELL_CENTER
-    _, _, M, _ = BP.placed_manual(b, c, x)
-    M, _, _ = BP.tilt_about_top_tangent(M, BP.TILT_DEG)
     info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
-    return {"bell03_bell_wall": BP.apply(info["bell"], M)}
+    return {"bell03_bell_wall": BP.apply(info["bell"], np.array(bell_matrix()))}
+
+
+def branch1():
+    import m_branch1
+
+    return {"branch1_wall": m_branch1.branch1()}
 
 
 def build(f=False):
-    return valves123() | wings(f) | slides() | bell()
+    return valves123() | wings(f) | slides() | bell() | branch1()
 
 
 def main():
