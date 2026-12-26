@@ -135,7 +135,7 @@ def centerline():
 
 def wire():
     """芯線(ワールド)。ベルの細い端 → 下の円弧・左の C → 直線(+X へ) → U 字 → V4 の口。"""
-    from build123d import Line, Spline, ThreePointArc, Vector, Wire
+    from build123d import Edge, Line, ThreePointArc, Vector, Wire
 
     c = centerline()
     pts = [Vector(*p) for p in c["points"]]
@@ -143,7 +143,7 @@ def wire():
     e = pts[-1]
     a, b = Vector(x + LEG, e.Y, e.Z), Vector(x + LEG, y, z)  # U 字の半円の両端
     top = (a + b) * 0.5 + Vector((a - b).length / 2, 0, 0)
-    return Wire([Spline(*pts, tangents=(Vector(*c["t0"]), Vector(1, 0, 0))), Line(e, a), ThreePointArc(a, top, b), Line(b, Vector(x, y, z))])
+    return Wire([Edge.make_spline(pts, tangents=[Vector(*c["t0"]), Vector(1, 0, 0)], scale=False), Line(e, a), ThreePointArc(a, top, b), Line(b, Vector(x, y, z))])
 
 
 @part("milano_branch1_wall")

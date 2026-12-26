@@ -121,12 +121,19 @@ def branch1():
     return {"branch1_wall": m_branch1.branch1()}
 
 
-def build(f=False):
+def base(f=False):
+    """F 管(m_f_tubes)を除く全部。"""
     import m_main_aux
     import m_mouthpipe
     import m_slides
 
     return valves123() | wings(f) | slides() | m_slides.slides() | bell() | branch1() | {"main_aux_tube": m_main_aux.main_aux(), "mouthpipe": m_mouthpipe.mouthpipe()}
+
+
+def build(f=False):
+    import m_f_tubes
+
+    return base(f) | m_f_tubes.f_tubes()
 
 
 def main():
