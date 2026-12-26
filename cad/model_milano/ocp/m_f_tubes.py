@@ -1,7 +1,7 @@
 """model_milano の F 管 2 本(2026-12-26 ユーザー指示)。
 
-- f_tube_v5(外側): V5 の F の口(左上、−X 向き)から左へ出て、ベルに沿ったまま −Y へ進み、ベルと 1番管の間の谷の上(どちらにも GAP で沿う)に乗って 1番管を越え、
-  F 管抜差の中管 2 へ。1番管の真上に移そうとすると、ベルから一瞬離れて波打つ。
+- f_tube_v5(外側): V5 の F の口(左上、−X 向き)から左へ出て、ベルに沿って −Y へ進み、1番管の上を越えて、F 管抜差の中管 2 へ。
+  +Z から見た形を優先する: ベルの輪郭との隙間を SEEN にそろえ、曲がりの半径がなるべく変わらないようにする。
 - f_tube_v3(内側): 第 3 の F の階の口(−X 向き)から左へ出て、吹込管の左側(f_tube_v5 との間)を Z を上げながら通り、中管 1(+Y 側)へ。
 芯線はどちらも、両端の直線と 4 次の B スプライン 1 本(m_route.tube)。周りの部品との外面どうしの距離を GAP 以上にして解く。  # GAP_CHECK_REQUESTED
 解いた結果は solved/f_tubes.json。周りの部品・つながりの位置・定数を変えたら `uv run python cad/model_milano/ocp/m_f_tubes.py` で解き直す
@@ -26,10 +26,11 @@ SOLVED = HERE / "solved/f_tubes.json"
 BORE, WALL = 12.0, 0.4
 GAP = 1.4  # 仮
 LEGS = {"f_tube_v5": (5.0, 10.0), "f_tube_v3": (3.0, 10.0)}  # 両端のまっすぐな部分
-RMIN = {"f_tube_v5": 25.0, "f_tube_v3": 25.0}
-BELL_Y = (25.0, -90.0)  # f_tube_v5: この y の間はベルに GAP で沿わせる(端は 15 かけて弱める)
-OVER_Y = (-60.0, -105.0)  # f_tube_v5: この y の間は 1番管にも GAP で沿わせる(同じ)
-W_BELL, W_OVER = 0.05, 0.03
+RMIN = {"f_tube_v5": 22.0, "f_tube_v3": 25.0}
+SEEN = 3.0  # f_tube_v5: +Z から見た、ベルの輪郭との隙間(ねらい)
+SEEN_Y = (30.0, -80.0)  # f_tube_v5: SEEN にそろえる y の範囲(端は 15 かけて弱める)
+ARC_X = -25.0  # f_tube_v5: 曲がりの変化を抑えるのは、SEEN_Y の始まりから、中管 2 の手前のこの x まで
+W_SEEN, W_ARC = 0.05, 1500.0
 W_TURN = 100.0  # 逆向きに曲がらない条件の重み
 VIA = {"f_tube_v5": [(-105, 35, 42), (-117, 5, 58), (-118, -45, 72), (-112, -90, 80), (-85, -135, 84), (-50, -158, 86)],
        "f_tube_v3": [(-85, 8, 20), (-104, -5, 38), (-107, -30, 64), (-103, -60, 80), (-75, -98, 83), (-35, -110, 83)]}  # 解き始めの折れ線
@@ -52,15 +53,16 @@ def inputs():
     import m_mouthpipe
 
     return {"ends": [[round(float(v), 6) for p in ends(n) for v in p] for n in LEGS], "branch1": m_branch1.inputs(), "mouthpipe": m_mouthpipe.inputs(),
-            "const": [GAP, *LEGS.values(), *RMIN.values(), BELL_Y, OVER_Y, W_BELL, W_OVER, W_TURN, *VIA.values()]}
+            "const": [GAP, *LEGS.values(), *RMIN.values(), SEEN, SEEN_Y, ARC_X, W_SEEN, W_ARC, W_TURN, *VIA.values()]}
 
 
 def solve():
+    import bell03_surface as BS
+    import bell_place as BP
     import m_route
     import model_milano as M
     import numpy as np
     from scipy.interpolate import splev, splprep
-    from scipy.spatial import cKDTree
 
     pts = {n: m_route.cloud(s) for n, s in M.base().items()}
     r = BORE / 2 + WALL
@@ -68,17 +70,26 @@ def solve():
     def others(i):  # つながる抜差の外管・中管は除く
         return np.vstack([p for n, p in pts.items() if n not in (f"f_slide_outer_tube_{i}", f"f_slide_inner_tube_{i}")])
 
-    t_bell, t_b1 = cKDTree(pts["bell03_bell_wall"]), cKDTree(pts["branch1_wall"])
+    # ベルの芯線と外半径(+Z から見た輪郭用)
+    m = np.array(M.bell_matrix())
+    cl = BS.centerline()
+    ld, dd = BS.read_ld(BS.LD_CSV)
+    u = np.linspace(0, 1, 750)
+    bell_xy = (np.array([list(cl.position_at(v)) for v in u]) @ m[:3, :3].T + m[:3, 3])[:, :2]
+    bell_r = np.interp(u * cl.length, ld, dd) / 2 + BP.WALL
 
     def ramp(v):
         return np.clip(v / 15, 0, 1)
 
     def along(p, t):
         y = p[:, 1]
-        near_bell = ramp(BELL_Y[0] - y) * ramp(y - BELL_Y[1] + 15)
-        near_b1 = ramp(OVER_Y[0] + 15 - y) * ramp(y - OVER_Y[1] + 15)
-        d = r + GAP + 0.05
-        return np.r_[(t_bell.query(p)[0] - d) * near_bell * W_BELL, (t_b1.query(p)[0] - d) * near_b1 * W_OVER, shape(p, t)]
+        seen = (np.linalg.norm(p[:, None, :2] - bell_xy[None], axis=2) - bell_r).min(1) - r
+        on = ramp(SEEN_Y[0] - y) * ramp(ARC_X - p[:, 0])
+        d = np.diff(p[:, :2], axis=0)
+        ln = np.linalg.norm(d, axis=1)
+        k = (d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0]) / (ln[1:] * ln[:-1]) / ((ln[1:] + ln[:-1]) / 2)
+        return np.r_[np.diff(k) * np.minimum(on[1:-2], on[2:-1]) * W_ARC, (seen - SEEN) * on * ramp(y - SEEN_Y[1] + 15) * W_SEEN,
+                     np.maximum(SEEN - 0.5 - seen, 0) * on * 0.2, shape(p, t)]
 
     def shape(p, t):  # 下がらない。+Z から見て、逆向き(時計回り)に曲がらない
         turn = t[:-1, 0] * t[1:, 1] - t[:-1, 1] * t[1:, 0]
