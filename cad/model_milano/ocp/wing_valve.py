@@ -29,7 +29,9 @@ PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
 RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
-ARM_REST = 30.0  # B♭ の状態での、回転子の足 1 の向き(+X から、+Z から見て反時計回り)。F で 120°。軸のカットもこれにそろえる(m_linkage)
+ARM_REST = -45.0  # B♭ の状態での、レバーの足の向き(+X から、+Z から見て反時計回り)。F で +45°。軸のカットもこれにそろえる(m_linkage)
+ARMS = {"lever": 0.0, "bar": -90.0, "lever_rev": 180.0}  # 足の向き(ARM_REST から)。bar は V5 への横の連絡棒。lever_rev は「押すと B♭」にするときのレバーの足
+BAR_UP = 4.5  # 横の連絡棒の足の先を、ほかの足より高く(−Z へ)する量。玉の厚さ 4 + すき間 0.5。横の棒がレバーの棒や、使わない足の先と重ならない
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
 
@@ -52,13 +54,19 @@ def _turn():
 
 @part("milano_wing_revolver")
 def revolver(v):
-    """回転子(B♭ の状態)。腕は両側。ストッパーに当たる足は V4 だけに付ける。"""
+    """回転子(B♭ の状態)。腕は、V4 は ARMS の 3 本でストッパーに当たる足が 1 つ、V5 は横の連絡棒の 1 本だけ。共通の回転子を回して重ね、軸の穴とザグリをあけ直す。"""
     import revolver as RV
-    from build123d import Align, Box, Pos, Rot
+    from build123d import Align, Box, Cylinder, Pos, Rot
 
-    s = m_levers.revolver(opposite=True)
-    if v != "valve4":
-        s = s & Pos(0, 0, RV.Z0) * Box(60, 60, 60, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    base = m_levers.revolver()
+    arm = base & Pos(0, 0, RV.Z0) * Box(60, 60, 60, align=al)  # 足を除いた形
+    x, y = RV.PIN_C
+    s = Rot(0, 0, -ARMS["bar"]) * (arm + Pos(x, y, RV.Z1) * Cylinder(RV.PIN_R, RV.PIN_RAISE + BAR_UP, align=al))
+    if v == "valve4":
+        s = base + s + Rot(0, 0, -ARMS["lever_rev"]) * arm
+    d, depth = m_levers.REVOLVER_CBORE
+    s = s - RV.hole() - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=al)
     return _place(v, Rot(0, 0, _turn()) * s)
 
 
