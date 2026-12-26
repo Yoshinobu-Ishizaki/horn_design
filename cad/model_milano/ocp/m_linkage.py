@@ -50,7 +50,6 @@ ROD_PTS = [(39.3, 53.5, 35.0), (39.3, 50.75, 35.0), (39.22, 45.58, 32.5), (38.97
 DISC_D, DISC_T = 6.0, 4.0  # レバーの先の円板
 SHAFT_D, SHAFT_OVER = 4.0, 0.1  # 円板から −Z へ出る軸の径と、管の端から出る量(玉を締めても、管は回る)
 SLEEVE_D, SLEEVE_H = 6.0, 5.0  # 軸に被せる管(内径は SHAFT_D)。V4 への連絡棒が付く
-RING_ROD, BAR_D = 6.5, 4.0  # 玉の外輪から残す φ5 の軸の長さと、間の丸棒の径
 
 
 def ball_z():
@@ -169,18 +168,23 @@ def lever_ball_z():
 
 @part("milano_link_rod")
 def link_rod(v):
-    """v への連絡棒: 足の玉が原点、レバーの先が +X(V5 は両端ともベアリングの外輪、V4 はレバーの先の側が管)。"""
+    """{名前: 形}: v への連絡棒。足の玉が原点、レバーの先が +X。ベアリング(外輪 + 軸)と φ3 の棒は、第 1〜3 と同じ物をそのまま使う(棒は長さだけ違う)。
+    V5 への棒は両端ともベアリング、V4 への棒はレバーの先の側が管。"""
     import bearing as B
-    from build123d import Align, Box, Cylinder, Pos, Rot
+    from bearing_on_valve2 import LINK_D
+    from build123d import Align, Cylinder, Pos, Rot
 
-    along, ring = (Align.CENTER, Align.CENTER, Align.MIN), B.outer() & Box(20, 2 * RING_ROD, 20)
-    e, n = RING_ROD - 1.0, rod_len(v)
+    n, al = rod_len(v), (Align.CENTER, Align.CENTER, Align.MIN)
+    out = {"bearing_outer": Rot(0, 0, -90) * B.outer()}  # 軸が +X へ出る
+
+    def rod(x1):
+        return Pos(B.ROD_END, 0, 0) * Rot(0, 90, 0) * Cylinder(LINK_D / 2, x1 - B.ROD_END, align=al)
+
     if v == "valve5":
         n = math.hypot(n, lever_ball_z() - ball_z())
-        return (Rot(0, 0, -90) * ring).fuse(Pos(n, 0, 0) * Rot(0, 0, 90) * ring, Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - 2 * e, align=along))
-    zc = disc_z() - SLEEVE_H / 2 - ball_z()
-    out = (Rot(0, 0, -90) * ring).fuse(Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - e, align=along), Pos(n, 0, zc) * Cylinder(SLEEVE_D / 2, SLEEVE_H))
-    return out - Pos(n, 0, zc) * Cylinder(SHAFT_D / 2, 4 * SLEEVE_H)
+        return out | {"link_rod": rod(n - B.ROD_END), "tip_bearing_outer": Pos(n, 0, 0) * Rot(0, 0, 90) * B.outer()}
+    at = Pos(n, 0, disc_z() - SLEEVE_H / 2 - ball_z())
+    return out | {"link_rod": (rod(n) + at * Cylinder(SLEEVE_D / 2, SLEEVE_H)) - at * Cylinder(SHAFT_D / 2, 4 * SLEEVE_H)}
 
 
 def parts(s=0.0):
@@ -195,8 +199,9 @@ def parts(s=0.0):
     for v, a in (("valve4", s), ("valve5", s5)):
         (x, y), b = XY[v], arm(v, a)
         out[f"{v}_revolver"] = Pos(x, y, 0) * Rot(0, 0, a) * W.revolver(v)
-        out[f"lever_link_{v}_ball"] = Pos(*b, z) * B.bearing()
-        out[f"lever_link_{v}_rod"] = Pos(*b, z) * Rot(0, 0, math.degrees(math.atan2(*(p - b)[::-1]))) * Rot(0, tilt[v], 0) * link_rod(v)
-    out["lever_link_lever4_ball"] = Pos(*p, lever_ball_z()) * B.bearing()
+        out[f"lever_link_{v}_bearing_ball"] = Pos(*b, z) * B.bearing()
+        at = Pos(*b, z) * Rot(0, 0, math.degrees(math.atan2(*(p - b)[::-1]))) * Rot(0, tilt[v], 0)
+        out |= {f"lever_link_{v}_{n}": at * q for n, q in link_rod(v).items()}
+    out["lever_link_lever4_bearing_ball"] = Pos(*p, lever_ball_z()) * B.bearing()
     at = Pos(*AXIS, 0) * Rot(0, 0, t) * Pos(-AXIS[0], -AXIS[1], 0)
     return out | {"lever4_holder": holder()} | {n: at * q for n, q in lever().items()}
