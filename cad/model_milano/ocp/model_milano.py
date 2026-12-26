@@ -2,7 +2,7 @@
 
 - 第 1〜3 植込(x = +35 / 0 / −35)と抜差: model202611(Dahlia)のまま。枝管だけ、外側もすべて ±X を向く 45° の枝管にする。
 - 切替の単弁(wing_valve): V4 は (55, 35)。左下の枝管(−Y 向き)が、第 1 の B♭ の階の右上の枝管(+Y 向き、出口 (45, 17.5))と一直線に突き合う位置。V5 は X = 0 に対して V4 と左右対称で、第 3 の左上と突き合う。
-- ベル: bell03。Dahlia と同じ姿勢(Z まわり 15°、曲げの内側の円の中心 (5, −60, 48)、傾き bell_place.TILT_DEG)。
+- ベル: bell03。Z まわり 15° と傾き(bell_place.TILT_DEG)は Dahlia と同じ。曲げの内側の円の中心は (5, −50, 48) で、Dahlia より Y が +10(model_k と同じ)。
 
     uv run python cad/model_milano/ocp/model_milano.py [--f]     # --f: 切替を F 管の状態に
 """
@@ -21,7 +21,7 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 from shape_cache import cached, part  # noqa: E402
 
 WING_XY = {"valve4": (55.0, 35.0), "valve5": (-55.0, 35.0)}  # 枝管の出口は軸から (10, 17.5): x = 35 + 10 + 10、y = 17.5 + 17.5
-BELL_CENTER = (5.0, -60.0, 48.0)
+BELL_CENTER = (5.0, -50.0, 48.0)  # 曲げの内側の円の中心。Y は Dahlia の −60 から +10(model_k と同じ)
 
 
 @part("milano_valves123")
