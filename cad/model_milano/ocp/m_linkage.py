@@ -2,8 +2,10 @@
 
 - レバーは Z に平行な軸のまわりに揺れる天秤。+Y の側の指板を親指で −X へ押すと、−Y の側の端が +X へ動き、横の連絡棒を X 方向に押す。
   押すと F 管、離すと B♭ 管(open F への組み替えは wing_valve)。
-- 横の連絡棒は、レバーの端の Z 方向の軸(ピン)の所で V4 の側と V5 の側に分かれ、同じ軸に通る: V5 の側の端は鍵管、V4 の側の端は鍵管を挟む二股。
-  回転子の足には、第 1〜3 と同じ、軸の付いた玉のベアリングで付く。分けないと、足の円弧(半径 9)とレバーの端の円弧(半径 25)が合わず、こじれる。
+- レバーの先は φ6・厚さ 4 の円板で、そこから −Z へ φ4 の軸が出る。軸に φ6×φ4・高さ 5 の管を被せ、管に V4 への連絡棒を付ける。軸の先には、V5 への
+  連絡棒のベアリングの玉を載せる(2026-12-27 ユーザー指示)。V5 への棒は両端とも、V4 への棒は足の側が、第 1〜3 と同じ軸付きのベアリング。
+  V4 と V5 へ 1 本の通し棒にしないのは、足の円弧(半径 9)とレバーの先の円弧(半径 25)が合わず、こじれるため。
+- V4・V5 の回転子は同じ部品で、足の玉の高さも同じ。V5 への棒は、レバーの先の玉が 4.1 低い(−Z)ので、その分だけ傾く(約 2.6°。両端が玉なので動きに障らない)。
 - 軸の真下(−Y)を中心に左右対称に振れるので、V4・V5 の足とピンの y の差は、離した状態と押し切りで同じになり、どちらでも V4 と V5 の角度は
   ちょうどそろう(途中の差は最大 1.4°)。ストッパーは V4 だけ。
 - レバーの棒は、指板 → 鍵管の横 → −Z へ下りる → 第 1〜3 レバーのホルダの下(−Z 側)を −Y へくぐる → ピン。
@@ -45,9 +47,9 @@ FINGER_J, FINGER_Z, FINGER_L = (39.3, 53.5), 35.0, 18.0  # 指板の直線(Y に
 # 曲げのエネルギー ∫κ² ds が小さく、V4 のケース・枝管・回転子と第 1〜3 レバーのホルダに、動く間も当たらない形を数値で探した。最小の曲げ半径 9.0
 ROD_PTS = [(39.3, 53.5, 35.0), (39.3, 50.75, 35.0), (39.22, 45.58, 32.5), (38.97, 43.06, 23.4), (38.96, 45.35, 10.62), (39.61, 42.02, 2.11),
            (38.94, 35.56, -2.66), (37.0, 29.95, -3.0), (35.0, 25.0, -3.0)]
-POST_D = 5.0  # レバーの端の、ピンの根元の円柱の径
-HINGE = (4.4, 1.5, 0.1)  # 蝶番: 鍵管の長さ、二股の片側の厚さ、すき間
-FORK = (3.0, 5.0)  # 二股の付け根の板の、ピンからの距離(始まり、終わり)
+DISC_D, DISC_T = 6.0, 4.0  # レバーの先の円板
+SHAFT_D, SHAFT_OVER = 4.0, 0.1  # 円板から −Z へ出る軸の径と、管の端から出る量(玉を締めても、管は回る)
+SLEEVE_D, SLEEVE_H = 6.0, 5.0  # 軸に被せる管(内径は SHAFT_D)。V4 への連絡棒が付く
 RING_ROD, BAR_D = 6.5, 4.0  # 玉の外輪から残す φ5 の軸の長さと、間の丸棒の径
 
 
@@ -142,35 +144,43 @@ def lever():
     line = Line((x, y + FINGER_L, z), (x, y, z))
     path = Wire([line, bspline(ROD_PTS)])
     rod = sweep(Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2), path=path) - hub - L4.tip_cut(path)
-    (t, w, g), zb = HINGE, ball_z()
     ex, ey, ez = ROD_PTS[-1]
-    top, low = zb + t / 2 + w + g, zb - t / 2 - w - g
-    rod = rod.fuse(Pos(ex, ey, top) * Cylinder(POST_D / 2, ez + ROD_D / 2 - top, align=al), Pos(ex, ey, low) * Cylinder(PIN_D / 2, top - low, align=al))
-    screw = Pos(ex, ey, low - 1.0) * Cylinder(POST_D / 2, 1.0, align=al)  # 抜け止めのねじの頭
-    return {"lever4_key_tube": tube, "lever4": rod, "lever4_finger_plate": L4.finger_plate(Wire([line]))[0], "lever4_pin_screw": screw}
+    rod = rod.fuse(Pos(ex, ey, disc_z()) * Cylinder(DISC_D / 2, DISC_T, align=al), Pos(ex, ey, shaft_z()) * Cylinder(SHAFT_D / 2, disc_z() - shaft_z(), align=al))
+    rod -= Pos(ex, ey, ez + DISC_T / 2) * Cylinder(DISC_D, 5, align=al)  # 円板の +Z の面より上
+    return {"lever4_key_tube": tube, "lever4": rod, "lever4_finger_plate": L4.finger_plate(Wire([line]))[0]}
+
+
+def disc_z():
+    """レバーの先の円板の、管が当たる面(−Z の側)の Z。"""
+    return ROD_PTS[-1][2] - DISC_T / 2
+
+
+def shaft_z():
+    """レバーの先の軸の端面(玉が載る面)の Z。"""
+    return disc_z() - SLEEVE_H - SHAFT_OVER
+
+
+def lever_ball_z():
+    """レバーの先の玉の中心の Z。"""
+    import bearing as B
+
+    return shaft_z() - B.BALL_H
 
 
 @part("milano_link_rod")
 def link_rod(v):
-    """横の連絡棒の v の側: 玉が原点、ピンが +X の先(rod_len の所)。玉の側は、軸の付いたベアリングの外輪。"""
+    """v への連絡棒: 足の玉が原点、レバーの先が +X(V5 は両端ともベアリングの外輪、V4 はレバーの先の側が管)。"""
     import bearing as B
     from build123d import Align, Box, Cylinder, Pos, Rot
 
-    t, w, g = HINGE
-    n, along = rod_len(v), (Align.CENTER, Align.CENTER, Align.MIN)
-    out = Rot(0, 0, -90) * (B.outer() & Box(20, 2 * RING_ROD, 20))  # 軸が +X へ出る
-    e = RING_ROD - 1.0
-    if v == "valve5":  # 鍵管
-        hub = Pos(n, 0, 0) * Cylinder(2.5, t)
-        out = out.fuse(Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - e, align=along), hub)
-        return out - Pos(n, 0, 0) * Cylinder(PIN_D / 2, 4 * t) - B.bearing()
-    f0, f1 = FORK
-    out = out.fuse(Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - f1 - e + 0.5, align=along), Pos(n - (f0 + f1) / 2, 0, 0) * Box(f1 - f0, 5.0, t + 2 * w + 2 * g))
-    for sg in (1, -1):
-        z = sg * (t + w) / 2 + sg * g / 2
-        out = out.fuse(Pos(n, 0, z) * Cylinder(2.5, w + g), Pos(n - f1 / 2, 0, z) * Box(f1, 5.0, w + g))
-    out -= Pos(n, 0, 0) * Cylinder(f0, t + 2 * g)
-    return out - Pos(n, 0, 0) * Cylinder(PIN_D / 2, 4 * t) - B.bearing()
+    along, ring = (Align.CENTER, Align.CENTER, Align.MIN), B.outer() & Box(20, 2 * RING_ROD, 20)
+    e, n = RING_ROD - 1.0, rod_len(v)
+    if v == "valve5":
+        n = math.hypot(n, lever_ball_z() - ball_z())
+        return (Rot(0, 0, -90) * ring).fuse(Pos(n, 0, 0) * Rot(0, 0, 90) * ring, Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - 2 * e, align=along))
+    zc = disc_z() - SLEEVE_H / 2 - ball_z()
+    out = (Rot(0, 0, -90) * ring).fuse(Pos(e, 0, 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, n - e, align=along), Pos(n, 0, zc) * Cylinder(SLEEVE_D / 2, SLEEVE_H))
+    return out - Pos(n, 0, zc) * Cylinder(SHAFT_D / 2, 4 * SLEEVE_H)
 
 
 def parts(s=0.0):
@@ -180,11 +190,13 @@ def parts(s=0.0):
 
     z, (t, s5) = ball_z(), pose(s)
     p = pin(math.radians(t))
+    tilt = {"valve4": 0.0, "valve5": math.degrees(math.atan2(z - lever_ball_z(), rod_len("valve5")))}
     out = {f"valve4_{n}": Pos(*XY["valve4"], 0) * q for n, q in W.stoppers().items()}
     for v, a in (("valve4", s), ("valve5", s5)):
         (x, y), b = XY[v], arm(v, a)
         out[f"{v}_revolver"] = Pos(x, y, 0) * Rot(0, 0, a) * W.revolver(v)
         out[f"lever_link_{v}_ball"] = Pos(*b, z) * B.bearing()
-        out[f"lever_link_{v}_rod"] = Pos(*b, z) * Rot(0, 0, math.degrees(math.atan2(*(p - b)[::-1]))) * link_rod(v)
+        out[f"lever_link_{v}_rod"] = Pos(*b, z) * Rot(0, 0, math.degrees(math.atan2(*(p - b)[::-1]))) * Rot(0, tilt[v], 0) * link_rod(v)
+    out["lever_link_lever4_ball"] = Pos(*p, lever_ball_z()) * B.bearing()
     at = Pos(*AXIS, 0) * Rot(0, 0, t) * Pos(-AXIS[0], -AXIS[1], 0)
     return out | {"lever4_holder": holder()} | {n: at * q for n, q in lever().items()}
