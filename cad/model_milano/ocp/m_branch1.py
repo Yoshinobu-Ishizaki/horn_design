@@ -3,7 +3,8 @@
 形(model_a103 と同じ考え方。2026-12-26 ユーザー指示): V4 の口から U 字で折り返し、ベルの平面の中を −X へまっすぐ進み、左側の大きな C と
 下を回る円弧でベルへつながる。直線から先はすべてベルの平面の中。
 
-- 直線は y = LINE_Y。U 字は、口から上がりながら回って直線の始まり(x = U_X)へ入る 1 本の滑らかな曲線(m_route.tube)。1番管の全長が LENGTH になるように解く。
+- 直線は y = LINE_Y。U 字は、口から上がりながら回ってベルの平面へ入り、いったん直線より −Y へ下がってから S 字で直線の始まり(x = U_X)へつながる
+  1 本の滑らかな曲線(m_route.tube)。S 字で長さを稼いだ分、主管頭を −X へ寄せる(2026-12-26 ユーザー指示)。1番管の全長が LENGTH になるように解く。
   結果は solved/branch1_u.json。
 - 左の C から下の円弧、ベルの細い端までは、曲率を 1 本の 3 次 B スプラインにして解く(どこでも曲率が連続)。
 - ベルに沿う範囲(ベルの内円の中心から見た角度 ALONG、組立の +X から)では、ベルとの外面どうしの距離を GAP にする。  # GAP_CHECK_REQUESTED
@@ -30,10 +31,10 @@ from shape_cache import part  # noqa: E402
 
 SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
-LENGTH = 697.651  # 1番管の全長。701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
-U_X = 90.0  # 直線の +X の端(U 字の始まり)
+LENGTH = 717.651  # 1番管の全長。主管頭を −X へ 10 寄せる分、697.651 から 20 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
+U_X = 0.0  # 直線の +X の端(S 字と U 字の始まり)
 U_GAP = 2.0  # U 字と、ベル・まわりの部品との外面どうしの距離の下限
-U_LEGS, U_RMIN = (0.5, 4.0), 33.0  # U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
+U_LEGS, U_RMIN = (0.5, 4.0), 36.0  # S 字と U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
 BOTTOM_L, BOTTOM_R = 270.0, 133.0  # 下を回る部分: ベルの細い端からこの長さまでは、この半径の 1 つの円弧に近づける。ベルの端と ALONG の始まりを、向きも合わせてほぼそのまま結ぶ円
@@ -143,7 +144,7 @@ def inputs_u():
 
 
 def solve_u():
-    """直線の端 → V4 の口。まわりの部品は第 1〜3・V4・ベルを見る。"""
+    """直線の端 → V4 の口。まわりの部品は第 1〜3・V4・ベルを見る。y が −35 より下はベルの平面の中に置く。"""
     import m_route
     import model_milano as M
     import numpy as np
@@ -155,11 +156,16 @@ def solve_u():
     e, (p1, d) = pts[-1], port()
     want = LENGTH - left - (U_X - e.X) - sum(U_LEGS)
     near = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings() | M.bell()).items() if n != "valve4_knuckle_common"])
-    obstacle = near[(near[:, 0] > 45) & (near[:, 1] > -75)]
+    obstacle = near[(near[:, 0] > U_X) & (near[:, 1] > -100)]
     x, y, z = p1
-    via = [(U_X + 30, LINE_Y + 12, e.Z), (U_X + 36, (y + LINE_Y) / 2, (e.Z + z) / 2 + 6), (U_X + 26, y - 6, z + 12)]
-    return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle,
-                        lambda p, t: np.array([np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want]) * 3, gap=U_GAP, rmin=U_RMIN, n=13)
+    via = [(U_X + 35, LINE_Y - 5, e.Z), (95, LINE_Y - 15, e.Z + 1), (x + 46, LINE_Y, e.Z), (x + 52, -15, e.Z), (x + 42, y - 12, z + 16)]
+    m = np.array(M.bell_matrix())
+
+    def extra(p, t):
+        out = (p - m[:3, 3]) @ m[:3, 2] * np.clip((-25 - p[:, 1]) / 10, 0, 1)
+        return np.r_[(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want) * 3, out]
+
+    return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle, extra, gap=U_GAP, rmin=U_RMIN, n=18)
 
 
 def u_points():
@@ -170,7 +176,7 @@ def u_points():
 
 
 def wire():
-    """芯線(ワールド)。ベルの細い端 → 下の円弧・左の C → 直線(+X へ) → U 字 → V4 の口。"""
+    """芯線(ワールド)。ベルの細い端 → 下の円弧・左の C → 直線(+X へ) → S 字 → U 字 → V4 の口。"""
     from build123d import Edge, Line, Vector, Wire
 
     c = centerline()
