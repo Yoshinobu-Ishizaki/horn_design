@@ -1,7 +1,7 @@
 """model_milano の組立を出す入口。
 
 - 第 1〜3 植込(x = +35 / 0 / −35)と抜差: model202611(Dahlia)のまま。枝管だけ、外側もすべて ±X を向く 45° の枝管にする。
-- 切替の単弁(wing_valve): 右翼 x = +70、左翼 x = −70。第 1〜3 と同じ間隔 35 で、B♭ の階の枝管が第 1・第 3 と突き合う。
+- 切替の単弁(wing_valve): V4 は (70, 20)。左下の枝管(−X 向き)が、第 1 の右上の枝管(+X 向き、出口 (52.5, 10))と B♭ の階で一直線に突き合う位置。V5(左)は未定。
 - ベル: bell03。Dahlia と同じ姿勢(Z まわり 15°、曲げの内側の円の中心 (5, −60, 48)、傾き bell_place.TILT_DEG)。
 
     uv run python cad/model_milano/ocp/model_milano.py [--f]     # --f: 切替を F 管の状態に
@@ -20,8 +20,7 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import cached, part  # noqa: E402
 
-WING_X = {"right": 70.0, "left": -70.0}
-WING_NAME = {"right": "valve4a", "left": "valve4b"}  # 4a: 吹込管の側、4b: ベルの側
+WING_XY = {"valve4": (70.0, 20.0)}  # 出口は軸から (17.5, 10): x = 52.5 + 17.5、y = 10 + 10
 BELL_CENTER = (5.0, -60.0, 48.0)
 
 
@@ -40,15 +39,15 @@ def valves123():
 
 
 def wings(f=False):
-    """{名前: 形}: 両翼の単弁。"""
+    """{名前: 形}: 切替の単弁。"""
     import wing_valve as W
     from build123d import Pos
 
     out = {}
-    for side, x in WING_X.items():
-        n = WING_NAME[side]
-        out |= {f"{n}_case": Pos(x, 0, 0) * W.case(side), f"{n}_rotor": Pos(x, 0, 0) * W.rotor(side, f)}
-        out |= {f"{n}_knuckle_{p}": Pos(x, 0, 0) * k for p, k in W.knuckles(side).items()}
+    for v, (x, y) in WING_XY.items():
+        at = Pos(x, y, 0)
+        out |= {f"{v}_case": at * W.case(v), f"{v}_rotor": at * W.rotor(v, f)}
+        out |= {f"{v}_knuckle_{p}": at * k for p, k in W.knuckles(v).items()}
     return out
 
 
