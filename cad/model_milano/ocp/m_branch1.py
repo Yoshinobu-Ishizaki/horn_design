@@ -1,4 +1,4 @@
-"""model_milano の 1番管: V4 の右下の口(+X 向きで、+Z へ 29.46° 上がる)からベルの細い端まで。
+"""model_milano の 1番管と 2番管: V4 の右下の口(+X 向きで、+Z へ 29.46° 上がる)からベルの細い端まで。
 
 形(model_a103 と同じ考え方。2026-12-26 ユーザー指示): V4 の口から U 字で折り返し、ベルの平面の中を −X へまっすぐ進み、左側の大きな C と
 下を回る円弧でベルへつながる。直線から先はすべてベルの平面の中。
@@ -11,7 +11,8 @@
 - 解いた結果は solved/branch1.json に置き、組立はそれを読む。つながりの位置や定数を変えたら `uv run python cad/model_milano/ocp/m_branch1.py` で
   解き直す(古いままだとエラーで止まる)。
 - 内径は bell03 の分布の続き(φ12 になったら、その先は φ12)、板厚はベルと同じ。
-芯線は、ベルの細い端 → V4 の向きに作る。
+芯線は、ベルの細い端 → V4 の向きに作る(1番管と 2番管を通した 1 本)。
+- 直線の上の x = JOINT_X で分け、ベルの側を 1番管、V4 の側を 2番管とする(2026-12-27 ユーザー指示)。継ぎ目の桂は m_ferrules。
 """
 
 from __future__ import annotations
@@ -31,9 +32,10 @@ from shape_cache import part  # noqa: E402
 
 SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
-LENGTH = 737.651  # 1番管の全長。主管頭を −X へ 20 寄せる分、697.651 から 40 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
+JOINT_X = -45.0  # 1番管と 2番管の継ぎ目。Bb 第 3 の左の外管の真上で、桂から支柱を下ろす(m_braces)
+LENGTH = 759.187  # 1番管 + 2番管の全長。主管補助管の曲げを大きくし、吹込管を内側へ寄せて短くなった分 21.5 を張り出しで補う(737.651 から。2026-12-27 ユーザー指示)。その前: 主管頭を −X へ 20 寄せる分、697.651 から 40 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
 U_X = -25.0  # 直線の +X の端(S 字と U 字の始まり)
-U_GAP = 3.4  # U 字と、ベル・まわりの部品との外面どうしの距離の下限。ベルとの間に後で支柱を入れる(2026-12-26 ユーザー指示)
+U_GAP = 3.6  # U 字と、ベル・まわりの部品との外面どうしの距離の下限。ベルとの間に標準の支柱(座 0.7 が 2 枚と、長さ 2.0 以上の芯)を入れる(2026-12-26・27 ユーザー指示。3.4 では芯が 1.96 で足りなかった)
 U_LEGS, U_RMIN = (0.5, 4.0), 36.0  # S 字と U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
@@ -186,9 +188,27 @@ def wire():
                  Edge.make_spline(u, tangents=[Vector(1, 0, 0), d * -1], scale=False), Line(u[-1], p1)])
 
 
-@part("milano_branch1_wall")
-def branch1():
-    """1番管の壁(ワールド、板厚 0.4)。"""
+def joint():
+    """1番管と 2番管の継ぎ目: (中心, 管軸 +X, ベルの細い端からの芯線の長さ)。"""
+    c, line = wire().edges()[:2]
+    p = line.position_at(0)
+    assert p.X + 5 < JOINT_X < line.position_at(1).X - 5, "継ぎ目の桂が直線からはみ出す"
+    return (JOINT_X, p.Y, p.Z), (1.0, 0.0, 0.0), c.length + JOINT_X - p.X
+
+
+@part("milano_branch12_wall")
+def branches():
+    """{名前: 形}: 1番管・2番管の壁(ワールド、板厚 0.4)。"""
+    from build123d import Keep, Plane, split
+
+    wall = _wall()
+    ps = split(wall, bisect_by=Plane(origin=(JOINT_X, 0, 0), z_dir=(1, 0, 0)), keep=Keep.TOP).solids()  # 下の円弧も平面を横切る
+    b2 = max(ps, key=lambda s: s.bounding_box().max.Y)  # V4 の口まで届く方
+    return {"branch1_wall": (wall - b2).solids()[0], "branch2_wall": b2}
+
+
+def _wall():
+    """1番管 + 2番管の壁。"""
     import bell_place as BP
     import numpy as np
     from claude_cad.vss import variable_pipe_wall

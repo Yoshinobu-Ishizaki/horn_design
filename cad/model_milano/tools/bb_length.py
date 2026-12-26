@@ -41,9 +41,11 @@ def parts():
     kc = k + V4K.PULL_OUT  # V4・V5 の持ち上がる枝管
     _, im = ubows.u_bow(MS.PITCHES[0], with_solid=False)
     n1, n2 = MS.LENGTHS["main_slide"]
+    b1 = B1.joint()[2]
     return [
         ("bell", "ベル(リム → 曲げ終わり)", build_wire().length, "make_centerline.build_wire"),
-        ("branch1", "1番管(V4 の枝管まで)", B1.wire().length, "m_branch1.wire"),
+        ("branch1", "1番管(ベル → 継ぎ目)", b1, "m_branch1.joint"),
+        ("branch2", "2番管(継ぎ目 → V4 の枝管)", B1.wire().length - b1, "m_branch1.wire"),
         ("v4", "V4: 右下の枝管 + ポート + 左下の枝管", through(kc, k), f"{kc:.3f}・{k:.3f}"),
         ("valves123", "第 1 → 第 2 → 第 3 ローター通過(B♭ の階)", 3 * through(k, k), f"枝管はどれも {k:.3f}"),
         ("v5", "V5: 右下の枝管 + ポート + 左下の枝管", through(k, kc), f"{k:.3f}・{kc:.3f}"),

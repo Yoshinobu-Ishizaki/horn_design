@@ -1,6 +1,6 @@
 """model_milano の F 管(切替は F の状態)の全長を、部品ごとの芯線の長さで足して cad/model_milano/f_lengths.csv に書く。数え方は bb_length.py と同じ。
 
-流路(ベルのリム → マウスピース): ベル → 1番管 → V4 → 2 つめの抜差(m_f_slide2)→ 第 1 → 第 2 → 第 3(F の階)→ F 管(第 3 の側)→ F 管抜差 → F 管(V5 の側)→ V5
+流路(ベルのリム → マウスピース): ベル → 1番管 → V4 → U 字管(m_f2_tube)→ 第 1 → 第 2 → 第 3(F の階)→ F 管(第 3 の側)→ F 管抜差 → F 管(V5 の側)→ V5
 → 主管補助管 → 主管抜差 → 吹込管 → マウスピースの飛び出し。
 
     PYTHONDONTWRITEBYTECODE=1 uv run python cad/model_milano/tools/f_length.py
@@ -9,7 +9,7 @@
 import csv
 
 import bb_length as BB
-import m_f_slide2 as F2
+import m_f2_tube as F2
 import m_f_tubes as FT
 import m_mouthpipe as MP
 import m_slides as MS
@@ -25,14 +25,11 @@ def bow(pitch):
 
 def parts():
     p = {r[0]: r for r in BB.parts()}
-    w = F2.wires()
     n1, n2 = MS.LENGTHS["f_slide"]
     return [
-        p["bell"], p["branch1"],
+        p["bell"], p["branch1"], p["branch2"],
         ("v4", "V4: 右下の枝管 + ポート + 右上の枝管", p["v4"][2], p["v4"][3]),
-        ("f2_tube_v4", "V4 → 2 つめの抜差の脚 2", w["f2_tube_v4"].length, "m_f_slide2.wires"),
-        ("f2_slide", "2 つめの抜差: 隙間 2・中管 2・頭", 2 * (F2.SLIDE_GAP + F2.INNER) + bow(F2.PITCH), f"中管 {F2.INNER:g}"),
-        ("f2_tube_v1", "2 つめの抜差の脚 1 → 第 1", w["f2_tube_v1"].length, "m_f_slide2.wires"),
+        ("f2_tube", "V4 と第 1 をつなぐ U 字管", F2.wire().length, "m_f2_tube.wire"),
         ("valves123", "第 1 → 第 2 → 第 3 ローター通過(F の階)", *p["valves123"][2:]),
         ("f_tube_v3", "F 管(第 3 → 中管 1)", FT.wire("f_tube_v3").length, "m_f_tubes.wire"),
         ("f_slide", "F 管抜差: 隙間 2・中管 1・頭・中管 2", 2 * MS.GAP + n1 + n2 + bow(MS.PITCHES[2]), f"中管 {n1:g}・{n2:g}"),

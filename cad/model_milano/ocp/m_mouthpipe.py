@@ -5,7 +5,7 @@
 - 形(入口から逆向きに): 直線 → ベルの内円を平面へ投影して外側へ OFFSET ずらした曲線に接し、それに沿って +Y 側を回る(ここまで Dahlia と同じ作図)
   → x = FOLLOW_X で沿うのをやめ、左は x = LEFT_X までで回って中管 2 の軸へ → 直線。−X 側でベルに沿わせない(F 管のループを置く場所を空ける。
   2026-12-26 ユーザー指示)。全長が合う道のりで、逆向きに曲げず、曲げ半径を RMIN 以上にして、曲がりの変化をいちばん少なくする(m_route.loop)。
-- 長さは、B♭ 管の全長を 2754.041 に合わせる値(tools/bb_length.py の mouthpipe_target)。
+- 長さは、B♭ 管の全長が 2754.041 になるように、1番管の LENGTH と合わせて決める(tools/bb_length.py)。
 - 管の内径は model202611 の mouthpipe_try.bore(シャンク + log 型)。
 解いた結果は solved/mouthpipe.json。主管・ベル・定数を変えたら `uv run python cad/model_milano/ocp/m_mouthpipe.py` で解き直す(古いままだとエラーで止まる)。
 """
@@ -32,10 +32,10 @@ from shape_cache import part  # noqa: E402
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0 - 0.0065, 71.96452607738142 - 0.0794)  # model_k の値(Dahlia の入口 + ベルの移動。−0.08 はベルとの最小の隙間を 1.4 にする分)
 OFFSET = 6.0  # Dahlia の OFFSET_OUT
-LENGTH = 559.239  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
+LENGTH = 548.0  # 芯線の長さ。1番管・主管補助管・主管抜差を変えたら tools/bb_length.py の「吹込管の目標」に合わせ直す
 FOLLOW_X = 17.5  # オフセット曲線に沿う区間の終わりの x(Dahlia と同じ)
 THICK_STRAIGHT = 5.0  # 中管 2 の側の直線
-LEFT_X = -92.5  # 芯線の左端の x(Dahlia は −61.5)。右へ寄せるほど短くなり、この長さではほぼ限界
+LEFT_X = -84.0  # 芯線の左端の x(Dahlia は −61.5)。水抜きのレバーのまわりを空けるため −92.5 から内側へ(2026-12-27 ユーザー指示)。右へ寄せるほど短くなり、短くなった分は 1番管で補う
 RMIN = 60.0
 GAP = 1.4  # つなぎの部分の、ベルとの外面どうしの距離の下限(Dahlia の作図と同じ条件)
 

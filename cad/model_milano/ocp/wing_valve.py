@@ -5,7 +5,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
   V4(ベルの側)    共通 315°(右下、+Z から見て +X 向きで、+Z へ 29.46° 上がる。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
-  V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、+Z から見て −Y 向きで、+Z へ 29.46° 上がる。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
+  V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、+Z から見て −Y 向きで、+Z へ 33.77° 上がる。折れ角 54°。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
 どちらも反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
 通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。180° 回すと元と同じ。
 軸のカットは共通の 3 面(かまぼこ型。付け間違い防止)のまま。回転子の穴は、丸い側の逃げを 90° 離れた 2 方向に持ち、
@@ -29,7 +29,7 @@ CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common": 225.0, "bb": 315.0, "f": 135.0}}
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
-RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
+RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。ねじった枝管(折れ角・ねじりは raise_angles。孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 ARM_REST = 225.0  # B♭ の状態での、回転子の足の向き(+X から、+Z から見て反時計回り)。F で 315°。足は X 方向に動く(m_linkage)
 BAR_UP = 2.0  # 足の先のボスを、共通の形より高く(−Z へ)する量。V4 への連絡棒が、第 4 レバーの先の管(m_linkage)と同じ高さになる
@@ -78,6 +78,16 @@ def stoppers():
     return {n: _place("valve4", Rot(0, 0, _turn()) * s) for n, s in [("stopper", ST.stopper()), *SR.stopper_rubbers()]}
 
 
+def raise_angles(v):
+    """持ち上がる枝管の (折れ角, 孔の軸まわりのねじり) [deg]。どちらも +Z から見て真っすぐ(V4 は +X、V5 は −Y の向き)に出る。
+    V4: Dahlia の第 4 と同じ(valve4_knuckle: 52°・38.62°、+Z へ 29.46°)。
+    V5: m_slides.V5_BEND = 54°(+Z へ 33.77°)。主管 1 の y は、この枝管の軸の延長と交わるように m_slides で決めてある。"""
+    import m_slides
+    import valve4_knuckle as V4K
+
+    return V4K.solve(V4K.THETA if v == "valve4" else m_slides.V5_BEND)[:2]
+
+
 def raised_end(v, port="common"):
     """持ち上がる枝管の (端面の中心, 外向き)。単弁の軸を x = y = 0 とした座標。"""
     import math
@@ -86,7 +96,7 @@ def raised_end(v, port="common"):
     from knuckle import D1, L2
 
     a = PORTS[v][port]
-    d = V4K.exit_axis_world(*V4K.solve()[:2], a)
+    d = V4K.exit_axis_world(*raise_angles(v), a)
     s, a = D1 + V4K.PULL_OUT, math.radians(a)
     return (s * math.cos(a) + L2 * d[0], s * math.sin(a) + L2 * d[1], Z + L2 * d[2]), d
 
@@ -120,7 +130,7 @@ def knuckles(v):
         if port in RAISED[v]:  # +Z から見て反時計回りに 45° 折れて、+Z へ上がる
             import valve4_knuckle as V4K
 
-            th, ps = V4K.solve()[:2]
+            th, ps = raise_angles(v)
             k = Pos(0, 0, Z) * Rot(0, 0, PORTS[v][port]) * Pos(V4K.PULL_OUT, 0, 0) * Rot(ps, 0, 0) * knuckle(th)
             out[port] = _place(v, bore_cut.cut([_place(v, k)], 0.0)[0])  # _place は 2 回かけると元に戻る
             continue

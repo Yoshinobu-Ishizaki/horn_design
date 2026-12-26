@@ -118,11 +118,11 @@ def bell():
 def branch1():
     import m_branch1
 
-    return {"branch1_wall": m_branch1.branch1()}
+    return m_branch1.branches()
 
 
 def base(f=False):
-    """F 管(m_f_tubes・m_f_slide2)を除く全部。"""
+    """F 管(m_f_tubes・m_f2_tube)を除く全部。"""
     import m_main_aux
     import m_mouthpipe
     import m_slides
@@ -131,15 +131,20 @@ def base(f=False):
 
 
 def build(f=False):
+    import m_braces
     import m_ferrules
-    import m_f_slide2
+    import m_fittings
+    import m_f2_tube
     import m_f_tubes
     import m_levers
     import m_linkage
     import m_slide_fittings
+    import m_water_key
 
-    out = base(f) | m_f_tubes.f_tubes() | m_f_slide2.parts() | m_levers.parts() | m_linkage.parts(m_linkage.TURN if f else 0.0)
-    return out | m_ferrules.parts() | m_slide_fittings.parts(out)
+    out = base(f) | m_f_tubes.f_tubes() | m_f2_tube.parts() | m_levers.parts() | m_linkage.parts(m_linkage.TURN if f else 0.0)
+    out |= m_ferrules.parts() | m_slide_fittings.parts(out)
+    out |= m_fittings.parts(out) | m_braces.parts(out)  # 吹込管は、水抜きの孔をあける前の形で
+    return out | m_water_key.parts(out)
 
 
 def main():

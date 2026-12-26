@@ -33,6 +33,7 @@ ARC_X = -50.0  # f_tube_v5: 曲がりの変化を抑えるのは、SEEN_Y の始
 W_SEEN, W_ARC = 0.05, 1500.0
 SLOPE = 20.0  # f_tube_v5: +Z へ上がる傾きの上限(度)。V5 を出てすぐ上がり始め、途中だけ急になってうねって見えないようにする(2026-12-26 ユーザー指示)
 W_SLOPE, W_DSLOPE = 30.0, 10.0  # 傾きの上限、傾きの変化の重み
+KEY_ROOM, KEY_Y, W_KEY = 35.0, (-88.0, -40.0), 0.1  # f_tube_v3: 吹込管の水抜きのまわり(y の範囲)で、吹込管と芯どうしをこれだけ離すねらいと重み。レバーを指で押せる空きを作る(2026-12-27 ユーザー指示)
 W_TURN = 100.0  # 逆向きに曲がらない条件の重み
 SHIFT = {"f_tube_v5": 1.5, "f_tube_v3": 0.0}  # 解いた曲線を、形はそのままで −X へ動かす量。両端の直線がその分長くなる(ベルとの隙間を詰める。2026-12-26 ユーザー指示)
 SOLVE_X = {"f_tube_v5": -33.0, "f_tube_v3": -21.0}  # 解いたときの、抜差の側の端の x
@@ -61,12 +62,13 @@ def inputs():
     import m_mouthpipe
 
     return {"ends": [[round(float(v), 6) for p in ends(n) for v in p] for n in LEGS], "branch1": m_branch1.inputs(), "mouthpipe": m_mouthpipe.inputs(),
-            "const": [GAP, *SHIFT.values(), *LEGS.values(), *RMIN.values(), SEEN, SEEN_Y, ARC_X, W_SEEN, W_ARC, SLOPE, W_SLOPE, W_DSLOPE, W_TURN, *VIA.values()]}
+            "const": [GAP, *SHIFT.values(), *LEGS.values(), *RMIN.values(), SEEN, SEEN_Y, ARC_X, W_SEEN, W_ARC, SLOPE, W_SLOPE, W_DSLOPE, W_TURN, KEY_ROOM, KEY_Y, W_KEY, *VIA.values()]}
 
 
 def solve():
     import bell03_surface as BS
     import bell_place as BP
+    import m_mouthpipe
     import m_route
     import model_milano as M
     import numpy as np
@@ -104,6 +106,14 @@ def solve():
         turn = t[:-1, 0] * t[1:, 1] - t[:-1, 1] * t[1:, 0]
         return np.r_[np.maximum(-t[:, 2], 0) * 2, np.maximum(-turn, 0) * W_TURN]
 
+    w = m_mouthpipe.wire()
+    mp = np.array([list(w.position_at(v)) for v in np.linspace(0, 0.6, 300)])  # 太い端の側
+
+    def key_room(p, t):
+        far = np.linalg.norm(p[:, None] - mp[None], axis=2).min(1)
+        on = ramp(p[:, 1] - KEY_Y[0]) * ramp(KEY_Y[1] - p[:, 1])
+        return np.r_[np.maximum(KEY_ROOM - far, 0) * on * W_KEY, shape(p, t)]
+
     out = {}
     n = "f_tube_v5"
     shift = np.array([SHIFT[n], 0.0, 0.0])  # 解いた後で −X へ動かすので、まわりの部品を逆へずらして解く
@@ -112,7 +122,7 @@ def solve():
     tck, _ = splprep(np.vstack([s, out[n]["points"], e]).T, s=0)
     pts[n] = m_route.ring(np.array(splev(np.linspace(0, 1, 400), tck)).T - shift, r)
     n = "f_tube_v3"
-    out[n] = m_route.tube(*ends(n), LEGS[n], VIA[n], others(1), shape, r=r, gap=GAP, rmin=RMIN[n])
+    out[n] = m_route.tube(*ends(n), LEGS[n], VIA[n], others(1), key_room, r=r, gap=GAP, rmin=RMIN[n])
     return out
 
 
