@@ -20,6 +20,7 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/rotor/ocp"):
     if str(p) not in sys.path:
         sys.path.append(str(p))
 
+import m_levers  # noqa: E402  回転子の高さなど、共通のモジュールの値もここで決まる
 from shape_cache import part  # noqa: E402
 
 CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
@@ -55,7 +56,7 @@ def revolver(v):
     import revolver as RV
     from build123d import Align, Box, Pos, Rot
 
-    s = RV.revolver(opposite=True)
+    s = m_levers.revolver(opposite=True)
     if v != "valve4":
         s = s & Pos(0, 0, RV.Z0) * Box(60, 60, 60, align=(Align.CENTER, Align.CENTER, Align.MIN))
     return _place(v, Rot(0, 0, _turn()) * s)
