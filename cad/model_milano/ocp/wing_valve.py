@@ -28,6 +28,7 @@ PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
 RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
+ARM_REST = 30.0  # B♭ の状態での、回転子の足 1 の向き(+X から、+Z から見て反時計回り)。F で 120°。軸のカットもこれにそろえる(m_linkage)
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
 
@@ -41,6 +42,33 @@ def _place(v, shape):
     from build123d import Pos, Rot
 
     return Pos(0, 0, 2 * Z) * Rot(180, 0, 0) * shape if FLIP[v] else shape
+
+
+def _turn():
+    """共通の回転子・ストッパー(足は 45°)を、反転した後に足 1 が ARM_REST を向くように回す角度(反転する前の座標)。"""
+    return -ARM_REST - 45.0
+
+
+@part("milano_wing_revolver")
+def revolver(v):
+    """回転子(B♭ の状態)。腕は両側。ストッパーに当たる足は V4 だけに付ける。"""
+    import revolver as RV
+    from build123d import Align, Box, Pos, Rot
+
+    s = RV.revolver(opposite=True)
+    if v != "valve4":
+        s = s & Pos(0, 0, RV.Z0) * Box(60, 60, 60, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return _place(v, Rot(0, 0, _turn()) * s)
+
+
+@part("milano_wing_stoppers")
+def stoppers():
+    """{名前: 形}: V4 のストッパーとゴム 2 つ。"""
+    import stopper as ST
+    import stopper_rubber as SR
+    from build123d import Rot
+
+    return {n: _place("valve4", Rot(0, 0, _turn()) * s) for n, s in [("stopper", ST.stopper()), *SR.stopper_rubbers()]}
 
 
 def raised_end(v, port="common"):
@@ -65,7 +93,11 @@ def case(v):
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
     c = VC.valve_case(openings={Z_TOP - Z: [(180.0 - a) % 360.0 for a, _ in _ports(v).values()]})
-    c = Pos(0, 0, Z_TOP) * Rot(0, 180, 0) * c - Pos(0, 0, -5) * Cylinder(40, CUT + 5, align=al)
+    c = c + VC.stopper_holes()  # ストッパーの取付けの穴は、V4 だけ、向きを変えてあけ直す
+    c = Pos(0, 0, Z_TOP) * Rot(0, 180, 0) * c
+    if v == "valve4":
+        c = c - Rot(0, 0, _turn()) * Pos(0, 0, Z_TOP) * Rot(0, 180, 0) * VC.stopper_holes()
+    c = c - Pos(0, 0, -5) * Cylinder(40, CUT + 5, align=al)
     return _place(v, c - Pos(0, 0, CUT) * (Cylinder(20, 4.5, align=al) - Cylinder(12.65, 4.5, align=al)))
 
 
@@ -92,7 +124,7 @@ def knuckles(v):
 
 @part("milano_wing_rotor")
 def rotor(v, f=False):
-    """単弁のローター。f: F 管の状態(+90°)。軸のカットの向きは第 1〜3 と同じで、仮(回転子を付けるときに決める)。"""
+    """単弁のローター。f: F 管の状態(+90°)。軸のカットは回転子の向きに合わせる。"""
     import rotor as R
     from build123d import Align, Cone, Cylinder, Pos, Rot
 
@@ -106,7 +138,7 @@ def rotor(v, f=False):
     b = Pos(0, 0, z0) * Cone(R.bore_r(z0), R.bore_r(z1), z1 - z0, align=al)
     b += Pos(0, 0, z1) * Cone(R.shaft_r(z1), R.shaft_r(z2), z2 - z1, align=al)
     b += Pos(0, 0, z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=al)
-    b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - R.flats()
+    b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - R.flats(rot=_turn())
     pa = Rot(0, 0, PASS_MID[v] - 90.0) * R.passage(Z)  # rotor.passage の真ん中は 90°
     b = b - pa - Rot(0, 0, 180) * pa
     return Rot(0, 0, 90.0 if f else 0.0) * _place(v, b)  # 向かい合わせの 2 本なので、反転しても通路の向きは同じ
