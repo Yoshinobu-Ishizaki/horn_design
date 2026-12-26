@@ -13,6 +13,7 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -32,6 +33,7 @@ RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shap
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 ARM_REST = -45.0  # B♭ の状態での、レバーの足の向き(+X から、+Z から見て反時計回り)。F で +45°。軸のカットもこれにそろえる(m_linkage)
 ARMS = {"lever": 0.0, "bar": -90.0}  # 足の向き(ARM_REST から)。bar は V5 への横の連絡棒
+LEVER_R = 7.0  # V4 のレバーの足の、玉を載せるボスの半径位置(共通は 9)。小さいほどレバーの回る角度と親指の送りが減り、力は増える
 BAR_UP = 4.5  # 横の連絡棒の足の先を、ほかの足より高く(−Z へ)する量。玉の厚さ 4 + すき間 0.5。横の棒がレバーの棒や、使わない足の先と重ならない
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
@@ -72,7 +74,8 @@ def revolver(v):
     x, y = RV.PIN_C
     s = Rot(0, 0, -ARMS["bar"]) * (arm + Pos(x, y, RV.Z1) * Cylinder(RV.PIN_R, RV.PIN_RAISE + BAR_UP, align=al))
     if v == "valve4":
-        s = base + s
+        c = LEVER_R / math.sqrt(2)  # レバーの足のボスを LEVER_R へ移す
+        s = (base & Pos(0, 0, RV.Z1) * Box(60, 60, 200, align=(Align.CENTER, Align.CENTER, Align.MAX))) + s + Pos(c, c, RV.Z1 - 1) * Cylinder(RV.PIN_R, 1 + RV.PIN_RAISE, align=al)
     d, depth = m_levers.REVOLVER_CBORE
     s = s + Pos(0, 0, RV.Z0) * Cylinder(4.5, RV.Z1 - RV.Z0, align=al)  # 共通の 3 面の穴を埋めて、4 面であけ直す
     s = s - (RV.hole() - flats(RV.Z0 - 2, RV.Z1 + 2)) - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=al)
@@ -91,8 +94,6 @@ def stoppers():
 
 def raised_end(v, port="common"):
     """持ち上がる枝管の (端面の中心, 外向き)。単弁の軸を x = y = 0 とした座標。"""
-    import math
-
     import valve4_knuckle as V4K
     from knuckle import D1, L2
 

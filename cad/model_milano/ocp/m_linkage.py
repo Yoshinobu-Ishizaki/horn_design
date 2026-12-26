@@ -6,8 +6,9 @@
 - 「離すと F、押すと B♭」(open F)にするときは、V4・V5 とも、回転子を外してローターを 90° 回し、戻すだけ(軸のカットは 4 面。通路が 2 本なので 180° で同じ)。リンクも回る向きも変えない(2026-12-27 ユーザー案)。
 - ストッパーは V4 だけ。V5 は連絡棒で止まる。
 - V4・V5 は回転子の側が −Z なので、リンクは −Z 側を通る。玉の中心は、レバーの棒が Z −6、横の棒はその手前の段で Z −10.5(wing_valve.BAR_UP)。横の棒は両端を斜めにし、真ん中を −Y へ 8 下げて(DIP。y 18〜20.6)、第 1〜3 レバー(m_levers)から離す(2026-12-27 ユーザー指示)。
-- レバーの軸は (35, 42)。ホルダは、レバー支持台を第 1〜3 レバーのホルダと反対側(+Z)から挟む板。2 か所のねじで共締めするので、ねじのまわりに回らない(2026-12-27 ユーザー指示)。
-- 玉へ向かう棒は、軸のすぐ脇で −Z へ下り、V4 のケースの手前(Z 3)を通る。指板と棒が V 字にならず、親指の入る所が空く(同日)。
+- レバーの軸は (35, 42)。ホルダは、レバー支持台を第 1〜3 レバーのホルダと反対側(+Z)から挟む板と、右端の U 型(+Y へ開く。直角だけの形)。2 か所のねじで共締めするので、ねじのまわりに回らない(2026-12-27 ユーザー指示)。
+- レバーは指板から玉まで 1 本の丸棒。a103 と同じく弧の外側に鍵管が付き、弧の内側が親指の入る所になる。V4 のケースの手前(−Z)へ下りて玉へ(同日)。
+- 指板を +Y へ上げると軸から遠くなって送りが増えるので、V4 のレバーの足だけ半径 7 にした(wing_valve.LEVER_R)。
 - 部品は共通のもの(cad/rotor の回転子・ゴム・ストッパー、cad/lever_bearing のベアリング、cad/lever の鍵管・第 4 指板)。レバーの棒とホルダだけ、この形に合わせて作る。
 
 角度は Z まわり、+X から、+Z から見て反時計回り。
@@ -36,16 +37,19 @@ TURN = 90.0  # 押すと、ストッパーのゴムからゴムまで反時計�
 PIVOT = (35.0, 42.0)  # レバーの軸(Z に平行)。+Z から見て右下へ寄せるほど、親指の送りが増える
 BALL_B = (68.0, 53.0)  # レバー側の玉の中心(離した状態)
 HUB_Z = (21.5, 39.5)  # 鍵管(長さ 18)の範囲。下の端は、ホルダの板の上の面
-STRAP_X, STRAP_W = (-21.5, 24.0), 8.0  # ホルダの板: レバー支持台 2 つ(幅 8、x ±17.5)の +Z の面に沿う部分の端と、軸へ斜めに曲がる所の x、幅
-WEB = 8.5  # 軸から「コ」の字の背の板の外の面まで
+STRAP_X, STRAP_W = -21.5, 8.0  # ホルダの板: レバー支持台 2 つ(幅 8、x ±17.5)の +Z の面に沿う部分の左端の x、幅
+CLEAR_BB = (37.3, 34.3)  # V4 の B♭ の枝管(x 38.6 から、y 33.3 まで)を逃がす切り欠き: これより +X・−Y を取る
 LUG_T, LUG_R, PIN_D = 3.0, 4.0, 3.0  # ホルダ: 板の厚さ、先の丸み(幅 8)、軸の孔
 ROD_D = 4.0  # レバーの丸棒
-FINGER_Z, FINGER_DEG = 36.0, 66.0  # 指板の棒の高さと、離した状態の向き
-FINGER_R = (6.2, 24.2)  # 指板の棒: 指板の側の始まりと先端(軸から)。指板は始まりから 1 離れて長さ 25、中央は 19.7
-ARM_Z, ARM_LOW = 24.5, 3.0  # 玉へ向かう棒: 鍵管を出る高さと、V4 のケース(Z 10 から)の手前を通る高さ
-ARM_C = (1.0, 8.5)  # 下りる所(軸から)。親指の入る所(指板の +X 側、Z 28〜44)に棒を通さない
+FINGER_Z, FINGER_DEG = 36.0, 64.0  # 指板の高さと、離した状態の向き
+FINGER_J = (39.58, 54.87)  # 指板の直線の根元。指板は 1 離れて長さ 25、中央は (45.5, 67)
+BOSS_D = 5.0  # 玉を載せる突起
+FINGER_L = 18.0  # 指板の直線の長さ
+# レバーの棒の曲がる部分: 3 次 B スプライン(節は等間隔)の制御点。指板の直線の根元から、a103 と同じく鍵管を弧の外側(左下)に付けて回り、
+# V4 のケースの手前(−Z)へ下りながら玉の下へ。曲げのエネルギー ∫κ² ds が小さく、V4 のケース・回転子・ホルダ・親指(φ20)に当たらない形を数値で探した。最小の曲げ半径 8.3
+ROD_PTS = [(39.58, 54.87, 36.0), (37.29, 50.16, 36.0), (35.84, 44.49, 30.87), (40.79, 43.64, 22.75), (44.15, 52.3, 16.71),
+           (54.42, 53.05, 3.59), (63.79, 52.64, 0.04), (67.36, 52.94, 0.0), (68.0, 53.0, 0.0)]
 DIP, SLOPE, BEND_R = 8.0, 30.0, 10.0  # 横の棒: 真ん中を −Y へ下げる量、両端の傾き(度)、曲げ半径
-ARM_R = 5.0  # 棒の曲げ半径
 
 
 def _d(deg):
@@ -65,7 +69,7 @@ def arm(v, name, s=0.0):
     """植込 v の足 name(wing_valve.ARMS)の中心(x, y)。s: 回転子が B♭ の状態から回った角度。"""
     import revolver as RV
 
-    return np.array(XY[v]) + RV.PIN_DIST * _d(W.ARM_REST + W.ARMS[name] + s)
+    return np.array(XY[v]) + (W.LEVER_R if name == "lever" else RV.PIN_DIST) * _d(W.ARM_REST + W.ARMS[name] + s)
 
 
 def lever_turn(s=TURN):
@@ -84,51 +88,63 @@ def lever_turn(s=TURN):
 
 @part("milano_lever4_holder")
 def holder():
-    """ホルダ: レバー支持台を、第 1〜3 レバーのホルダと反対側(+Z)から挟む板。2 か所のねじで共締めし、+X の端を軸へ斜めに延ばして「コ」の字に曲げる。軸の孔 φ3。"""
-    from build123d import Align, Box, Cylinder, Pos, Rot
+    """ホルダ(直角だけの形): レバー支持台を、第 1〜3 レバーのホルダと反対側(+Z)から挟む板と、その右端に +Y へ開いて立つ U 型。
 
-    lo, mid = (Align.MIN, Align.CENTER, Align.MIN), (Align.CENTER, Align.CENTER, Align.MIN)
+    板は 2 か所のねじで共締めする。U 型の下の足は板の続き、底の板は板の −Y の縁から +Z へ。軸の孔 φ3。"""
+    from build123d import Align, Box, Cylinder, Pos
+
+    lo, mid = (Align.MIN, Align.MIN, Align.MIN), (Align.CENTER, Align.CENTER, Align.MIN)
     seats = [m_levers.base_hole(p) for p in m_levers.BASE_JOINTS.values()]
-    y0, z0, z1 = seats[0][1], HUB_Z[0] - LUG_T, HUB_Z[1]
-    a, b = STRAP_X
-    s = Pos(a, y0, z0) * Box(b - a, STRAP_W, LUG_T, align=lo) + Pos(b, y0, z0) * Cylinder(STRAP_W / 2, LUG_T, align=mid)
-    for x, y, _ in seats:
-        s -= Pos(x, y, 0) * Cylinder(4.5 / 2, 100, align=mid)
-    d = np.array(PIVOT) - (b, y0)
-    n = float(np.hypot(*d))
-    u = Box(n, 2 * LUG_R, LUG_T, align=lo)  # 軸の側の「コ」の字: 局所の +X が軸へ向かう
-    u += Pos(n - WEB, 0, 0) * Box(LUG_T, 2 * LUG_R, z1 + LUG_T - z0, align=lo) + Pos(n - WEB, 0, z1 - z0) * Box(WEB, 2 * LUG_R, LUG_T, align=lo)
-    for z in (0, z1 - z0):
-        u += Pos(n, 0, z) * Cylinder(LUG_R, LUG_T, align=mid)
-    s += Pos(b, y0, z0) * Rot(0, 0, math.degrees(math.atan2(d[1], d[0]))) * u
-    return s - Pos(*PIVOT, 0) * Cylinder(PIN_D / 2, 100, align=mid)
+    (x, y), z0, z1 = PIVOT, HUB_Z[0] - LUG_T, HUB_Z[1]
+    y0, x0 = seats[0][1] - STRAP_W / 2, x - LUG_R
+    s = Pos(STRAP_X, y0, z0) * Box(x + LUG_R - STRAP_X, STRAP_W, LUG_T, align=lo)
+    s += Pos(x0, y0, z0) * Box(2 * LUG_R, LUG_T, z1 + LUG_T - z0, align=lo)
+    for z in (z0, z1):
+        s += Pos(x0, y0, z) * Box(2 * LUG_R, y - y0, LUG_T, align=lo) + Pos(x, y, z) * Cylinder(LUG_R, LUG_T, align=mid)
+    for sx, sy, _ in seats:
+        s -= Pos(sx, sy, 0) * Cylinder(4.5 / 2, 100, align=mid)
+    s -= Pos(CLEAR_BB[0], CLEAR_BB[1] - 20, HUB_Z[0]) * Box(20, 20, 50, align=lo)
+    return s - Pos(x, y, 0) * Cylinder(PIN_D / 2, 100, align=mid)
+
+
+def rod_edge():
+    """ROD_PTS の B スプライン。"""
+    from build123d import Edge
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.gp import gp_Pnt
+
+    n, m = len(ROD_PTS), len(ROD_PTS) - 2
+    poles, knots, mults = Array1_gp_Pnt(1, n), Array1_double(1, m), Array1_int(1, m)
+    for i, q in enumerate(ROD_PTS):
+        poles.SetValue(i + 1, gp_Pnt(*q))
+    for i in range(m):
+        knots.SetValue(i + 1, i / (m - 1))
+        mults.SetValue(i + 1, 4 if i in (0, m - 1) else 1)
+    return Edge(BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(poles, knots, mults, 3)).Edge())
 
 
 @part("milano_lever4")
 def lever():
-    """{名前: 形}: 離した状態の第 4 レバー。鍵管に、指板の棒と、玉へ向かう棒をろう付けした形。"""
+    """{名前: 形}: 離した状態の第 4 レバー。指板の先から玉の下まで 1 本の丸棒で、鍵管は曲がりの外側に付ける。玉は棒の先の突起に載せる。"""
     import bearing as B
     import key_tube as K
     import lever4 as L4
-    from build123d import Align, Circle, Cylinder, FilletPolyline, Line, Plane, Pos, Wire, sweep
+    from build123d import Align, Circle, Cylinder, Line, Plane, Pos, Wire, sweep
 
     al = (Align.CENTER, Align.CENTER, Align.MIN)
-    hub = Pos(*PIVOT, HUB_Z[0]) * Cylinder(2.5, HUB_Z[1] - HUB_Z[0], align=al)
     tube = K.key_tube()
     tube = Pos(*PIVOT, HUB_Z[0] - tube.bounding_box().min.Z) * tube
-
-    def rod(path):
-        return sweep(Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2), path=path) - hub
-
-    u = _d(FINGER_DEG)
-    at = lambda r: (*(np.array(PIVOT) + r * u), FINGER_Z)  # noqa: E731
+    root = np.array(FINGER_J)
+    line = Line((*(root + FINGER_L * _d(FINGER_DEG)), FINGER_Z), (*root, FINGER_Z))
+    path = Wire([line, rod_edge()])
+    rod = sweep(Plane(origin=path.position_at(0), z_dir=path.tangent_at(0)) * Circle(ROD_D / 2), path=path)
     end = ball_z() + B.BALL_H  # 玉の +Z のカットの面
-    c = np.array(PIVOT) + ARM_C
-    pts = [(*PIVOT, ARM_Z), (*c, ARM_Z), (*c, ARM_LOW), (*BALL_B, ARM_LOW), (*BALL_B, end)]
-    curve = Wire(FilletPolyline(*pts, radius=ARM_R).edges())
-    return {"lever4_key_tube": tube, "lever4_finger_rod": rod(Wire([Line(at(FINGER_R[1]), at(0))])),
-            "lever4_arm": rod(curve),
-            "lever4_finger_plate": L4.finger_plate(Wire([Line(at(FINGER_R[1]), at(FINGER_R[0]))]))[0]}
+    x, y, z = ROD_PTS[-1]
+    rod = rod - Pos(*PIVOT, HUB_Z[0]) * Cylinder(2.5, HUB_Z[1] - HUB_Z[0], align=al) - L4.tip_cut(path)
+    rod += Pos(x, y, end) * Cylinder(BOSS_D / 2, z + BOSS_D / 2 - end, align=al)
+    return {"lever4_key_tube": tube, "lever4": rod, "lever4_finger_plate": L4.finger_plate(Wire([line]))[0]}
 
 
 @part("milano_link_bar")
