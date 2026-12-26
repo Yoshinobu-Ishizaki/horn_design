@@ -33,20 +33,25 @@ ARC_X = -25.0  # f_tube_v5: 曲がりの変化を抑えるのは、SEEN_Y の始
 W_SEEN, W_ARC = 0.05, 1500.0
 W_TURN = 100.0  # 逆向きに曲がらない条件の重み
 SHIFT = {"f_tube_v5": 2.0, "f_tube_v3": 0.0}  # 解いた曲線を、形はそのままで −X へ動かす量。両端の直線がその分長くなる(ベルとの隙間を詰める。2026-12-26 ユーザー指示)
+SOLVE_X = {"f_tube_v5": -4.0, "f_tube_v3": 11.0}  # 解いたときの、抜差の側の端の x
 VIA = {"f_tube_v5": [(-105, 35, 42), (-117, 5, 58), (-118, -45, 72), (-112, -90, 80), (-85, -135, 84), (-50, -158, 86)],
        "f_tube_v3": [(-85, 8, 20), (-104, -5, 38), (-107, -30, 64), (-103, -60, 80), (-75, -98, 83), (-35, -110, 83)]}  # 解き始めの折れ線
 
 
 def ends(name):
-    """(始まり, 外向き, 抜差の管の端, 中管へ入る向き)。"""
+    """解くときの (始まり, 外向き, 抜差の側の端, 中管へ入る向き)。抜差の側の x は SOLVE_X で、実際の管の端(m_slides.tube_end)とは直線の長さだけが違う。"""
     import m_slides
     import model_milano as M
     import wing_valve as W
 
+    def far(i):
+        (_, y, z), d = m_slides.tube_end("f_slide", i)
+        return (SOLVE_X[name], y, z), d
+
     if name == "f_tube_v5":
         x, y = M.WING_XY["valve5"]
-        return ((x - 17.5, y + 10.0, W.Z), (-1.0, 0.0, 0.0), *m_slides.tube_end("f_slide", 2))
-    return ((-35.0 - 17.5, 10.0, 17.0), (-1.0, 0.0, 0.0), *m_slides.tube_end("f_slide", 1))
+        return ((x - 17.5, y + 10.0, W.Z), (-1.0, 0.0, 0.0), *far(2))
+    return ((-35.0 - 17.5, 10.0, 17.0), (-1.0, 0.0, 0.0), *far(1))
 
 
 def inputs():
@@ -116,9 +121,11 @@ def routes():
 
 def wire(name):
     """芯線(ワールド)。弁の口 → 抜差の管の端。"""
+    import m_slides
     from build123d import Edge, Line, Vector, Wire
 
-    p0, d0, p1, d1 = (Vector(*v) for v in ends(name))
+    p0, d0, _, d1 = (Vector(*v) for v in ends(name))
+    p1 = Vector(*m_slides.tube_end("f_slide", 2 if name == "f_tube_v5" else 1)[0])
     pts = [Vector(*p) - Vector(SHIFT[name], 0, 0) for p in routes()[name]["points"]]
     return Wire([Line(p0, pts[0]), Edge.make_spline(pts, tangents=[d0, d1], scale=False), Line(pts[-1], p1)])
 

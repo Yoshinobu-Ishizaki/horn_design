@@ -122,7 +122,7 @@ def branch1():
 
 
 def base(f=False):
-    """F 管(m_f_tubes)を除く全部。"""
+    """F 管(m_f_tubes・m_f_slide2)を除く全部。"""
     import m_main_aux
     import m_mouthpipe
     import m_slides
@@ -131,9 +131,10 @@ def base(f=False):
 
 
 def build(f=False):
+    import m_f_slide2
     import m_f_tubes
 
-    return base(f) | m_f_tubes.f_tubes()
+    return base(f) | m_f_tubes.f_tubes() | m_f_slide2.parts()
 
 
 def main():
