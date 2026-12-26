@@ -7,7 +7,8 @@ model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口
   V4(ベルの側)    共通 315°(右下、+Z から見て +X 向きで、+Z へ 29.46° 上がる。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
   V5(吹込管の側)  ケースは V4 の左右対称。共通 225°(左下、+Z から見て −Y 向きで、+Z へ 29.46° 上がる。吹込管から)  B♭ 315°(右下、−Y 向き。第 3 の左上へ直結)  F 135°(左上、−X 向き。第 3 の F から)
 どちらも反転して置く(FLIP): 回転子の付く側(ボスの側)が −Z、キャップの側が +Z。口の高さは変わらない。
-通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。
+通路は向かい合わせに 2 本。+90° 回すと、共通の口のつながる先が B♭ から F に替わる。180° 回すと元と同じ。
+軸のカットは 4 面(flats)。回転子に対してローターを 90° ずらして組むと、リンクはそのままで「離すと F、押すと B♭」になる(open F。2026-12-27 ユーザー案)。
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb":
 RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。Dahlia の第 4 と同じ、ねじった枝管(valve4_knuckle: 折れ角 52°、孔の軸まわりのねじり 38.62°、孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 ARM_REST = -45.0  # B♭ の状態での、レバーの足の向き(+X から、+Z から見て反時計回り)。F で +45°。軸のカットもこれにそろえる(m_linkage)
-ARMS = {"lever": 0.0, "bar": -90.0, "lever_rev": 180.0}  # 足の向き(ARM_REST から)。bar は V5 への横の連絡棒。lever_rev は「押すと B♭」にするときのレバーの足
+ARMS = {"lever": 0.0, "bar": -90.0}  # 足の向き(ARM_REST から)。bar は V5 への横の連絡棒
 BAR_UP = 4.5  # 横の連絡棒の足の先を、ほかの足より高く(−Z へ)する量。玉の厚さ 4 + すき間 0.5。横の棒がレバーの棒や、使わない足の先と重ならない
 PASS_MID = {"valve4": 270.0, "valve5": 270.0}  # B♭ の状態での通路の真ん中の向き
 
@@ -52,9 +53,16 @@ def _turn():
     return -ARM_REST - 45.0
 
 
+def flats(*a, rot=0.0):
+    """軸のカットで切り落とす形。共通の 3 面(rotor.flats)に、残る丸い側の 1 面を足した 4 面(幅 5 の角形)。"""
+    import rotor as R
+
+    return R.flats(*a, rot=rot) + R.flats(*a, rot=rot + 180.0)
+
+
 @part("milano_wing_revolver")
 def revolver(v):
-    """回転子(B♭ の状態)。腕は、V4 は ARMS の 3 本でストッパーに当たる足が 1 つ、V5 は横の連絡棒の 1 本だけ。共通の回転子を回して重ね、軸の穴とザグリをあけ直す。"""
+    """回転子(B♭ の状態)。腕は、V4 は ARMS の 2 本でストッパーに当たる足が 1 つ、V5 は横の連絡棒の 1 本だけ。共通の回転子を回して重ね、軸の穴とザグリをあけ直す。"""
     import revolver as RV
     from build123d import Align, Box, Cylinder, Pos, Rot
 
@@ -64,9 +72,10 @@ def revolver(v):
     x, y = RV.PIN_C
     s = Rot(0, 0, -ARMS["bar"]) * (arm + Pos(x, y, RV.Z1) * Cylinder(RV.PIN_R, RV.PIN_RAISE + BAR_UP, align=al))
     if v == "valve4":
-        s = base + s + Rot(0, 0, -ARMS["lever_rev"]) * arm
+        s = base + s
     d, depth = m_levers.REVOLVER_CBORE
-    s = s - RV.hole() - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=al)
+    s = s + Pos(0, 0, RV.Z0) * Cylinder(4.5, RV.Z1 - RV.Z0, align=al)  # 共通の 3 面の穴を埋めて、4 面であけ直す
+    s = s - (RV.hole() - flats(RV.Z0 - 2, RV.Z1 + 2)) - Pos(0, 0, RV.Z1 - depth) * Cylinder(d / 2, depth + 1, align=al)
     return _place(v, Rot(0, 0, _turn()) * s)
 
 
@@ -147,7 +156,7 @@ def rotor(v, f=False):
     b = Pos(0, 0, z0) * Cone(R.bore_r(z0), R.bore_r(z1), z1 - z0, align=al)
     b += Pos(0, 0, z1) * Cone(R.shaft_r(z1), R.shaft_r(z2), z2 - z1, align=al)
     b += Pos(0, 0, z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=al)
-    b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - R.flats(rot=_turn())
+    b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - flats(rot=_turn())
     pa = Rot(0, 0, PASS_MID[v] - 90.0) * R.passage(Z)  # rotor.passage の真ん中は 90°
     b = b - pa - Rot(0, 0, 180) * pa
     return Rot(0, 0, 90.0 if f else 0.0) * _place(v, b)  # 向かい合わせの 2 本なので、反転しても通路の向きは同じ
