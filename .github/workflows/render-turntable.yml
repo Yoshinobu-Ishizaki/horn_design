@@ -29,7 +29,7 @@ on:
         description: 1 秒のコマ数
         type: number
         default: 5
-  pull_request:  # この仕組み自体を変えたときに、既定の条件で通して確かめる
+  pull_request:  # この仕組み自体を変えたときに、model_a103 を既定の条件で描いて確かめる
     branches: [main]
     paths:
       - ".github/workflows/render-turntable.yml"
@@ -38,14 +38,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: render-turntable-${{ github.ref }}-${{ inputs.model || 'model202611' }}
+  group: render-turntable-${{ github.ref }}-${{ inputs.model || 'model_a103' }}
   cancel-in-progress: true
 
 env:
   PYTHONDONTWRITEBYTECODE: "1"
   PYTHONIOENCODING: utf-8
   OCP_HEADLESS: "1"
-  MODEL: ${{ inputs.model || 'model202611' }}
+  MODEL: ${{ inputs.model || 'model_a103' }}
   FRAMES: ${{ inputs.frames || 72 }}
   SIZE: ${{ inputs.size || 640 }}
   SAMPLES: ${{ inputs.samples || 32 }}
