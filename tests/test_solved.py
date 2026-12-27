@@ -24,6 +24,17 @@ def test_solved_tol(tmp_path, monkeypatch):
     assert solved(f, [[1.00006]], lambda: 2, tol=5e-4) == 1
 
 
+def test_solved_tol_per_key(tmp_path, monkeypatch):
+    f = tmp_path / "a.json"
+    monkeypatch.setenv("SOLVED_WRITE", "1")
+    solved(f, {"p": [1.0], "dir": [0.0, 1.0], "n": 7}, lambda: 1)
+    monkeypatch.delenv("SOLVED_WRITE")
+    tol = {"p": 1e-3, "dir": 3e-3}
+    assert solved(f, {"p": [1.00006], "dir": [8e-4, 1.0], "n": 7}, lambda: 2, tol=tol) == 1
+    assert solved(f, {"p": [1.002], "dir": [0.0, 1.0], "n": 7}, lambda: 2, tol=tol) == 2  # 位置が許容を超えた
+    assert solved(f, {"p": [1.0], "dir": [0.0, 1.0], "n": 8}, lambda: 2, tol=tol) == 2
+
+
 def test_solved_solves_when_inputs_change(tmp_path, monkeypatch):
     f = tmp_path / "a.json"
     monkeypatch.setenv("SOLVED_WRITE", "1")

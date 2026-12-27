@@ -51,6 +51,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: sudo apt-get update && sudo apt-get install -y libgl1 libglu1-mesa libxrender1
       - run: uv sync --locked
+      - run: lscpu | grep 'Model name'  # 形のわずかな差は CPU によって出る
       - name: 組み立てる
         run: uv run python cad/model_milano/ocp/model_milano.py
       - name: 基準と比べる(部品の過不足・形・全長)

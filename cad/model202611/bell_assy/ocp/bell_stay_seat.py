@@ -430,9 +430,13 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
 
     key = [np.round(np.r_[pa, Ta, Ka, pb, Tb, Kb], 9).tolist(), len(cloud), U_SHAPE_W, CLEAR_MIN, n]
     # 答えは git の solved/seat_u_curve.json から(計算機による差をなくす。2026-12-27)。点群の数は計算機で変わりうるので条件に入れない。
-    # 両端は 1番管とベル平面の交線の上の点で、計算機によって 6e-5 ほど動くので、許容差は 5e-4(制御点は今の両端から組むので、つなぎ目はずれない)
-    inputs = [key[0], *key[2:]]
-    x, ok, msg = memo_value("seat_u_curve", key, __file__, lambda: solved(Path(__file__).resolve().parent / "solved/seat_u_curve.json", inputs, solve, tol=5e-4))
+    # 両端は 1番管・座とベル平面の交線の上にあり、CPU によって位置が 6e-5 mm、向きが 8e-4(0.05°)ほど動くので、分けて比べる。
+    # 制御点は今の両端と向きから組むので、答えを使っても、つなぎ目の位置と向きはずれない
+    rnd = lambda *v: np.round(np.r_[v], 9).tolist()  # noqa: E731
+    inputs = {"point": rnd(*pa, *pb), "dir": rnd(*Ta, *Tb), "curvature": rnd(*Ka, *Kb), "const": [U_SHAPE_W, CLEAR_MIN, n]}
+    tol = {"point": 1e-3, "dir": 3e-3, "curvature": 1e-3}
+    x, ok, msg = memo_value("seat_u_curve", key, __file__,
+                            lambda: solved(Path(__file__).resolve().parent / "solved/seat_u_curve.json", inputs, solve, tol=tol))
     cp = cps(np.array(x))
     k, L, J = metrics(cp)
     uc = Edge.make_bezier(*[Vector(*p) for p in cp])
