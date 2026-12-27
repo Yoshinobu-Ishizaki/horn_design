@@ -1,0 +1,19 @@
+id,name,length_mm,cumulative_mm,note
+bell,ベル(リム → 曲げ終わり),840.635,840.635,make_centerline.build_wire
+branch1,1番管(ベル → 継ぎ目),432.607,1273.242,m_branch1.joint
+branch2,2番管(継ぎ目 → V4 の枝管),330.597,1603.839,m_branch1.wire
+v4,V4: 右下の枝管 + ポート + 右上の枝管,39.397,1643.236,23.056・21.642
+f2_tube,V4 と第 1 をつなぐ U 字管,159.237,1802.473,m_f2_tube.wire
+valves123,第 1 → 第 2 → 第 3 ローター通過(F の階),113.947,1916.420,枝管はどれも 21.642
+f_tube_v3,F 管(第 3 → 中管 1),265.978,2182.398,m_f_tubes.wire
+f_slide,F 管抜差: 隙間 2・中管 1・頭・中管 2,199.181,2381.579,中管 45.33・59.33
+f_tube_v5,F 管(V5 → 中管 2),316.666,2698.244,m_f_tubes.wire
+v5,V5: 左上の枝管 + ポート + 左下の枝管,39.397,2737.641,21.642・23.056
+main_aux,主管補助管,167.957,2905.598,m_main_aux.wire
+main_slide_gap,主管抜差: 補助管の口から中管 1 までの隙間,1.000,2906.598,m_slides.GAP
+main_slide_inner,主管抜差: 中管 1,45.000,2951.598,m_slides.LENGTHS
+main_bow,主管頭 U(直管 5×2 込み),92.521,3044.119,u_bow(50)
+main_slide_inner2,主管抜差: 中管 2,60.000,3104.119,m_slides.LENGTHS
+mouthpipe_gap,吹込管: 中管 2 の端から吹込管の太い端までの隙間,1.000,3105.119,m_slides.GAP
+mouthpipe,吹込管(太い端 → 入口の端面),543.997,3649.116,m_mouthpipe.wire
+mouthpiece_out,マウスピースの飛び出し,46.000,3695.116,model202611 と同じ

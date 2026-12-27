@@ -201,6 +201,9 @@ def stay_path(c1, uc, c2):
     a = leg(c1, P1, True)
     m = [np.array(list(uc.position_at(t))) for t in np.linspace(0, 1, max(int(uc.length / 0.25), 8) + 1)]
     b = leg(c2, P2, False)
+    # 最短点の探索の誤差(1e-7 台)で確認用の ref の Wire が「Edges are disconnected」になる環境があるので、端点を P1・P2 に一致させる
+    # (2026-12-26。path を作る pts には a[-1]・b[0] を使わないので、形は変わらない)
+    a[-1], b[0] = P1, P2
     pts = a[:-1] + m + b[1:]
     arr = Array1_gp_Pnt(1, len(pts))
     for i, q in enumerate(pts):
@@ -339,6 +342,7 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
 
+    from claude_cad.solved import solved
     from mouthpipe_stay import bell_plane, bez, bez_curv, section_edges
     from shape_cache import memo_value
 
@@ -425,7 +429,14 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
         return r.x.tolist(), bool(r.success), str(r.message)
 
     key = [np.round(np.r_[pa, Ta, Ka, pb, Tb, Kb], 9).tolist(), len(cloud), U_SHAPE_W, CLEAR_MIN, n]
-    x, ok, msg = memo_value("seat_u_curve", key, __file__, solve)
+    # 答えは git の solved/seat_u_curve.json から(計算機による差をなくす。2026-12-27)。点群の数は計算機で変わりうるので条件に入れない。
+    # 両端は 1番管・座とベル平面の交線の上にあり、CPU によって位置が 6e-5 mm、向きが 8e-4(0.05°)ほど動くので、分けて比べる。
+    # 制御点は今の両端と向きから組むので、答えを使っても、つなぎ目の位置と向きはずれない
+    rnd = lambda *v: np.round(np.r_[v], 9).tolist()  # noqa: E731
+    inputs = {"point": rnd(*pa, *pb), "dir": rnd(*Ta, *Tb), "curvature": rnd(*Ka, *Kb), "const": [U_SHAPE_W, CLEAR_MIN, n]}
+    tol = {"point": 1e-3, "dir": 3e-3, "curvature": 1e-3}
+    x, ok, msg = memo_value("seat_u_curve", key, __file__,
+                            lambda: solved(Path(__file__).resolve().parent / "solved/seat_u_curve.json", inputs, solve, tol=tol))
     cp = cps(np.array(x))
     k, L, J = metrics(cp)
     uc = Edge.make_bezier(*[Vector(*p) for p in cp])

@@ -143,8 +143,15 @@ def resolve_viewer_port(root: Path | str | None = None) -> int | None:
     return None
 
 
+def headless() -> bool:
+    """環境変数 OCP_HEADLESS=1: ビューアの無い所(クラウドなど)。show は形の記録だけをして、ビューアには送らない(2026-12-26)。"""
+    return os.environ.get("OCP_HEADLESS", "") not in ("", "0")
+
+
 def set_config(**cfg) -> None:
     """`ocp_vscode.set_viewer_config` と同じ。表示先は、このリポジトリのビューア(show と同じ決め方)。"""
+    if headless():
+        return
     from ocp_vscode import set_viewer_config
 
     if "port" not in cfg:
@@ -281,19 +288,25 @@ def show(*objs, names=None, note: str = "表示", **kwargs):
     """`ocp_vscode.show` と同じ(`note` だけ追加)。表示の前に、形と呼び出したスクリプトを記録する。
 
     記録に失敗しても表示は止めない。`note` は履歴(`claude_cad.history list`)に出る説明。
+    OCP_HEADLESS=1 ならビューアに送らず、記録だけする(このときは記録の失敗をそのまま例外にする)。
     """
     import inspect
-
-    from ocp_vscode import show as _show
 
     try:
         record(objs, names)
     except Exception as ex:  # noqa: BLE001
+        if headless():
+            raise
         warnings.warn(f"表示した形の記録に失敗: {type(ex).__name__}: {ex}", stacklevel=2)
     try:
         _record_history(note, inspect.currentframe().f_back)
     except Exception as ex:  # noqa: BLE001
         warnings.warn(f"履歴の記録に失敗: {type(ex).__name__}: {ex}", stacklevel=2)
+    if headless():
+        _record_timing(inspect.currentframe().f_back, len(objs))
+        return None
+    from ocp_vscode import show as _show
+
     if "port" not in kwargs:  # 表示先は、このリポジトリのビューア(複数あっても混ざらないように)
         port = resolve_viewer_port()
         if port is not None:

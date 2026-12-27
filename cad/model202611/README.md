@@ -1,6 +1,6 @@
 # model202611
 
-Last updated: 2026-12-25
+Last updated: 2026-12-27
 
 ![model202611 top view spin](render/model202611_top_spin.webp)
 
@@ -9,15 +9,15 @@ Last updated: 2026-12-25
 
 上のアニメーションは top view(+X が左・+Y が上、−Z 側から見る)から始めて、縦軸(Y 軸)まわりに 1 回転させたもの。銀色は外管・桂・支柱・レバー部品など、真鍮色は管と植込管。
 
-設計中に見ている OCP CAD Viewer の画面(部品ごとに色分けしたもの):
+反対側(+Z 側)から見た姿:
 
-![model202611 in OCP CAD Viewer](render/model202611_ocp_viewer.webp)
+![model202611 back view](render/model202611_back.webp)
 
 ## 全長と入力インピーダンス
 
 B♭ 管の全長は芯線の長さで、マウスピースのリムからベルのリムまでを抜き量 0 で測った(`bb_length/bb_lengths.csv`)。F 管の全長は、第 4 を F の状態にしたときに実際に通る管だけを足した(`bb_length/f_lengths.csv`)。
 
-2026-12-25 に F 管を設計し直した。2026-12-12 の完成時は、F のとき通らない B♭ 側の管(327.069 mm)まで F 管の全長に数えていて、実際の F 管は 3367.501 mm しかなく、f′ が +166.7 セントと約 1.5 半音高かった。F 管 1・2 を U 字管 3 つのループにして、実際に通る長さを 3695.1 mm にした(上のアニメーションと画面は、設計し直す前の形)。
+2026-12-25 に F 管を設計し直した。2026-12-12 の完成時は、F のとき通らない B♭ 側の管(327.069 mm)まで F 管の全長に数えていて、実際の F 管は 3367.501 mm しかなく、f′ が +166.7 セントと約 1.5 半音高かった。F 管 1・2 を U 字管 3 つのループにして、実際に通る長さを 3695.1 mm にした。
 
 | 管 | 全長 [mm] | f′ の高さ(a′ = 442 Hz の平均律から、右手補正あり) |
 |---|---|---|
@@ -61,6 +61,15 @@ uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole
 - 途中の形は `output/cache/` に覚えておき、次からはそこから読む。キャッシュが空の最初の組立は約 9 分(2026-12-08 の計測)、2 回目からは表示まで含めて 1 分ほど。
 - 表示した部品は `output/viewer_registry/` に記録される(部品ごとの BREP)。ビューアのホバーで出る部品名で、`uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` のように面を引ける。
 - 確認用の計算(隙間・断面の途切れなど)は `--check` を付けたときだけ走る。
+
+### ビューアなしで画像にする
+
+```bash
+uv run python cad/model202611/render/snapshot.py --run cad/basic_parts/ocp/finger_hook_on_assy.py --whole   # 組み立てて output/snapshots/ に PNG
+uv run python cad/model202611/render/snapshot.py --only '^lever' --views front,iso                           # 最後に組み立てた形から、選んだ部品だけ
+```
+
+画面も GPU も要らないので、クラウドでも動く。ほかのモデルも `--run` で同じように描ける。
 
 ### 回転するアニメーションを作る
 

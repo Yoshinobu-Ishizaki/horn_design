@@ -1,15 +1,19 @@
 # model_a103
 
-Last updated: 2026-12-19
+Last updated: 2026-12-27
 
 日本語 | [English](README_en.md)
 
-![model_a103 in OCP CAD Viewer](model_a103_view.webp)
+![model_a103 front view](model_a103_view.webp)
 
 ゲブリューダー・アレキサンダー(Gebr. Alexander)社のホルン 103 型の管の取り回し(レイアウトの型)を学ぶために作った、F/B♭ フルダブルホルンの 3D モデル。管・植込・抜差・支柱・レバー・マウスピースまで、すべての部品を Python のコード([build123d](https://github.com/gumyr/build123d))で作った。
 2026-12-19 に完成とした(タグ `model_a103-completed`)。
 
-上の画像は OCP CAD Viewer の画面で、マウスピースを差し、抜差はすべて差し込んだ姿。
+上の画像は −Z 側から見た姿(`cad/model202611/render/snapshot.py` で描いたもの)で、マウスピースを差し、抜差はすべて差し込んだ姿。
+
+Y 軸まわりに 1 回転させたもの([Blender で描画](../model202611/render/README.md)):
+
+![model_a103 turntable](model_a103_turntable.webp)
 
 ## このモデルについて
 
@@ -34,6 +38,7 @@ uv run python cad/model_a103/ocp/model_a103.py            # 全体を OCP CAD Vi
 uv run python cad/model_a103/ocp/model_a103.py --press    # 第 4 レバーを押した姿
 ```
 
+- 吹込管の芯線(`output/model_a103/`、git 管理外)は、無ければ最初に自動で作る。作り直すときは `uv run python cad/model_a103/tools/make_mouthpipe.py --force`。
 - 途中の形は `output/cache/` に覚えておき、次からはそこから読む。キャッシュが空のときの最初の組立は時間がかかる。
 - 組立の中身は `ocp/valve_layout.py`。ほかのスクリプトが import しているので、名前はそのままにしてある。
 

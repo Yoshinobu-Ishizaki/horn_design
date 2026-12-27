@@ -107,6 +107,8 @@ uv run python cad/model_horner/ocp/model_horner.py --press=1 --press4   # 第 1 
 uv run python cad/model_horner/tools/render_views.py                     # この README のモデルの画像を Blender で描く(最後に表示した形から)
 ```
 
+吹込管の元にする model_a103 の芯線(`output/model_a103/`、git 管理外)は、無ければ最初に自動で作る(`cad/model_a103/tools/make_mouthpipe.py`、約 30 秒)。
+
 途中の形は `output/cache/` に覚えておき、次からはそこから読む。2 回目からの表示は 40 秒ほど。キャッシュが空のときの最初の組立は時間がかかる。
 
 ## フォルダ
