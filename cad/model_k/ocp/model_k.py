@@ -14,6 +14,7 @@
 - 第 1〜3 レバー(支持台・ホルダ・ローターまわり・連絡棒も): k_levers。第 4 レバーと第 4 の回転子まわり: k_lever4。
 - 第 1〜3 抜差の支柱と第 2 の引手環: k_slide_fittings。
 - ベルの補強板・支柱座と 1番管への支柱・小指掛け、吹込管の補強管・吹込桂・補強座・ベルとの支柱: k_fittings。
+- マウスピース: k_mouthpiece。
 - 管どうしの支柱: k_braces。吹込管と bb_u2 の水抜き: k_water_key。
 - 1番管・F 管 1・2・主管補助管・吹込管の芯線は、解いた値を solved/ から読む(k_solved。解き直しは tools/resolve.py)。
 - 管体組立の管: 主管抜差・F 管抜差は k_slides、吹込管は k_mouthpipe、主管補助管と F 管 1・2 は k_body(芯線は k_route で解く)。
@@ -264,6 +265,7 @@ def main():
     import k_fittings
     import k_lever4
     import k_levers
+    import k_mouthpiece
     import k_mouthpipe
     import k_water_key
 
@@ -274,7 +276,7 @@ def main():
         shapes = dict(items)
         items += k_fittings.parts(shapes) + k_braces.parts(shapes)
         keys = k_water_key.parts(shapes)  # 孔をあけた吹込管・bb_u2 を含む
-        items = [(n, keys.pop(n, v)) for n, v in items] + list(keys.items())
+        items = [(n, keys.pop(n, v)) for n, v in items] + list(keys.items()) + k_mouthpiece.mouthpiece()
     show(*[s for _, s in items], names=[n for n, _ in items],
          colors=["#4080d0" if n.endswith("_rotor") else "#c8c8d0" if "ferrule" in n else "#d8b860" for n, _ in items],
          reset_camera=Camera.KEEP)
