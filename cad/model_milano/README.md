@@ -81,6 +81,15 @@ uv run --with imageio-ffmpeg python cad/model_milano/tools/lever4_motion.py   # 
 
 第 3 抜差を抜く量は `ocp/model_milano.py` の `PULL3`(0 で奥まで差し込んだ姿)。途中の形は `output/cache/` に覚えておき、2 回目からの表示は 30 秒ほど。
 
+### 作れるかを確かめる
+
+`main` への PR では、GitHub Actions([build-model.yml](../../.github/workflows/build-model.yml))がキャッシュの無い環境で全体を組み立て、部品の過不足・形・全長を基準(`tools/expected_parts.json`)と比べる。形をわざと変えたときは、表示した後に基準を置き換えてコミットする。
+
+```bash
+uv run python cad/model_milano/tools/check_model.py           # 最後に表示した形を基準と比べる
+uv run python cad/model_milano/tools/check_model.py --write   # 基準を今の形に置き換える
+```
+
 ## フォルダ
 
 | パス | 中身 |
@@ -93,7 +102,7 @@ uv run --with imageio-ffmpeg python cad/model_milano/tools/lever4_motion.py   # 
 | `ocp/m_slides.py`・`ocp/m_bb3bow.py`・`ocp/m_f3bow.py` | 主管抜差と F 管抜差、第 3 抜差の頭管 |
 | `ocp/m_ferrules.py`・`ocp/m_braces.py`・`ocp/m_slide_fittings.py`・`ocp/m_fittings.py`・`ocp/m_water_key.py` | 桂、支柱、引手環、補強板と小指掛け、水抜き |
 | `ocp/m_route.py`・`ocp/solved/` | 管の芯線を解く関数と、解いた結果 |
-| `tools/` | 全長の集計、第 4 レバーの動画 |
+| `tools/` | 全長の集計、第 4 レバーの動画、組み立てた形の確認 |
 | `img/` | この README の画像 |
 | [worklog.md](worklog.md) | 作業の記録 |
 
