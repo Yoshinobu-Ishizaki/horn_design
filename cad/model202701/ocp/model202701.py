@@ -1,9 +1,10 @@
 """model202701(愛称 Pine)の組立を出す入口。model202611(Dahlia)を元にした、オリジナルの巻の F/B♭ フルダブル。
 
-今は出発点の配置だけ(管はまだない):
+今あるもの:
 - 第 1〜4 植込と枝管: Dahlia のまま(2026-12-27 ユーザー指示)。
 - 第 1〜3 の抜差: 第 1・第 2 は共通の部品。第 3 は model_milano と同じ新しい頭管と差し込み方(model_k が元)。
 - ベル: bell03。回転 15°・傾き 4.5° は Dahlia と同じ。曲げの内側の円の中心の Y は −50(Dahlia は −60。model_k・model_milano に合わせる。2026-12-27 ユーザー指示)。
+- 1番管・2番管: Dahlia と同じ型で描き直した(p_branch1)。
 
     uv run python cad/model202701/ocp/model202701.py
 """
@@ -42,17 +43,26 @@ def slides():
     return model_milano.slides()
 
 
-def bell():
+def bell_matrix():
+    """ベルの、設計の座標 → ワールドの 4×4 行列(list)。"""
     import bell_place as BP
 
-    info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
     x, b, c = BELL_CENTER
-    m = BP.tilt_about_top_tangent(BP.placed_manual(b, c, x)[2], BP.TILT_DEG)[0]
-    return {"bell03_bell_wall": BP.apply(info["bell"], m)}
+    return BP.tilt_about_top_tangent(BP.placed_manual(b, c, x)[2], BP.TILT_DEG)[0].tolist()
+
+
+def bell():
+    import bell_place as BP
+    import numpy as np
+
+    info = cached("bell03_walls", BP.WALL, ROOT / "cad/bell03/ocp/bell03_surface.py", BP.build_bell)
+    return {"bell03_bell_wall": BP.apply(info["bell"], np.array(bell_matrix()))}
 
 
 def build():
-    return valves() | slides() | bell()
+    import p_branch1
+
+    return valves() | slides() | bell() | p_branch1.branches()
 
 
 def main():
