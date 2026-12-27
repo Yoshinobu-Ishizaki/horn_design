@@ -29,13 +29,26 @@ def _gap(a, b, at=""):
 
 def solved(path, inputs, fn, tol=TOL):
     """path(JSON)に inputs と同じ条件の答えがあればそれを、無ければ fn() を返す。inputs と答えは JSON にできる値(配列は tolist() で)。
-    tol: 条件の許容差。条件が面と面の交線の端のように、計算機で 1e-4 ほど動く値のときに広げる。"""
+    tol: 条件の許容差。inputs が dict なら {キー: 許容差} も渡せる(書かないキーは TOL)。長さと向きのように、単位の違う値は分ける。
+    """
     path = Path(path)
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    best = min(((*_gap(e["inputs"], inputs), i) for i, e in enumerate(entries)), default=(float("inf"), "", -1))
-    if best[0] <= tol:
-        if best[0] > TOL:
-            print(f"[solved] {path.name}: 条件が {best[0]:.3g} ずれているが、許容 {tol:g} の中なので保存した答えを使う(場所 {best[1]})", flush=True)
+    tols = tol if isinstance(tol, dict) else {}
+    best = (float("inf"), "", -1)  # (許容差に対する比, 説明, 番号)
+    for n, e in enumerate(entries):
+        old = e["inputs"]
+        if tols and isinstance(old, dict) and old.keys() == inputs.keys():
+            gaps = [(*_gap(old[k], inputs[k], f".{k}"), tols.get(k, TOL)) for k in inputs]
+        else:
+            gaps = [(*_gap(old, inputs), TOL if tols else tol)]
+        g, at, lim = max(gaps, key=lambda x: x[0] / x[2])
+        best = min(best, (g / lim, f"差 {g:.3g}(許容 {lim:g}、場所 {at})", n))
+        if g <= TOL:
+            best = (0.0, "", n)
+            break
+    if best[0] <= 1:
+        if best[1]:
+            print(f"[solved] {path.name}: 保存した答えを使う。条件の{best[1]}", flush=True)
         return entries[best[2]]["value"]
     value = fn()
     if os.environ.get("SOLVED_WRITE") == "1":
@@ -43,5 +56,5 @@ def solved(path, inputs, fn, tol=TOL):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("[\n" + ",\n".join(json.dumps(e, ensure_ascii=False) for e in entries) + "\n]\n", encoding="utf-8")
     else:
-        print(f"[solved] {path.name} に無い条件なので解いた(形が決まったら SOLVED_WRITE=1 で保存する)。いちばん近い条件との差 {best[0]:.3g}(許容 {tol:g}、場所 {best[1]})", flush=True)
+        print(f"[solved] {path.name} に無い条件なので解いた(形が決まったら SOLVED_WRITE=1 で保存する)。いちばん近い条件との{best[1] or '比較なし(空)'}", flush=True)
     return value
