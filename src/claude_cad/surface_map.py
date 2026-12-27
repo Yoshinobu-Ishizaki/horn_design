@@ -463,6 +463,20 @@ def _map_wire_section(mapper: _SectionMap, wire: Wire, step: float) -> tuple[Wir
 def _wrap_section(
     surface: Face, blank: Face, frame: Plane, step: float, info: dict | None = None, grid: float = 4.0
 ) -> ShapeList[Face]:
+    """``_wrap_section_once`` で貼る。輪郭の点の間隔によっては、面を張る計算がまれに失敗する(model_a103 の吹込管–ベルの座、2026-12-27)ので、
+    失敗したときだけ間隔を細かくしてやり直す。"""
+    for s in (step, step / 2, step * 0.7):
+        try:
+            return _wrap_section_once(surface, blank, frame, s, info, grid)
+        except RuntimeError as ex:
+            err = ex
+            print(f"surface_map: 輪郭の点の間隔 {s:g} では面が張れない({ex})")
+    raise err
+
+
+def _wrap_section_once(
+    surface: Face, blank: Face, frame: Plane, step: float, info: dict | None = None, grid: float = 4.0
+) -> ShapeList[Face]:
     """長手(x)を子午線に沿って、幅(y)を断面線に沿って、元の長さに保つ貼り付け(``_SectionMap``)。
 
     輪郭の各点を (x, y) → 曲面上の点へ写し、辺ごとにスプラインで結ぶ。閉じ目の隙間は出ない。

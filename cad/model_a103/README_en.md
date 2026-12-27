@@ -1,15 +1,15 @@
 # model_a103
 
-Last updated: 2026-12-19
+Last updated: 2026-12-27
 
 [日本語](README.md) | English
 
-![model_a103 in OCP CAD Viewer](model_a103_view.webp)
+![model_a103 front view](model_a103_view.webp)
 
 A 3D model of an F/B♭ full double horn, made to learn the tube layout (the layout pattern) of the Gebr. Alexander model 103 horn. Every part, from the tubes, valves, slides, braces and levers to the mouthpiece, is written as Python code ([build123d](https://github.com/gumyr/build123d)).
 Declared complete on 2026-12-19 (tag `model_a103-completed`).
 
-The image above is a screenshot of OCP CAD Viewer, with the mouthpiece inserted and all slides pushed in.
+The image above is a view from the −Z side (drawn with `cad/model202611/render/snapshot.py`), with the mouthpiece inserted and all slides pushed in.
 
 ## About this model
 

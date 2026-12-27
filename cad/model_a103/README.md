@@ -1,15 +1,15 @@
 # model_a103
 
-Last updated: 2026-12-19
+Last updated: 2026-12-27
 
 日本語 | [English](README_en.md)
 
-![model_a103 in OCP CAD Viewer](model_a103_view.webp)
+![model_a103 front view](model_a103_view.webp)
 
 ゲブリューダー・アレキサンダー(Gebr. Alexander)社のホルン 103 型の管の取り回し(レイアウトの型)を学ぶために作った、F/B♭ フルダブルホルンの 3D モデル。管・植込・抜差・支柱・レバー・マウスピースまで、すべての部品を Python のコード([build123d](https://github.com/gumyr/build123d))で作った。
 2026-12-19 に完成とした(タグ `model_a103-completed`)。
 
-上の画像は OCP CAD Viewer の画面で、マウスピースを差し、抜差はすべて差し込んだ姿。
+上の画像は −Z 側から見た姿(`cad/model202611/render/snapshot.py` で描いたもの)で、マウスピースを差し、抜差はすべて差し込んだ姿。
 
 ## このモデルについて
 
