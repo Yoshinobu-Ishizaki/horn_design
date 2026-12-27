@@ -1,8 +1,9 @@
 """Pine の F 管 3: 第 3 の 1 階左上の枝管から、ベルの内円に沿って下り、F 管抜差の中管 1 まで(2026-12-27 ユーザー指示)。
 
-枝管の向き(斜め 45°)へ出て、半径 R1 の 1 つの円弧で左へ回り、ベルの内円と同心の円(半径 RING)に沿って −Y へ進み、+X を向いて中管 1 に入る。
-円弧と RING の間は、緩い曲げでつなぐ(初めの曲げを大きくするため、そこは内円より少し外へ出る。Z が低く、ベルの管の下を通る)。どこも反時計回り。
-Z は、枝管を出てすぐ上げ始める(2026-12-27 ユーザー指示。第 1 の側の p_f_loop と同様に)。
+枝管の向き(斜め 45°)へ出て、半径 34 ほどの曲げで左へ回り、ベルの内円と同心の円(半径 RING)に沿って −Y へ進み、+X を向いて中管 1 に入る。
+- 平面図の曲率は「きつい → 内円に沿う(緩い)→ きつい」の 1 回だけ変え、間を長く(EASE)なだらかにつなぐ。途中に直線に近い所を作らない(2026-12-27 ユーザー「波打ってる気がする」。
+  その前は初めの曲げを R 40 にして内円の外へ出し、直線に近い所をはさんで内円へ戻していた)。
+- Z は、枝管を出てすぐ上げ始め、中管 1 の手前まで、傾きを少しずつ緩めながら上げる。
 """
 
 from __future__ import annotations
@@ -17,32 +18,37 @@ from shape_cache import memo, part
 D45 = math.sqrt(0.5)
 PORT = (-35.0 - 17.5 * D45, 17.5 * D45, 17.0)  # 第 3 の 1 階左上の枝管の端面(向きは 135°)
 RING = 129.27  # 沿う円の半径。ベルとの外面どうしの隙間が 1.4 になる値(2026-12-27 ユーザー指示)
-S0, R1, L1, R_OUT, EASE = 2.0, 40.0, 78.0, 34.0, 14.0  # 枝管の側の直線、初めの曲げの半径と(一定の所の)長さ、内円から離れる曲げの半径、曲率が変わる長さ
-Z_MID = 35.0  # y = −15 での z。ここまでほぼ一定の傾きで上げる
+S0, R_OUT = 2.0, 34.0  # 枝管の側の直線、内円から離れる曲げの半径
+EASE = (14.0, 50.0, 28.0, 18.0)  # 曲率が変わる長さ: 直線 → 初めの曲げ → 内円 → 終わりの曲げ → 直線
+EASE_Z = 24.0  # Z の傾きが変わる長さ(両端)
+FRONT = 0.55  # Z を前半で多く上げる割合(0 で一定の傾き)。B♭ 管の戻りの U 字と 1番管をよける
 
 
 def _plan(y_end):
-    """平面図: 直線 S0 → R1 で L1 → 緩い曲げ → RING → R_OUT → y = y_end で +X 向き。点・道のり・向き(rad)と解(緩い曲げの曲率、3 つの長さ)。"""
+    """平面図: 直線 S0 → 初めの曲げ → RING → R_OUT → y = y_end で +X 向き。点・道のり・向き(rad)と解(初めの曲げの半径と、曲率が一定の所の 3 つの長さ)。"""
     import numpy as np
     from scipy.optimize import least_squares
 
     c = np.array(model202701.BELL_CENTER[:2])
 
     def shape(x):
-        km, l2, lc, l3 = x[0] / 100, *x[1:]
-        at = np.cumsum([S0, EASE, L1, EASE, l2, EASE, lc, EASE, l3, EASE])
+        w = np.array([S0, EASE[0], x[1], EASE[1], x[2], EASE[2], x[3], EASE[3]])
+        v = np.array([0, 0, 1 / x[0], 1 / x[0], 1 / RING, 1 / RING, 1 / R_OUT, 1 / R_OUT, 0])
+        at = np.r_[0, np.cumsum(w)]
         s = np.linspace(0, at[-1], 1201)
-        k = np.interp(s, np.r_[0, at], [0, 0, 1 / R1, 1 / R1, km, km, 1 / RING, 1 / RING, 1 / R_OUT, 1 / R_OUT, 0])
+        i = np.clip(np.searchsorted(at[1:], s), 0, len(w) - 1)
+        u = np.clip((s - at[i]) / np.maximum(w[i], 1e-9), 0, 1)
+        k = v[i] + (v[i + 1] - v[i]) * u * u * (3 - 2 * u)
         th = math.radians(135) + np.r_[0, np.cumsum((k[1:] + k[:-1]) / 2)] * s[1]
         d = np.c_[np.cos(th), np.sin(th)]
-        return np.array(PORT[:2]) + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0) * s[1]], s, th, (at[5] + at[6]) / 2
+        return np.array(PORT[:2]) + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0) * s[1]], s, th, (at[4] + at[5]) / 2
 
     def miss(x):
         xy, s, th, m = shape(x)
         p, t = [np.interp(m, s, xy[:, i]) for i in (0, 1)], np.interp(m, s, th)
         return np.r_[p + RING * np.array([-np.sin(t), np.cos(t)]) - c, (th[-1] - 2 * np.pi) * 100, xy[-1, 1] - y_end] / 10
 
-    sol = least_squares(miss, [0.1, 25, 10, 35], bounds=([0, 0, 0, 0], [3, 200, 300, 200]))
+    sol = least_squares(miss, [33, 35, 45, 25], bounds=([20, 0, 0, 0], [60, 150, 200, 100]))
     if sol.cost > 1e-8:
         raise ValueError(f"F 管 3: 条件を満たす形がない(残り {sol.cost:.2g})")
     return *shape(sol.x)[:3], sol.x
@@ -56,11 +62,16 @@ def curve():
     h = _plan(y1)
     st = x1 - float(h[0][-1, 0])
     xy, s, th = R.join(h, [st])
-    top = int(np.argmax(xy[:, 1]))
-    down = np.where((np.arange(len(s)) > top) & (xy[:, 0] < -60))[0]  # 一番上を過ぎた左の側だけで、y の位置を引く
-    at = lambda y: float(s[down[np.argmin(np.abs(xy[down, 1] - y))]])  # noqa: E731
-    r = R.spatial(xy, s, th, [(0, PORT[2]), (15.0, 18.6), (at(-15.0), Z_MID), (at(-50.0), 54.0), (at(-85.0), 74.0), (s[-1] - st + 10, z1), (s[-1], z1)], 0.0, 0.0)
-    return r | {"solution": [float(v) for v in h[3]], "straight": st, "xmin": float(xy[:, 0].min()), "top": float(xy[:, 1].max()), "out": float(np.hypot(*(xy - model202701.BELL_CENTER[:2]).T).max())}
+    up = float(h[1][-1]) + 10.0  # ここまでに中管 1 の高さへ上げる
+    v = np.linspace(0, up, 2001)
+    w = np.clip(np.minimum(v, up - v) / EASE_Z, 0, 1) * (1 - FRONT * (2 * v / up - 1))
+    f = np.r_[0, np.cumsum((w[1:] + w[:-1]) / 2)]
+    u = np.linspace(0, s[-1], int(s[-1] / 5) + 1)
+    z = PORT[2] + (z1 - PORT[2]) * np.interp(u, v, f / f[-1])
+    pts = np.c_[np.interp(u, s, xy[:, 0]), np.interp(u, s, xy[:, 1]), z]
+    return {"points": [tuple(float(c) for c in q) for q in pts], "t0": (-D45, D45, 0.0), "t1": (1.0, 0.0, 0.0), "solution": [float(c) for c in h[3]], "straight": st,
+            "length": float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()), "slope_deg": float(np.degrees(np.arctan(np.gradient(z, u).max()))),
+            "xmin": float(xy[:, 0].min()), "top": float(xy[:, 1].max())}
 
 
 def wire():
