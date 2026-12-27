@@ -21,6 +21,18 @@ uv run python cad/model202611/render/make_gif.py --fps 5 --size 640 --quality 75
 - 1 コマだけ試すときは `--only 0`。
 - 形を変えたら、ビューアに組立全体を出し直してから(viewer_registry が更新される)`export_meshes.py` からやり直す。
 
+## GitHub のランナーで描く
+
+手元の計算機を使わずに、12 台に分けて描ける(`.github/workflows/render-turntable.yml`)。モデルは model202611・model_a103・model_horner・model_milano から選ぶ。
+
+```
+gh workflow run render-turntable.yml -f model=model_milano      # main に入った版で動く。別のブランチの形なら --ref <ブランチ>
+gh run download <実行の番号> -n turntable-model_milano          # できた animated WebP(14 日で消える)
+```
+
+- リポジトリには自動で入れない。見て良ければ、手で置いてコミットする。
+- 公開リポジトリの標準のランナーなので無料。大型のランナーは有料なので使わない。
+
 ## 軽い回転アニメーション(Blender なし)
 
 ![model202611 top view spin](model202611_top_spin.webp)

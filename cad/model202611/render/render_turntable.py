@@ -25,7 +25,7 @@ SRC = ROOT / "output/render/model202611"
 
 def args() -> dict:
     a = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    out = {"frames": 72, "size": 640, "samples": 48, "only": None, "hdri": "studio.exr", "lens": 85.0}
+    out = {"frames": 72, "size": 640, "samples": 48, "only": None, "part": 0, "parts": 1, "hdri": "studio.exr", "lens": 85.0}
     for i in range(0, len(a), 2):
         k, v = a[i].lstrip("-"), a[i + 1]
         out[k] = v if k == "hdri" else (float(v) if k == "lens" else int(v))
@@ -124,7 +124,7 @@ def main() -> None:
     sc.view_settings.view_transform = "AgX"
     out = SRC / "frames"
     out.mkdir(exist_ok=True)
-    frames = [o["only"]] if o["only"] is not None else range(n)
+    frames = [o["only"]] if o["only"] is not None else range(o["part"], n, o["parts"])  # --part k --parts m: m 台で分けて描くときの k 台目(0 から)
     for f in frames:
         rig.rotation_euler = (0.0, 0.0, math.radians(360.0 * f / n))  # 等速で 1 回転
         r.filepath = str(out / f"f{f:03d}.png")
