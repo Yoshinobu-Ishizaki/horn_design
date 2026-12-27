@@ -11,6 +11,10 @@ Last updated: 2026-12-27
 
 上の画像は −Z 側から見た姿(`cad/model202611/render/snapshot.py` で描いたもの)で、マウスピースを差し、抜差はすべて差し込んだ姿。
 
+Y 軸まわりに 1 回転させたもの([Blender で描画](../model202611/render/README.md)):
+
+![model_a103 turntable](model_a103_turntable.webp)
+
 ## このモデルについて
 
 - **学習のためのもので、コピーではない。**

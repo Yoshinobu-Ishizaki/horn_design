@@ -11,6 +11,10 @@ Declared complete on 2026-12-19 (tag `model_a103-completed`).
 
 The image above is a view from the −Z side (drawn with `cad/model202611/render/snapshot.py`), with the mouthpiece inserted and all slides pushed in.
 
+One turn about the Y axis ([rendered with Blender](../model202611/render/README.md)):
+
+![model_a103 turntable](model_a103_turntable.webp)
+
 ## About this model
 
 - **This is a learning exercise, not a copy.**
