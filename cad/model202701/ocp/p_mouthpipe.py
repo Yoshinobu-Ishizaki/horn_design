@@ -27,7 +27,7 @@ sys.path += [str(p) for p in model_paths.dirs() if str(p) not in sys.path]
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142 + 0.35)  # Dahlia の入口 + ベルの移動。Z は、沿う所を延ばしてもベルとの隙間を 1.4 ほどにするため 0.35 上げた
 OFFSET, FOLLOW_X = 6.0, -20.0  # OFFSET は Dahlia の OFFSET_OUT。ベルの内円に沿うのは x = FOLLOW_X まで(2026-12-27 ユーザー指示「上はもっとベルに沿って」。前は Dahlia と同じ 17.5)
-LENGTH = 564.832
+LENGTH = 564.944
 THICK_STRAIGHT = 90.0  # 中管 2 の側の直線。前は 100。手前の曲げを右へ寄せた(2026-12-27 ユーザー指示)
 LEFT_X = -120.0  # 芯線の左端の x の限度
 RMIN = 30.0
