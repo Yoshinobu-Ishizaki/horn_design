@@ -1,6 +1,6 @@
 # model_horner
 
-Last updated: 2026-12-23
+Last updated: 2026-12-27
 
 ![model_horner(斜めから)](img/model_horner_iso.png)
 

@@ -4,6 +4,12 @@ Last updated: 2026-12-27
 
 K モデル(Geyer モデル)と呼ばれるホルンの管の取り回し(巻の形)を学ぶための、F/B♭ フルダブルホルンの 3D モデル。[model_a103](../model_a103/README.md)・[model_horner](../model_horner/README.md) と同じく、有名なモデルの研究として作る。管・抜差・レバー・支柱・補強板・水抜きまで設計した(完成とはまだしていない。残りは [TODO.md](TODO.md))。
 
+| −Z 側から | +Z 側から |
+|---|---|
+| ![model_k(−Z 側から)](img/model_k_front.webp) | ![model_k(+Z 側から)](img/model_k_back.webp) |
+
+マウスピースを差した姿(`cad/model202611/render/snapshot.py` で描いたもの)。
+
 ## このモデルについて
 
 - **学習のためのもので、コピーではない。** 学ぶのは巻の形だけで、参考にするのは公開された資料。

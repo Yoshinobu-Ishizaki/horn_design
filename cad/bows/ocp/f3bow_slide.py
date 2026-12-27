@@ -1,6 +1,9 @@
-"""model_milano の F 第 3 抜差の頭管(model_k の同じ部品の写し、コミット 812ed40。以下の経過は model_k のもの。2026-12-24 ユーザー指示)。平面 Z = 17、G2。
+"""F 第 3 抜差の頭管。平面 Z = 17、G2。
 
-1. 土台(BASE): model202611 の f3bow と同じ作り(cad/bows の bow_spline。直線と弧の曲率の階段をなめらかにつなぐ)で、
+共通の部品。第 1〜3 抜差は、特殊な例を除いて全モデルで同じ物を使う(2026-12-27 ユーザー指示)。model_k で作り(2026-12-24 ユーザー指示)、
+model_milano が使っていた形(コミット 812ed40。以下の経過は model_k のもの)。抜差の組み立ては cad/valves/ocp/bb_slide.bow_axis から使う。
+
+1. 土台(BASE): bow_spline の f3bow(前の共通の形)と同じ作り(cad/bows の bow_spline。直線と弧の曲率の階段をなめらかにつなぐ)で、
    桂から桂までの芯線の長さを f3bow と同じ 540.587 に保ち、−X への張り出しと +Y への登りを抑えて 1番管の下を通る形に解いた値。
 2. 微修正(fair): 外側のふくらみは、曲げ半径 45 → 74 → 32 の境目(弧長 85・234)で曲率が急に変わり、(−127, −57) の辺りで
    いったん緩んでまた締まって見えた。弧長 FAIR の区間だけ、曲率を 3 次 B スプラインで表し、制御点を動かしてなだらかにする。
@@ -45,7 +48,7 @@ def config():
     return replace(BS.config("f3bow"), start=np.array([0.0, 0.0]), p0=np.array([0.0, -a]), p1=np.array([20.0, -b]), end=np.array([20.0, 0.0]), l_in=a, l_out=b)
 
 
-@memo("m_f3bow_fair")
+@memo("f3bow_slide_fair")
 def curve():
     """dict: s・k・xy(曲線部の弧長・曲率・点)、base(土台の点)。"""
     import bow_spline as BS
@@ -115,7 +118,7 @@ def edge(xy):
     return Edge(BRepBuilderAPI_MakeEdge(GeomAPI_PointsToBSpline(arr, 3, 6, GeomAbs_Shape.GeomAbs_C2, 1e-5).Curve()).Edge())
 
 
-@part("m_f3bow")
+@part("f3bow_slide")
 def bow():
     """頭管(ワールド、奥まで差し込んだ位置)。"""
     import bow_spline as BS

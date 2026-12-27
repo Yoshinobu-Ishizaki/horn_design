@@ -153,6 +153,27 @@ FER6_GAP = 1.0  # 桂の頭管側の端面と、直管の曲がり始めとの�
 GAPS = {"b3bow": 3.55, "f3bow": 3.52}
 
 
+SLIDE3_BOWS = {"b3bow": "b3bow_slide", "f3bow": "f3bow_slide"}  # 第 3 抜差の頭管は、cad/bows の共通の形(2026-12-27 ユーザー指示。前は bow_spline の形)
+
+
+def bow_axis(name, w=None):
+    """頭管の芯線: (曲線部の辺, 長さ, (始点, 曲がり始め, 曲がり終わり, 終点)(局所、入口の脚 x = 0、脚は −Y へ), 切り詰め量の既定か None)。
+    第 3 抜差の頭管は継ぎ目から継ぎ目までの形なので、切り詰めない(0)。"""
+    if name in SLIDE3_BOWS:
+        import importlib
+
+        m = importlib.import_module(SLIDE3_BOWS[name])
+        (a, b), c = m.LEGS, m.curve()
+        xy = c["xy"].copy()
+        xy[0], xy[-1] = (0.0, -a), (PITCH, -b)
+        return m.edge(xy), float(a + c["s"][-1] + b), ((0.0, 0.0), (0.0, -a), (PITCH, -b), (PITCH, 0.0)), 0.0
+    import bow_spline as B
+
+    cfg, v, ref, _, wire = B.bow_curve(name, w or B.W_DEFAULT, GAPS.get(name))
+    a = B.analyze(cfg, v, ref, w or B.W_DEFAULT)
+    return wire.edges()[1], float(cfg.l_in + a["L"] + cfg.l_out), tuple((float(p[0]), float(p[1])) for p in (cfg.start, cfg.p0, cfg.p1, cfg.end)), None
+
+
 def trimmed_bow(name, mirror=True, w=None, joint_back=None, j=None):
     """joint_back: 継ぎ目を曲がり始めから戻す量(既定 FER6+FER6_GAP = 7)。j: 切り詰め量(始点・終点から)を直接指定する(joint_back より優先)。"""
     from shape_cache import cached
@@ -168,31 +189,20 @@ def _trimmed_bow(name, mirror=True, w=None, gap=None, joint_back=None, j_fixed=N
     from build123d import Edge, Plane, Vector, Wire
     from build123d import mirror as b3d_mirror
 
-    cfg, v, ref, crv, wire = B.bow_curve(name, w or B.W_DEFAULT, gap)
-    a = B.analyze(cfg, v, ref, w or B.W_DEFAULT)
-    j = j_fixed if j_fixed is not None else min(cfg.l_in, cfg.l_out) - (FER6 + FER6_GAP if joint_back is None else joint_back)
-    e2 = wire.edges()[1]
-    e1 = Edge.make_line((cfg.start[0], cfg.start[1] - j, 0), (cfg.p0[0], cfg.p0[1], 0))
-    e3 = Edge.make_line((cfg.p1[0], cfg.p1[1], 0), (cfg.end[0], cfg.end[1] - j, 0))
-    import hashlib
-
-    from build123d import export_brep, import_brep
-
-    key = hashlib.sha1(repr((name, v.tolist(), j, w, "t1")).encode()).hexdigest()[:16]
-    f = ROOT / "output" / "cache" / f"trimmed_{name}_{key}.brep"  # 掃引(約 7 秒)の結果をディスクに覚える
-    if f.exists():
-        sol = import_brep(str(f))
+    e2, total, (p_in, q_in, q_out, p_out), j0 = bow_axis(name, w)
+    if j_fixed is not None:
+        j = j_fixed
+    elif joint_back is None and j0 is not None:
+        j = j0
     else:
-        sol = B.planar_tube(Wire([e1, e2, e3]), Vector(cfg.start[0], cfg.start[1] - j, 0), Vector(math.cos(cfg.th0), math.sin(cfg.th0), 0))
-        try:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            export_brep(sol, str(f))
-        except OSError:
-            pass
+        j = min(p_in[1] - q_in[1], p_out[1] - q_out[1]) - (FER6 + FER6_GAP if joint_back is None else joint_back)
+    e1 = Edge.make_line((p_in[0], p_in[1] - j, 0), (*q_in, 0))
+    e3 = Edge.make_line((*q_out, 0), (p_out[0], p_out[1] - j, 0))
+    sol = B.planar_tube(Wire([e1, e2, e3]), Vector(p_in[0], p_in[1] - j, 0), Vector(0, -1, 0))  # 結果は trimmed_bow のキャッシュが覚える
     sol = Pos(-PITCH / 2, 0, 0) * sol
     if mirror:
         sol = b3d_mirror(sol, Plane.YZ)
-    return sol, (cfg.l_in - j) + a["L"] + (cfg.l_out - j), j
+    return sol, total - 2 * j, j
 
 
 def solve_eq(need, bow_len, L):

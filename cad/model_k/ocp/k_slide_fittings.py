@@ -47,7 +47,7 @@ def braces():
 
 
 def bow_bottoms(m):
-    """頭管 m(k_bb3bow・k_f3bow)の内側の U の底(接線が X 方向)A と、外側の曲線の一番近い点 B: (A, A の接線, B, B の接線)、ワールド。"""
+    """頭管 m(b3bow_slide・f3bow_slide)の内側の U の底(接線が X 方向)A と、外側の曲線の一番近い点 B: (A, A の接線, B, B の接線)、ワールド。"""
     import numpy as np
     from scipy.interpolate import CubicSpline
     from scipy.optimize import brentq, minimize_scalar
@@ -67,11 +67,11 @@ def bow_bottoms(m):
 def bow_braces():
     """{抜差: {名前: 形}}: 第 3 の頭管の中の支柱。内側の U の底に立てる(2026-12-26 ユーザー指示)。"""
     import f_slide_braces as FB
-    import k_bb3bow
-    import k_f3bow
+    import b3bow_slide
+    import f3bow_slide
 
     out = {}
-    for k, m in (("bb3", k_bb3bow), ("f3", k_f3bow)):
+    for k, m in (("bb3", b3bow_slide), ("f3", f3bow_slide)):
         a, ta, b, tb = bow_bottoms(m)
         ps, i = FB.brace_between(f"brace_{k}_bow", a, ta, FB.BOW_R, b, tb, FB.BOW_R, FB.T_SEAT, a[0])
         print(f"brace_{k}_bow: A {a.round(3).tolist()}, B {b.round(3).tolist()}, axis {[round(v, 4) for v in i['u']]}, core {i['core_len']:.3f}")

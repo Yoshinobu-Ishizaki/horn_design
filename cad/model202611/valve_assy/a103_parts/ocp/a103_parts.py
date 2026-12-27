@@ -27,7 +27,10 @@ ROOT = HERE.parents[4]
 WORK = ROOT / "output/model202611/a103_parts"
 INPUTS = ("mouthpipe_wall", "mouthpipe_centerline", "bb34_U_wall", "bb34_U_centerline")
 SOURCES = ("cad/model202611/valve_assy/a103_parts/ocp/a103_export.py", "cad/model_a103/ocp/valve_layout.py",
-           "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py", "cad/model_a103/ocp/valve4.py", "cad/lever/ocp/lever2.py")
+           "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py", "cad/model_a103/ocp/valve4.py", "cad/lever/ocp/lever2.py",
+           # 第 3 抜差(slide3_parts)の形を決めるもの。抜けていて、頭管を変えても前の形を読んでいた(2026-12-27)
+           "cad/valves/ocp/bb_slide.py", "cad/valves/ocp/f_slide.py", "cad/valves/ocp/valve3_bb3_slide.py", "cad/valves/ocp/valve3_f3_slide.py",
+           "cad/bows/ocp/f3bow_slide.py", "cad/bows/ocp/b3bow_slide.py", "cad/bows/ocp/bow_spline.py", "cad/model202611/body_assy/f_slide/ocp/f_slide_braces.py")
 SILVER = "#c8c8c8"
 
 

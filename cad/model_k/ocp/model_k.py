@@ -183,33 +183,33 @@ BB3_INNER_SHORT = 10.0  # B♭ 第 3 の中管を短くする量。その長さ�
 @part("k_bb3_slide")
 def bb3_slide():
     """{名前: 形}: B♭ 第 3 抜差。外管・桂は model202611 の形で、抜かずに奥まで差し込んだ位置(継ぎ目 y = −86.5)に置く。
-    中管は 10 短く、ムダ管 10 を外管の奥(枝管の端面に突き当て)に入れる。頭管は 1番管に当たらない形に引き直した k_bb3bow。"""
+    中管は 10 短く、ムダ管 10 を外管の奥(枝管の端面に突き当て)に入れる。頭管は 1番管に当たらない形に引き直した b3bow_slide。"""
     import bb_slide as S
-    import k_bb3bow
+    import b3bow_slide
     import valve3_bb3_slide as B3
     from build123d import Pos, Rot
     from inner_tube import inner_tube
 
     parts, info = B3.build()[:2]
-    y = k_bb3bow.Y_JOINT
+    y = b3bow_slide.Y_JOINT
     out = {n: sh if n.startswith("outer") else Pos(0, y - info["y_b"], 0) * sh for n, sh in parts.items() if n != "bow" and not n.startswith("inner")}
     for n, x in (("L", -35 - S.PITCH / 2), ("R", -35 + S.PITCH / 2)):
         out[f"inner_tube_{n}"] = Pos(x, y, S.Z_B) * Rot(-90, 0, 0) * inner_tube(B3.L_TUBE - BB3_INNER_SHORT)
         out[f"dummy_tube_{n}"] = Pos(x, S.Y_STUB - BB3_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(BB3_INNER_SHORT)
-    return {**out, "bow": k_bb3bow.bow()}
+    return {**out, "bow": b3bow_slide.bow()}
 
 
 @part("k_f3_slide")
 def f3_slide():
     """{名前: 形}: F 第 3 抜差(2026-12-24 ユーザー指示)。外管・中管・桂は model202611 の形を、抜かずに奥まで差し込んだ位置
-    (外管のほかを抜き量 d = 9.986 だけ +Y へ)に置く。頭管は、1番管の下を通る形に解き直した k_f3bow(芯線の長さは model202611 と同じ)。"""
-    import k_f3bow
+    (外管のほかを抜き量 d = 9.986 だけ +Y へ)に置く。頭管は、1番管の下を通る形に解き直した f3bow_slide(芯線の長さは model202611 と同じ)。"""
+    import f3bow_slide
     import valve3_f3_slide as F3
     from build123d import Pos
 
     parts, _, cfg = F3.build()
     out = {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items() if n != "bow"}
-    return {**out, "bow": k_f3bow.bow()}
+    return {**out, "bow": f3bow_slide.bow()}
 
 
 @part("k_slides12")

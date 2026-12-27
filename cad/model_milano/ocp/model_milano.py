@@ -66,32 +66,32 @@ BB3_INNER_SHORT = 10.0  # B♭ 第 3 の中管を短くする量。その長さ�
 
 @part("milano_bb3_slide")
 def bb3_slide():
-    """{名前: 形}: B♭ 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は m_bb3bow。"""
+    """{名前: 形}: B♭ 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は b3bow_slide。"""
     import bb_slide as S
-    import m_bb3bow
+    import b3bow_slide
     import valve3_bb3_slide as B3
     from build123d import Pos, Rot
     from inner_tube import inner_tube
 
     parts, info = B3.build()[:2]
-    y = m_bb3bow.Y_JOINT
+    y = b3bow_slide.Y_JOINT
     out = {n: sh if n.startswith("outer") else Pos(0, y - info["y_b"], 0) * sh for n, sh in parts.items() if n != "bow" and not n.startswith("inner")}
     for n, x in (("L", -35 - S.PITCH / 2), ("R", -35 + S.PITCH / 2)):
         out[f"inner_tube_{n}"] = Pos(x, y, S.Z_B) * Rot(-90, 0, 0) * inner_tube(B3.L_TUBE - BB3_INNER_SHORT)
         out[f"dummy_tube_{n}"] = Pos(x, S.Y_STUB - BB3_INNER_SHORT, S.Z_B) * Rot(-90, 0, 0) * inner_tube(BB3_INNER_SHORT)
-    return {**out, "bow": m_bb3bow.bow()}
+    return {**out, "bow": b3bow_slide.bow()}
 
 
 @part("milano_f3_slide")
 def f3_slide():
-    """{名前: 形}: F 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は m_f3bow。"""
-    import m_f3bow
+    """{名前: 形}: F 第 3 抜差(model_k の写し)。奥まで差し込んだ位置。頭管は f3bow_slide。"""
+    import f3bow_slide
     import valve3_f3_slide as F3
     from build123d import Pos
 
     parts, _, cfg = F3.build()
     out = {n: sh if n.startswith("outer") else Pos(0, cfg["d"], 0) * sh for n, sh in parts.items() if n != "bow"}
-    return {**out, "bow": m_f3bow.bow()}
+    return {**out, "bow": f3bow_slide.bow()}
 
 
 def slides():

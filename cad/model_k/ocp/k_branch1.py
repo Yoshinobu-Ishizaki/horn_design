@@ -5,7 +5,7 @@
    沿う円へ移る曲線)と、その先のベルに沿う渦巻き(circle_rho)を、−X 側を上がって y = START_Y になる所まで使う(2026-12-23 ユーザー指示)。
 2. そこから 9 次ベジェ(3 次元)で第 4 の口の手前へ下げる。始めは G2、終わりは曲率 0。口の側は、枝管の向きの直線から +Y 側へ BULGE だけふくらむ
    ゆるい S 字にして、その先の曲がりを大きな半径で回す(2026-12-24 ユーザー指示。前は口の手前 45 が直線で、その先がくの字に折れて見えた)。
-   ふくらみの向きは、上の B♭ の U 字管(bb_u2)と下の F 第 3 の頭管(k_f3bow)の両方からできるだけ離れる向き(同日ユーザー指示)。どちらも
+   ふくらみの向きは、上の B♭ の U 字管(bb_u2)と下の F 第 3 の頭管(f3bow_slide)の両方からできるだけ離れる向き(同日ユーザー指示)。どちらも
    GAP_PASS 以上を条件にして解く(1.5 まで広げると管が波打つ)。ほかに、ベルとの外面どうしの距離 GAP_BELL 以上、B♭ 第 3 の頭管と GAP_BB3 以上、
    曲げ半径 RMIN 以上。その中で、曲率とその変化がいちばん小さい形。第 3 の頭管を変えたら 1番管も解き直される。
 3. 直線 END_STRAIGHT(桂がかぶる長さ + 1)で口へ。
@@ -67,8 +67,8 @@ def solve(start_y):
     import bell03_surface as BS
     import bell_place as BP
     import body_layout as HB
-    import k_bb3bow
-    import k_f3bow
+    import b3bow_slide
+    import f3bow_slide
     import k_tubes as KT
     import make_centerline as MC
     import model_k as K
@@ -116,7 +116,7 @@ def solve(start_y):
         xy = mod.curve()["xy"][::8]
         return np.c_[-25 - xy[:, 0], mod.Y_JOINT + xy[:, 1], np.full(len(xy), mod.Z_BOW)]
 
-    trees = [cKDTree(KT.bb_u2_axis()), cKDTree(bow(k_f3bow)), cKDTree(bow(k_bb3bow))]
+    trees = [cKDTree(KT.bb_u2_axis()), cKDTree(bow(f3bow_slide)), cKDTree(bow(b3bow_slide))]
     end, out = (np.array(v) for v in port())
     w = -out  # 口へ入る向き
     p7 = end - END_STRAIGHT * w
