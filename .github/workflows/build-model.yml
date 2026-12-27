@@ -64,3 +64,9 @@ jobs:
           name: model_milano-images
           path: output/snapshots/*.png
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}  # 手元の形と比べられるように
+        with:
+          name: model_milano-shapes
+          path: output/viewer_registry/
+          retention-days: 7

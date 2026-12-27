@@ -323,6 +323,7 @@ def build(M, d, bell):
           f"{'+' if side > 0 else '-'}Z side of the mouthpipe plane ({side:+.3f}), to the bell line {e.distance_to(line):.3f}; "
           f"starts {ax(e.start_point()):.3f} from the entry plane (receiver ferrule end {MS.RCV_L:g} + {STAY_FERRULE_GAP:g}), ends {ax(e.end_point()):.3f}")
     # 3. U 字の中間曲線。V の先 = 2 本の端のうち互いに近い端
+    from claude_cad.solved import solved
     from shape_cache import memo_value
 
     sa, sb_ = np.array(list(e.start_point())), np.array(list(e.end_point()))
@@ -373,8 +374,15 @@ def build(M, d, bell):
         raise ValueError("magenta line: the -Y end is not the far end from the V tip")
     s_fix = (sl_len - P1_FROM_END, line.length - P2_FROM_END)  # V の先からの長さ
     key = [np.round(np.r_[sa, sb_, ba, bb_], 9).tolist(), U_RMIN, DEG_U, dmin[2], "clear", len(cloud), s_fix, U_SHAPE_W, "short"]
-    cp, ui = memo_value("stay_u_curve", key, __file__,
-                        lambda: u_curve(tip, sdir, sl_len, line, dmin[2] == 0, 1.0 / U_RMIN, clear, s_fix=s_fix))
+
+    def solve():
+        c, i = u_curve(tip, sdir, sl_len, line, dmin[2] == 0, 1.0 / U_RMIN, clear, s_fix=s_fix)
+        return [c.tolist(), i]
+
+    # 答えは git の solved/stay_u_curve.json から(計算機による差をなくす。2026-12-27)。点群の数は計算機で変わりうるので条件に入れない
+    inputs = [*key[:5], *key[6:]]
+    cp, ui = memo_value("stay_u_curve", key, __file__, lambda: solved(Path(__file__).resolve().parent / "solved/stay_u_curve.json", inputs, solve))
+    cp = np.array(cp)
     ucurve = Edge.make_bezier(*[Vector(*p) for p in cp])
     P1, P2 = cp[0], cp[-1]
     print(f"stay step 3: U curve deg-{DEG_U} Bezier, {'ok' if ui['ok'] else 'NOT CONVERGED: ' + ui['msg']}; P1 {np.round(P1, 3).tolist()} "

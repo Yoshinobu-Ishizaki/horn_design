@@ -25,18 +25,37 @@ BOX_TOL = 0.05  # 範囲(箱)の許容差 (mm)
 LEN_TOL = 0.05  # 全長と目標の許容差 (mm)
 
 
-def measure():
-    """({名前: {solids, volume, box}}, valid でない部品の名前)"""
+def volume(shape):
+    """高精度の体積(build123d の .volume は B スプライン面で最大 0.1% ほどずれる。bow_spline.solid_volume と同じ)。"""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    pr = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape.wrapped, pr, 1e-6)
+    return pr.Mass()
+
+
+def measure_one(item):
+    """(名前, {solids, volume, box}, valid か)"""
     from build123d import import_brep
 
-    out, invalid = {}, []
-    for n, info in json.loads((REG / "index.json").read_text(encoding="utf-8"))["parts"].items():
-        s = import_brep(REG / info["file"])
-        if not s.is_valid:
-            invalid.append(n)
-        b = s.bounding_box()
-        out[n] = {"solids": len(s.solids()), "volume": round(s.volume, 3), "box": [round(v, 3) for v in (*b.min, *b.max)]}
-    return out, invalid
+    n, file = item
+    s = import_brep(REG / file)
+    ok, vol = bool(s.is_valid), volume(s)
+    # 箱は面の上の点(三角形の頂点)で測る。bounding_box() は、曲面に貼った面(ベルの補強板など)で形より 0.4 ほど大きく出ることがあり、計算機によっても違う
+    pts = [tuple(v) for v in s.tessellate(0.02, 0.1)[0]]
+    box = [f(c) for f in (min, max) for c in zip(*pts, strict=True)]
+    return n, {"solids": len(s.solids()), "volume": round(vol, 3), "box": [round(v, 3) for v in box]}, ok
+
+
+def measure():
+    """({名前: {solids, volume, box}}, valid でない部品の名前)"""
+    from concurrent.futures import ProcessPoolExecutor
+
+    items = [(n, info["file"]) for n, info in json.loads((REG / "index.json").read_text(encoding="utf-8"))["parts"].items()]
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as ex:
+        res = list(ex.map(measure_one, items, chunksize=4))
+    return {n: v for n, v, _ in res}, [n for n, _, ok in res if not ok]
 
 
 def compare(got, want):

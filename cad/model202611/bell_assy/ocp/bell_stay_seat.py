@@ -342,6 +342,7 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
     from scipy.optimize import minimize
     from scipy.spatial import cKDTree
 
+    from claude_cad.solved import solved
     from mouthpipe_stay import bell_plane, bez, bez_curv, section_edges
     from shape_cache import memo_value
 
@@ -428,7 +429,9 @@ def seat_u_curve(M, c1, c2, seat, bell, branch):
         return r.x.tolist(), bool(r.success), str(r.message)
 
     key = [np.round(np.r_[pa, Ta, Ka, pb, Tb, Kb], 9).tolist(), len(cloud), U_SHAPE_W, CLEAR_MIN, n]
-    x, ok, msg = memo_value("seat_u_curve", key, __file__, solve)
+    # 答えは git の solved/seat_u_curve.json から(計算機による差をなくす。2026-12-27)。点群の数は計算機で変わりうるので条件に入れない
+    inputs = [key[0], *key[2:]]
+    x, ok, msg = memo_value("seat_u_curve", key, __file__, lambda: solved(Path(__file__).resolve().parent / "solved/seat_u_curve.json", inputs, solve))
     cp = cps(np.array(x))
     k, L, J = metrics(cp)
     uc = Edge.make_bezier(*[Vector(*p) for p in cp])

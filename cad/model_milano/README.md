@@ -83,7 +83,7 @@ uv run --with imageio-ffmpeg python cad/model_milano/tools/lever4_motion.py   # 
 
 ### 作れるかを確かめる
 
-`main` への PR では、GitHub Actions([build-model.yml](../../.github/workflows/build-model.yml))がキャッシュの無い環境で全体を組み立て、部品の過不足・形・全長を基準(`tools/expected_parts.json`)と比べる。形をわざと変えたときは、表示した後に基準を置き換えてコミットする。
+`main` への PR では、GitHub Actions([build-model.yml](../../.github/workflows/build-model.yml))がキャッシュの無い環境で全体を組み立て、部品の過不足・形・全長を基準(`tools/expected_parts.json`)と比べる。形をわざと変えたときは、表示した後に基準を置き換えてコミットする。頭管と補強管・支柱の曲線は最適化で解くので、計算機による差が出ないよう、答えを git の `solved/` に保存してある。条件を変えて形が決まったら、`SOLVED_WRITE=1` を付けて表示し、答えも保存する(`src/claude_cad/solved.py`)。
 
 ```bash
 uv run python cad/model_milano/tools/check_model.py           # 最後に表示した形を基準と比べる
