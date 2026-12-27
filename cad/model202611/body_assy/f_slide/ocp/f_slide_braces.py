@@ -394,7 +394,6 @@ def bow_centerline(mod_name):
     import importlib
 
     import bb_slide as S
-    import bow_spline as B
     import f_slide as F
     from build123d import Edge, Plane, Pos, Wire, mirror
     from valve_row import VALVES
@@ -406,10 +405,10 @@ def bow_centerline(mod_name):
     else:  # Bb 第 3(bb_slide.parts6): (部品, 情報, 頭管の長さ, j, d, need)、頭管 b3bow を反転
         _, info, _, j, _, _ = m.build()
         y_j, bow_name, mirror_, z = info["y_b"], "b3bow", True, S.Z_B
-    cfg, _, _, _, wire = B.bow_curve(bow_name, B.W_DEFAULT, S.GAPS.get(bow_name))
-    e1 = Edge.make_line((cfg.start[0], cfg.start[1] - j, 0), (cfg.p0[0], cfg.p0[1], 0))
-    e3 = Edge.make_line((cfg.p1[0], cfg.p1[1], 0), (cfg.end[0], cfg.end[1] - j, 0))
-    w = Pos(-S.PITCH / 2, 0, 0) * Wire([e1, wire.edges()[1], e3])
+    e2, _, (p_in, q_in, q_out, p_out), _ = S.bow_axis(bow_name)
+    e1 = Edge.make_line((p_in[0], p_in[1] - j, 0), (*q_in, 0))
+    e3 = Edge.make_line((*q_out, 0), (p_out[0], p_out[1] - j, 0))
+    w = Pos(-S.PITCH / 2, 0, 0) * Wire([e1, e2, e3])
     if mirror_:
         w = Wire(mirror(w, Plane.YZ).edges())
     w = Pos(VALVES[m.VALVE], y_j + j, z) * w

@@ -27,7 +27,7 @@ One turn about the Y axis ([rendered with Blender](../model202611/render/README.
 ## Overall length
 
 Centerline lengths per part are tabulated in [bb_lengths.csv](bb_lengths.csv) (B♭ horn) and [f_lengths.csv](f_lengths.csv) (F horn), measured from the mouthpiece rim to the bell rim with the slides pushed in (pull 0).
-These tables are from 2026-12-17; the mouthpipe has changed since, so they differ slightly from the current shape. Checking and adjusting the overall length is still open ([TODO.md](TODO.md)).
+Recalculated for the current shape on 2026-12-27: B♭ horn **2755.616 mm**, F horn **3701.152 mm**. Adjusting the overall length is still open ([TODO.md](TODO.md)).
 
 ## Showing the model
 

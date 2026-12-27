@@ -77,9 +77,8 @@ def bow_total(name):
     from shape_cache import memo_value
 
     def solve():
-        cfg, v, ref, crv, wire = B.bow_curve(name, B.W_DEFAULT, S.GAPS.get(name))
-        a = B.analyze(cfg, v, ref, B.W_DEFAULT)
-        return [float(cfg.l_in + cfg.l_out + a["L"]), float(cfg.l_in), float(cfg.l_out)]
+        _, total, (p_in, q_in, q_out, p_out), _ = S.bow_axis(name)
+        return [total, p_in[1] - q_in[1], p_out[1] - q_out[1]]
 
     tot, l_in, l_out = memo_value("f_slide_bow_total", [name, S.GAPS.get(name), B.W_DEFAULT], __file__, solve)
     return tot, SimpleNamespace(l_in=l_in, l_out=l_out)

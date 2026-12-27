@@ -90,7 +90,7 @@ uv run python cad/model_milano/tools/readme_figures.py       # この README の
 
 ### 作れるかを確かめる
 
-`main` への PR では、GitHub Actions([build-model.yml](../../.github/workflows/build-model.yml))がキャッシュの無い環境で全体を組み立て、部品の過不足・形・全長を基準(`tools/expected_parts.json`)と比べる。形をわざと変えたときは、表示した後に基準を置き換えてコミットする。頭管と補強管・支柱の曲線は最適化で解くので、計算機による差が出ないよう、答えを git の `solved/` に保存してある。条件を変えて形が決まったら、`SOLVED_WRITE=1` を付けて表示し、答えも保存する(`src/claude_cad/solved.py`)。
+GitHub Actions([build-model.yml](../../.github/workflows/build-model.yml))を手動で動かす(`gh workflow run build-model.yml`)と、キャッシュの無い環境で全体を組み立て、部品の過不足・形・全長を基準(`tools/expected_parts.json`)と比べる。形をわざと変えたときは、表示した後に基準を置き換えてコミットする。頭管と補強管・支柱の曲線は最適化で解くので、計算機による差が出ないよう、答えを git の `solved/` に保存してある。条件を変えて形が決まったら、`SOLVED_WRITE=1` を付けて表示し、答えも保存する(`src/claude_cad/solved.py`)。
 
 ```bash
 uv run python cad/model_milano/tools/check_model.py           # 最後に表示した形を基準と比べる
@@ -106,7 +106,7 @@ uv run python cad/model_milano/tools/check_model.py --write   # 基準を今の�
 | `ocp/m_linkage.py`・`ocp/m_levers.py` | 第 4 レバーと連絡棒、第 1〜3 レバー |
 | `ocp/m_mouthpipe.py`・`ocp/m_main_aux.py`・`ocp/m_branch1.py` | 吹込管、主管補助管、1番管・2番管 |
 | `ocp/m_f_tubes.py`・`ocp/m_f2_tube.py` | F 管 2 本、第 1 と V4 をつなぐ F のループ |
-| `ocp/m_slides.py`・`ocp/m_bb3bow.py`・`ocp/m_f3bow.py` | 主管抜差と F 管抜差、第 3 抜差の頭管 |
+| `ocp/m_slides.py` | 主管抜差と F 管抜差(第 3 抜差の頭管は全モデル共通の `cad/bows/ocp/f3bow_slide.py`・`b3bow_slide.py`) |
 | `ocp/m_ferrules.py`・`ocp/m_braces.py`・`ocp/m_slide_fittings.py`・`ocp/m_fittings.py`・`ocp/m_water_key.py` | 桂、支柱、引手環、補強板と小指掛け、水抜き |
 | `ocp/m_route.py`・`ocp/solved/` | 管の芯線を解く関数と、解いた結果 |
 | `tools/` | 全長の集計、第 4 レバーの動画、組み立てた形の確認、この README の画像(`readme_figures.py`) |
@@ -126,7 +126,7 @@ uv run python cad/model_milano/tools/check_model.py --write   # 基準を今の�
 
 向きは +Z から見たもの(+X が右、+Y が上)。
 
-1. **配置は model202611(Dahlia)を写す。** 第 1〜3 植込と第 1・第 2 抜差はそのまま。第 3 抜差の頭管と差し込み方は新しい形(`ocp/m_bb3bow.py`・`ocp/m_f3bow.py`)。ベル(bell03)は回転 15°・傾きが同じで、Y だけ +10(曲げの内側の円の中心 (5, −50, 48))。2 階建ての第 4 植込は使わない。
+1. **配置は model202611(Dahlia)を写す。** 第 1〜3 植込と第 1・第 2 抜差はそのまま。第 3 抜差の頭管と差し込み方は新しい形(全モデル共通の `cad/bows/ocp/f3bow_slide.py`・`b3bow_slide.py`)。ベル(bell03)は回転 15°・傾きが同じで、Y だけ +10(曲げの内側の円の中心 (5, −50, 48))。2 階建ての第 4 植込は使わない。
 2. **切替は 1 階建て・90° 回転の単弁を 2 つ、両翼に置く。** 右が V4(ベルの側)、左が V5(吹込管の側)(`ocp/wing_valve.py`)。息は 吹込管 → V5 → 第 3 → 第 2 → 第 1 → V4 → ベル(B♭ 管)。1897 年の図とは、第 1〜3 を通る向きが逆になる。
 3. **V4 の軸は (55, 35)。** 左下(−Y 向き)は第 1 の B♭ の階の右上(+Y 向き)と一直線で直結、右下は 1番管へ(+Z から見て +X 向きで、+Z へ 25.9° 上がる。折れ角 50.5° のねじった枝管。2番管が F のループの L 字管の上を 0.2 の隙間で越える角度)、右上(+X 向き)は F の側。第 1 の F の階の右上(+X 向き)から先の管を、V4 の回転子の下(−Y 側)に通せる位置。
 4. **V5 の軸は (−55, 35)、V4 の左右対称。** 右下(−Y 向き)は第 3 の B♭ の階の左上(+Y 向き)へ直結、左下は吹込管の側へ(+Z から見て −Y 向きで、+Z へ 33.77° 上がる。折れ角 54° のねじった枝管)、左上(−X 向き)は F の側。
