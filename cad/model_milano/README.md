@@ -10,7 +10,7 @@ F/B♭ の切替を 2 つの小さなローターに分け、第 1〜3 ロータ
 |---|---|
 | ![−Z 側から](img/model_milano_front.png) | ![+Z 側から](img/model_milano_back.png) |
 
-画像は、レバーを押さず、第 3 抜差(F・B♭)だけを 10 mm 抜いた姿。マウスピースは入れていない。
+画像は、レバーを押さず、第 3 抜差(F・B♭)だけを 10 mm 抜いた姿。マウスピース([D176L28T45](../mouthpiece/)、18 mm 差し込み)は画像にだけ足してあり、ビューアに出すモデルには入っていない。
 
 ## このモデルについて
 
@@ -53,7 +53,13 @@ V4・V5 は、第 1〜3 のケースから F 管の階を省いて 17 mm 短く�
 
 ### 「押すと F」と「押すと B♭」を組み替えられる
 
-ローターの通路は向かい合わせに 2 本あり、90° 回すと F と B♭ が入れ替わる。V4・V5 のローターだけを 90° 回して組み直せば、レバーも連絡棒もそのままで動作が逆になる。軸の断面はかまぼこ型で、回転子の穴は正しい 2 方向だけを受ける。180° の付け間違いは入らず、どちらの組み方かは穴の縁の印(1 つ = B♭、2 つ = F)で見分ける。
+ローターの通路は向かい合わせに 2 本あり、90° 回すと F と B♭ が入れ替わる。V4・V5 のローターだけを 90° 回して組み直せば、レバーも連絡棒もそのままで動作が逆になる。
+
+![ローターの軸と回転子の穴、2 通りの組み方](img/open_f_rotor.png)
+
+- **軸はかまぼこ形。** 丸い軸の 3 面を平らに削り、1 か所だけ丸いまま残す。ふつうの回転子の穴はこれと同じ形なので、入る向きは 1 つしかない。
+- **穴は、丸い側の逃げを 90° 離れた 2 方向に持つ。** だからローターは 2 つの向きにだけ入り、どちらでも平らな面が回り止めになる。逆向き(180°)と反対への 90° は、角が当たって入らない。
+- **印で見分ける。** 軸の丸い側を、印 1 つに合わせると「離すと B♭、押すと F」、印 2 つに合わせると「離すと F、押すと B♭」。V4 と V5 は必ず同じ数の印に合わせる(片方だけ違う組み方は、形では防げない)。
 
 ### 曲げを平面に収める
 
@@ -77,6 +83,7 @@ V4・V5 は、第 1〜3 のケースから F 管の階を省いて 17 mm 短く�
 uv run python cad/model_milano/ocp/model_milano.py          # B♭ 管の状態(レバーを離した姿)
 uv run python cad/model_milano/ocp/model_milano.py --f      # F 管の状態(レバーを押した姿)
 uv run --with imageio-ffmpeg python cad/model_milano/tools/lever4_motion.py   # 第 4 レバーの動画(output/snapshots/)。先に全体を表示しておく
+uv run python cad/model_milano/tools/readme_figures.py       # この README の全体の画像と、組み替えの図。先に全体を表示しておく
 ```
 
 第 3 抜差を抜く量は `ocp/model_milano.py` の `PULL3`(0 で奥まで差し込んだ姿)。途中の形は `output/cache/` に覚えておき、2 回目からの表示は 30 秒ほど。
@@ -102,7 +109,7 @@ uv run python cad/model_milano/tools/check_model.py --write   # 基準を今の�
 | `ocp/m_slides.py`・`ocp/m_bb3bow.py`・`ocp/m_f3bow.py` | 主管抜差と F 管抜差、第 3 抜差の頭管 |
 | `ocp/m_ferrules.py`・`ocp/m_braces.py`・`ocp/m_slide_fittings.py`・`ocp/m_fittings.py`・`ocp/m_water_key.py` | 桂、支柱、引手環、補強板と小指掛け、水抜き |
 | `ocp/m_route.py`・`ocp/solved/` | 管の芯線を解く関数と、解いた結果 |
-| `tools/` | 全長の集計、第 4 レバーの動画、組み立てた形の確認 |
+| `tools/` | 全長の集計、第 4 レバーの動画、組み立てた形の確認、この README の画像(`readme_figures.py`) |
 | `img/` | この README の画像 |
 | [worklog.md](worklog.md) | 作業の記録 |
 
