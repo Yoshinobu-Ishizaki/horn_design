@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -53,10 +54,13 @@ def wings(f=False):
     for v, (x, y) in WING_XY.items():
         at = Pos(x, y, 0)
         out |= {f"{v}_case": at * W.case(v), f"{v}_rotor": at * W.rotor(v, f)}
+        out |= {f"{v}_{n}": at * c for n, c in W.caps(v).items()}
         out |= {f"{v}_knuckle_{p}": at * k for p, k in W.knuckles(v).items()}
     return out
 
 
+PULL3 = 10.0  # 第 3 抜差(B♭・F)を抜いておく量。組立の最後に、動く側だけを −Y へずらす(2026-12-27 ユーザー指示。0 = 奥まで差し込んだ姿)
+PULLED = re.compile(r"(Bb3|F3)_(?!outer|dummy)|brace_(bb3|f3)_(ferrules|bow)_")  # 第 3 抜差と一緒に動く部品: 中管・桂・頭管と、桂の間・頭管の中の支柱
 BB3_INNER_SHORT = 10.0  # B♭ 第 3 の中管を短くする量。その長さのムダ管を外管の奥に入れる(model_k と同じ)
 
 
@@ -131,6 +135,8 @@ def base(f=False):
 
 
 def build(f=False):
+    from build123d import Pos
+
     import m_braces
     import m_ferrules
     import m_fittings
@@ -144,7 +150,8 @@ def build(f=False):
     out = base(f) | m_f_tubes.f_tubes() | m_f2_tube.parts() | m_levers.parts() | m_linkage.parts(m_linkage.TURN if f else 0.0)
     out |= m_ferrules.parts() | m_slide_fittings.parts(out)
     out |= m_fittings.parts(out) | m_braces.parts(out)  # 吹込管は、水抜きの孔をあける前の形で
-    return out | m_water_key.parts(out)
+    out |= m_water_key.parts(out)
+    return {n: Pos(0, -PULL3, 0) * s if PULLED.match(n) else s for n, s in out.items()}
 
 
 def main():

@@ -119,6 +119,24 @@ def case(v):
     return _place(v, c - Pos(0, 0, CUT) * (Cylinder(20, 4.5, align=al) - Cylinder(12.65, 4.5, align=al)))
 
 
+@part("milano_wing_caps")
+def caps(v):
+    """{名前: 形}: 中ブタとバルブキャップ(2026-12-27 ユーザー指示)。第 1〜3 と同じ部品を、短いケースの開口側の端(反転する前の Z = CUT)に付ける。
+    中ブタの突起だけ、CUT の所のケースの内径(テーパ)に合わせて細くする。"""
+    import inner_cap as IC
+    import rotor as R
+    import valve_cap as VC
+    from build123d import Align, Cone, Cylinder, Pos
+
+    up, down = (Align.CENTER, Align.CENTER, Align.MIN), (Align.CENTER, Align.CENTER, Align.MAX)
+    r2a, r2b = R.shaft2_r()
+    ic = Cylinder(IC.OD / 2, IC.T, align=down) + Cone(R.bore_r(CUT), R.bore_r(CUT + IC.PLUG_Z), IC.PLUG_Z, align=up)
+    ic += Pos(0, 0, -IC.T) * Cylinder(IC.BOSS_D / 2, -IC.T - IC.BOSS_Z, align=down)
+    ic += Pos(0, 0, IC.PLUG_Z) * Cylinder(IC.IN_BOSS_D / 2, R.Z0 - IC.PLUG_Z, align=up)
+    ic -= Pos(0, 0, R.Z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=up)  # ローターの軸の穴
+    return {n: _place(v, Pos(0, 0, CUT) * s) for n, s in (("inner_cap", ic), ("valve_cap", VC.valve_cap()))}
+
+
 @part("milano_wing_knuckles")
 def knuckles(v):
     """{口: 枝管}(内径へ出た分は切ってある)。"""

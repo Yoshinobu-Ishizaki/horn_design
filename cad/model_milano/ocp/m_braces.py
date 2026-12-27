@@ -9,7 +9,7 @@
 - brace_f_slide_branch1: F 管抜差の外管 2 から 1番管の下の円弧へ。x は、1番管に一番まっすぐ当たる所(f_branch1_x)。座と芯(同上)。
 - brace_mouthpipe_bell: 吹込管とベルの、間が一番狭い所の背合わせ(芯なし)。
 - brace_f_tube_v5_bell: V5 からの F 管とベルの背合わせ(芯なし)。y 2.5(間が 1.4 で、標準の座 0.7 が 2 枚で埋まる所)。
-- brace_f_tubes: F 管 2 本が並んで走る y −60。座と芯(同上)。
+- brace_f_tubes: F 管 2 本の最近接点の背合わせ(芯なし。同上)。
 第 1〜3 抜差の支柱は m_slide_fittings、ベルの支柱座・吹込管の支柱は m_fittings。
 """
 
@@ -31,7 +31,6 @@ MAIN_BRANCH1_X, MOUTHPIPE_F_X = 85.0, 25.0
 MP_BELL_X = -12.2
 MP_SEAT_LEN = 12.0  # 吹込管側の座の長さ。標準のブランク(楕円 18 × 6)を相似に縮めて、補強板の縁をよける(a103・model_k と同じ)
 F_BELL_Y = 2.5
-F_TUBES_Y = -60.0  # F 管 2 本の支柱の中央の y
 
 
 @part("milano_brace_branch2_bell")
@@ -107,31 +106,37 @@ def f_branch1_x():
     return float(x[0])
 
 
-@part("milano_brace_f_tubes")
-def f_tubes():
-    """F 管 2 本の支柱。2 本の接線に同じ角度で当たり、中央が y = F_TUBES_Y になる線の上。"""
-    import f_slide_braces as FB
+@memo("milano_brace_common_normal")
+def f_tubes_nearest():
+    """F 管 2 本の芯線が一番近い所: [A, A の接線, B, B の接線](A は V5 の側の管。A → B は両方の芯線に直交する)。"""
     import m_f_tubes as FT
     import numpy as np
     from scipy.interpolate import CubicSpline
-    from scipy.optimize import fsolve
+    from scipy.optimize import minimize
 
     u = np.linspace(0, 1, 1500)
     f, g = (CubicSpline(u, np.array([list(w.position_at(v)) for v in u])) for w in (FT.wire("f_tube_v5"), FT.wire("f_tube_v3")))
+    d = np.linalg.norm(f(u)[:, None] - g(u)[None], axis=2)
+    i, j = np.unravel_index(d.argmin(), d.shape)
+    s = [u[i], u[j]]
+    r = minimize(lambda v: float(np.sum((f(v[0]) - g(v[1])) ** 2)), s, method="Nelder-Mead",
+                 options={"xatol": 1e-10, "fatol": 1e-12, "initial_simplex": [s, [s[0] + 0.01, s[1]], [s[0], s[1] + 0.01]]})
+    return [[float(k) for k in v] for h, x in zip((f, g), r.x) for v in (h(x), h(x, 1) / np.linalg.norm(h(x, 1)))]
 
-    def tan(h, v):
-        return h(v, 1) / np.linalg.norm(h(v, 1))
 
-    def miss(v):
-        a, b = f(v[0]), g(v[1])
-        return [(a[1] + b[1]) / 2 - F_TUBES_Y, (b - a) @ (tan(f, v[0]) + tan(g, v[1]))]
+@part("milano_brace_f_tubes")
+def f_tubes():
+    """背合わせの座 2 枚。標準の厚さで間がちょうど埋まる(m_f_tubes.SHIFT で合わせてある)。"""
+    import f_slide_braces as FB
+    import numpy as np
+    from brace_plate_wrap import seat_on_cylinder
+    from build123d import Plane
 
-    s = fsolve(miss, [float(u[np.abs(h(u)[:, 1] - F_TUBES_Y).argmin()]) for h in (f, g)])
-    assert np.abs(miss(s)).max() < 1e-6
-    a, b = f(s[0]), g(s[1])
-    ps, info = FB.brace_between("brace_f_tubes", a, tan(f, s[0]), R_TUBE, b, tan(g, s[1]), R_TUBE, FB.T_SEAT, a[0])
-    assert info["core_len"] >= 2.0, info["core_len"]
-    return dict(ps)
+    a, ta, b, tb = (np.array(v) for v in f_tubes_nearest())
+    d = float(np.linalg.norm(b - a))
+    assert abs(d - 2 * (R_TUBE + FB.T_SEAT)) < 0.01, f"F 管どうしの間 {d - 2 * R_TUBE:.3f} が座 2 枚に合わない(m_f_tubes.SHIFT)"
+    seat = seat_on_cylinder(R_TUBE, 0.0, 0.0, FB.T_SEAT)[0]
+    return {f"brace_f_tubes_seat_{k}": Plane(origin=tuple(o), x_dir=tuple(s * (b - a) / d), z_dir=tuple(t)) * seat for k, o, s, t in (("a", a, 1, ta), ("b", b, -1, tb))}
 
 
 @part("milano_brace_f_tube_v5_bell")
