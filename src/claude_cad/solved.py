@@ -12,22 +12,23 @@ from pathlib import Path
 TOL = 1e-5  # 条件の数値の許容差。計算機による丸めの違いより大きく、形を変えたと言える差より小さい
 
 
-def _same(a, b):
+def _same(a, b, tol):
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-        return len(a) == len(b) and all(map(_same, a, b))
+        return len(a) == len(b) and all(_same(x, y, tol) for x, y in zip(a, b, strict=True))
     if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+        return a.keys() == b.keys() and all(_same(a[k], b[k], tol) for k in a)
     if isinstance(a, float) or isinstance(b, float):
-        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) <= TOL
+        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) <= tol
     return a == b
 
 
-def solved(path, inputs, fn):
-    """path(JSON)に inputs と同じ条件の答えがあればそれを、無ければ fn() を返す。inputs と答えは JSON にできる値(配列は tolist() で)。"""
+def solved(path, inputs, fn, tol=TOL):
+    """path(JSON)に inputs と同じ条件の答えがあればそれを、無ければ fn() を返す。inputs と答えは JSON にできる値(配列は tolist() で)。
+    tol: 条件の許容差。条件が面と面の交線の端のように、計算機で 1e-4 ほど動く値のときに広げる。"""
     path = Path(path)
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     for e in entries:
-        if _same(e["inputs"], inputs):
+        if _same(e["inputs"], inputs, tol):
             return e["value"]
     value = fn()
     if os.environ.get("SOLVED_WRITE") == "1":

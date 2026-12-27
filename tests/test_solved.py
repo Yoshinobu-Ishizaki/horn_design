@@ -15,6 +15,15 @@ def test_solved_reuses_saved_value(tmp_path, monkeypatch):
     assert solved(f, {"x": [1.0, 2.0 + 1e-7], "gap": None}, never) == [3.0]  # 計算機による丸めの違いは同じ条件
 
 
+def test_solved_tol(tmp_path, monkeypatch):
+    f = tmp_path / "a.json"
+    monkeypatch.setenv("SOLVED_WRITE", "1")
+    solved(f, [[1.0]], lambda: 1)
+    monkeypatch.delenv("SOLVED_WRITE")
+    assert solved(f, [[1.00006]], lambda: 2) == 2
+    assert solved(f, [[1.00006]], lambda: 2, tol=5e-4) == 1
+
+
 def test_solved_solves_when_inputs_change(tmp_path, monkeypatch):
     f = tmp_path / "a.json"
     monkeypatch.setenv("SOLVED_WRITE", "1")
