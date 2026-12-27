@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import model202701
 import p_route as R
+import p_valve4
 from shape_cache import memo, part
 
 F_MINUS_BB = 3695.1 - 2754.0  # F 管と B♭ 管の全長の差(ほかのモデルと同じ)
@@ -37,7 +38,6 @@ def _u(pitch, ease):
 @memo("pine_bb_return")
 def bb_return():
     import numpy as np
-    import p_valve4
 
     q, a = p_valve4.port("F1_225")
     slope = float(a[2] / np.hypot(a[0], a[1]))
@@ -54,7 +54,6 @@ def bb_return():
 def _f_return(run):
     import numpy as np
     import p_slides
-    import p_valve4
 
     p, a = p_valve4.port("F1_45")
     slope = float(a[2] / np.hypot(a[0], a[1]))
@@ -87,8 +86,8 @@ def f_return():
 
 
 # 枝管とローターの中の長さの差(B♭ − F)。中心から端面まで: 45° の枝管 21.642、斜め上げの枝管 23.056、まっすぐな管 17.5
-# B♭: V4 2 階左上 21.642、V1 2 階右上 21.642、V3 2 階左上 21.642、V4 1 階左下 23.056  F: V4 2 階右下 21.642、V1 1 階右上 17.5、V3 1 階左上 17.5、V4 1 階右上 23.056
-PORTS = 2 * (21.642 - 17.5)
+# B♭: V4 2 階左上 21.642、V1 2 階右上 21.642、V3 2 階左上 21.642、V4 1 階左下 23.056  F: V4 2 階右下 21.642、V1 1 階右上 17.5、V3 1 階左上 17.5、V4 1 階右上 21.642 + 抜く量
+PORTS = 2 * (21.642 - 17.5) + 23.056 - (21.642 + p_valve4.F_IN[1])
 
 
 @part("pine_returns")

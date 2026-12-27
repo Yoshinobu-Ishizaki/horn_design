@@ -28,7 +28,7 @@ GAP = 1.0  # 中管の開いた端と管の端の間(p_slides.GAP と同じ)
 Y_A, Y_B = Y_HEAD + LEN_A + GAP, Y_HEAD + LEN_B + GAP  # 左右の脚の、つながる管の端の y(そこから −Y が抜差)
 ST_B, ST_V1 = 3.0, 2.0  # 135° の曲げの前後の直線
 EASE = (9.0, 30.0, 14.0)  # 曲率が変わる長さ: 第 1 の側の直線 → R1 → R2 → 抜差の側の直線
-EASE_Z = 20.0  # Z の傾きが変わる長さ
+EASE_Z = (26.0, 60.0)  # Z の傾きが変わる長さ: 第 1 の側、抜差の側。抜差の側は 20 だと横から折れて見えた(2026-12-27 ユーザー指摘)
 D45 = math.sqrt(0.5)
 V1_PORT = (35.0 + 17.5 * D45, 17.5 * D45)  # 第 1 の 1 階右上の枝管の端面(外向きは (1, 1))
 
@@ -61,13 +61,13 @@ def curve():
     s, xy, _ = shape(sol.x)
     xy = xy[::-1]
     u = np.linspace(0, s[-1], 45)
-    slope = 1 / (s[-1] - EASE_Z)  # 両端の EASE_Z で傾きが 0 から一定の値へなだらかに変わる
     v = np.linspace(0, s[-1], 2001)
-    w = np.clip(np.minimum(v, s[-1] - v) / EASE_Z, 0, 1)
+    w = np.minimum(np.clip(v / EASE_Z[1], 0, 1), np.clip((s[-1] - v) / EASE_Z[0], 0, 1))  # v は抜差の側から測る。両端で傾きが 0 から一定の値へなだらかに変わる
+    w = w * w * (3 - 2 * w)
     f = np.r_[0, np.cumsum((w[1:] + w[:-1]) / 2)]
     z = Z_V4 + (Z_V1 - Z_V4) * np.interp(u, v, f / f[-1])
     pts = np.c_[np.interp(u, s, xy[:, 0]), np.interp(u, s, xy[:, 1]), z]
-    return {"points": [tuple(float(c) for c in q) for q in pts], "r": [float(c) for c in sol.x[:2]], "top_y": float(xy[:, 1].max()), "slope_deg": math.degrees(math.atan((Z_V4 - Z_V1) * slope))}
+    return {"points": [tuple(float(c) for c in q) for q in pts], "r": [float(c) for c in sol.x[:2]], "top_y": float(xy[:, 1].max()), "slope_deg": math.degrees(math.atan((Z_V4 - Z_V1) / (f[-1] * v[1])))}
 
 
 def wires():

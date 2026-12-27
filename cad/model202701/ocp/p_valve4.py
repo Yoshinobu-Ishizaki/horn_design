@@ -16,6 +16,7 @@ from __future__ import annotations
 import model202701  # noqa: F401  (import のパスを足す)
 from shape_cache import part
 
+F_IN = (56.0, 2.1)  # 1 階右上(F 管の戻り)の枝管の折れ角 θ と、孔軸に沿って抜く量。仰角 37.7°(2026-12-27 ユーザー指示で増やした。前は θ 52・√2 で 29.5°)。抜く量は、曲げの内側がケースに触れない限界 約 1.8 に 0.3 の余裕
 HOLES = {17.0: (45.0, 225.0, 315.0), 34.0: (135.0, 225.0, 315.0)}  # 階の高さ z → 孔の角度
 
 
@@ -31,7 +32,7 @@ def parts():
     x = VR.VALVES["valve4"]
     case = valve_case(openings={VR.Z_TOP - z: [(180.0 - a) % 360.0 for a in angles] for z, angles in HOLES.items()})
     ks = bore_cut.cut([V.twisted_knuckle(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle(), V.knuckle_2f_right(), V.connect_knuckle(V.Z_F2),
-                      Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()], x)
+                      Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right(*F_IN)], x)
     return {"valve4_case": Pos(x, 0, VR.Z_TOP) * Rot(0, 180, 0) * case,
             **dict(zip(("valve4_knuckle_F1_225_twisted", "valve4_knuckle_F2_225_twisted", "valve4_knuckle_F1_315_twisted_mirror",
                        "valve4_knuckle_F2_315_45deg_plusx", "valve4_knuckle_F2_135_45deg", "valve4_knuckle_F1_45_twisted"), ks))}
@@ -58,7 +59,7 @@ def port(name):
     import valve4_knuckle as V
     from build123d import Pos
 
-    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F2_225": V.twisted_knuckle_2f, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()}[name]()
+    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F2_225": V.twisted_knuckle_2f, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right(*F_IN)}[name]()
     ring = math.pi / 4 * (12.8**2 - 12.0**2)
     f = max((f for f in k.faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: f.normal_at().Z)
     return np.array(list(f.center())), np.array(list(f.normal_at()))
