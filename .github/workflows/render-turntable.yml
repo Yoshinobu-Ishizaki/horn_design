@@ -1,0 +1,153 @@
+# 写実的な回転アニメーション(Blender Cycles)を GitHub のランナーで描く(2026-12-27 ユーザー指示)。
+# 1 台でモデルを組み立ててメッシュにし、12 台でコマを分けて描き、最後に 1 本の animated WebP にまとめる。できた WebP は artifact
+# turntable-<モデル名> から取る(リポジトリには自動で入れない)。Actions のタブの「Run workflow」か、
+#   gh workflow run render-turntable.yml -f model=model_milano
+# 公開リポジトリの標準のランナー(ubuntu-latest)は無料。大型のランナーは有料なので使わない。途中のファイルは 1 日で消える。
+name: render turntable
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: モデル
+        type: choice
+        default: model202611
+        options: [model202611, model_a103, model_horner, model_milano]
+      frames:
+        description: 1 回転のコマ数(12 以上)
+        type: number
+        default: 72
+      size:
+        description: 画像の大きさ (px)
+        type: number
+        default: 640
+      samples:
+        description: 1 画素あたりのサンプル数
+        type: number
+        default: 32
+      fps:
+        description: 1 秒のコマ数
+        type: number
+        default: 5
+  pull_request:  # この仕組み自体を変えたときに、既定の条件で通して確かめる
+    branches: [main]
+    paths:
+      - ".github/workflows/render-turntable.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-turntable-${{ github.ref }}-${{ inputs.model || 'model202611' }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONIOENCODING: utf-8
+  OCP_HEADLESS: "1"
+  MODEL: ${{ inputs.model || 'model202611' }}
+  FRAMES: ${{ inputs.frames || 72 }}
+  SIZE: ${{ inputs.size || 640 }}
+  SAMPLES: ${{ inputs.samples || 32 }}
+  FPS: ${{ inputs.fps || 5 }}
+  PARTS: "12"  # 下の matrix.part の数と同じ
+  BLENDER: blender-5.3.0-linux-x64
+  BLENDER_SHA256: dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05
+
+jobs:
+  mesh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: sudo apt-get update && sudo apt-get install -y libgl1 libglu1-mesa libxrender1
+      - run: uv sync --locked
+      - name: 組み立てる
+        run: |
+          case "$MODEL" in
+            model202611) uv run python cad/basic_parts/ocp/finger_hook_on_assy.py --whole ;;
+            model_a103|model_horner|model_milano) uv run python "cad/$MODEL/ocp/$MODEL.py" ;;
+            *) echo "知らないモデル: $MODEL"; exit 1 ;;
+          esac
+      - run: uv run python cad/model202611/render/export_meshes.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meshes
+          path: output/render/model202611/
+          if-no-files-found: error
+          retention-days: 1
+      # Blender はここで 1 回だけ取ってキャッシュに置く(描く 12 台が一度に取りに行かないように)
+      - uses: actions/cache@v6
+        id: blender
+        with:
+          path: blender.tar.xz
+          key: ${{ env.BLENDER }}
+      - if: ${{ steps.blender.outputs.cache-hit != 'true' }}
+        run: curl -fsSL --retry 3 -o blender.tar.xz "https://download.blender.org/release/Blender5.3/$BLENDER.tar.xz"
+      - run: echo "$BLENDER_SHA256  blender.tar.xz" | sha256sum -c
+
+  render:
+    needs: mesh
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: meshes
+          path: output/render/model202611/
+      - uses: actions/cache/restore@v6
+        with:
+          path: blender.tar.xz
+          key: ${{ env.BLENDER }}
+          fail-on-cache-miss: true
+      - run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6
+      - run: echo "$BLENDER_SHA256  blender.tar.xz" | sha256sum -c && tar xf blender.tar.xz
+      - name: 描く
+        shell: bash  # pipefail を付けて、Blender の失敗を見落とさない
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          "$BLENDER/blender" -b --python-exit-code 1 -P cad/model202611/render/render_turntable.py -- \
+            --frames "$FRAMES" --size "$SIZE" --samples "$SAMPLES" --part "$PART" --parts "$PARTS" | grep -vE "^[0-9:.]+ +render "
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frames-${{ matrix.part }}
+          path: output/render/model202611/frames/
+          if-no-files-found: error
+          retention-days: 1
+
+  webp:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: output/render/model202611/frames/
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - name: まとめる
+        run: |
+          n=$(ls output/render/model202611/frames/f*.png | wc -l)
+          [ "$n" -eq "$FRAMES" ] || { echo "コマが足りない: $n / $FRAMES"; exit 1; }
+          uv run python cad/model202611/render/make_gif.py --fps "$FPS" --size "$SIZE" --quality 75 --out "output/${MODEL}_turntable.webp"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: turntable-${{ env.MODEL }}
+          path: output/*_turntable.webp
+          if-no-files-found: error
+          retention-days: 14
