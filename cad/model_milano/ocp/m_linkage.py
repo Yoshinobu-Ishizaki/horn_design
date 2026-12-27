@@ -118,6 +118,14 @@ def holder():
     return s - Pos(x, y, z0 - 50) * Cylinder(PIN_D / 2, 200, align=mid)
 
 
+@part("milano_lever4_nut")
+def nut():
+    """第 4 レバーの軸のナット(−Z の側だけ。2026-12-27 ユーザー指示)。ホルダの下の耳の外側の面に当てる。"""
+    from build123d import Pos
+
+    return {"lever4_nut": Pos(*AXIS, HUB_Z[0] - LUG_T - m_levers.NUT_L) * m_levers.nut()}
+
+
 @part("milano_lever4_spacers")
 def spacers():
     """{名前: 形}: レバー支持台の +Z の面とホルダの間のスペーサ 2 つ(孔はホルダと同じ φ4.5)。"""
@@ -228,4 +236,4 @@ def parts(s=0.0):
         out |= {f"lever_link_{v}_{n}": at * q for n, q in link_rod(v).items()}
     out["lever_link_lever4_bearing_ball"] = Pos(*p, lever_ball_z()) * B.bearing()
     at = Pos(*AXIS, 0) * Rot(0, 0, t) * Pos(-AXIS[0], -AXIS[1], 0)
-    return out | {"lever4_holder": holder()} | spacers() | {n: at * q for n, q in lever().items()}
+    return out | {"lever4_holder": holder()} | nut() | spacers() | {n: at * q for n, q in lever().items()}

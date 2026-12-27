@@ -25,6 +25,9 @@ BASE_JOINTS = {n: JOINTS[n] for n in ("v12_F", "v23_F")}  # レバー支持台�
 BASE_BAR_L = 17.5  # レバー支持台の板の長さ。第 2 レバーの指板の先(+Y の頂点)が、ベルの内円に接するか 1〜2 出る長さ。17.5 はユーザー指定で、第 2 は 0.2 内側(model_k で 2026-12-25 にユーザー指示。horner・a103 は 33.5)
 FINGER_PLATE_L = 48.0
 REVOLVER_EXTRA = 2.5  # 回転子を軸の先端の側(+Z)へ高くする量
+NUT = ((6.0, 2.0), (8.0, 2.0), (6.0, 2.0))  # レバーの軸のナット: 軸の向きに並ぶ (直径, 幅)。model_a103・horner と同じ
+NUT_L = sum(w for _, w in NUT)
+NUT_HOLE = 3.0  # 軸の通る孔(ねじは作らない)
 REVOLVER_CBORE = (8.0, 2.5)  # 回転子の中央の円筒の、先端の側の端面からのザグリ(径、深さ)
 
 
@@ -87,6 +90,28 @@ def bases():
         b = LB.placed(p) - _ferrule(p)
         out[f"lever_base_{n}"] = b.solids()[0] if len(b.solids()) == 1 else b
     return {**out, "lever_holder": holder_location() * LH.lever_holder()}
+
+
+def nut():
+    """レバーの軸のナット: 局所の +Z へ 0〜NUT_L。"""
+    from build123d import Align, Cylinder, Pos
+
+    al = (Align.CENTER, Align.CENTER, Align.MIN)
+    z, out = 0.0, None
+    for d, w in NUT:
+        c = Pos(0, 0, z) * Cylinder(d / 2, w, align=al)
+        out, z = c if out is None else out + c, z + w
+    return out - Cylinder(NUT_HOLE / 2, z, align=al)
+
+
+@part("milano_lever_nuts")
+def nuts():
+    """{名前: 形}: 第 1〜3 レバーの軸の両端のナット(2026-12-27 ユーザー指示)。端面をホルダの外側の面に当てる。"""
+    import lever_holder as LH
+    from build123d import Location, Plane
+
+    h = holder_location()
+    return {f"lever_nut_{i}": h * Location(Plane(origin=(x, 0, LH.TOP_R), z_dir=(1, 0, 0))) * nut() for i, x in ((1, -NUT_L), (2, LH.DEPTH))}
 
 
 @part("milano_levers123")
@@ -153,4 +178,4 @@ def links():
 
 def parts():
     """{名前: 形}: 第 1〜3 レバーまわりの全部。"""
-    return ferrules() | bases() | levers() | rotors() | links()
+    return ferrules() | bases() | nuts() | levers() | rotors() | links()

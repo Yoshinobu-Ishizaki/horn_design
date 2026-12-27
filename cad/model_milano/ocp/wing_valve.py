@@ -1,7 +1,8 @@
 """model_milano の F/B♭ 切替の単弁(両翼に 1 つずつ、V4・V5。1 階建て、90° 回転)。
 
 model202611 の第 1〜3 植込(2 階建て)から F 管の階を省き、開口側を CUT = 17 だけ短くしたもの。残すのは B♭ の階(Z 34)。
-内径のテーパ・軸・肉の逃し・通路の断面と曲がりは cad/valves の valve_case・cad/rotor の rotor と同じ。座標は組立と同じ(軸は Z、x = y = 0)。
+軸・肉の逃し・通路の断面と曲がり・内径のテーパの角度は cad/valves の valve_case・cad/rotor の rotor と同じ。
+内径のテーパは、短くした開口側の端で第 1〜3 と同じ太い径から始める(中ブタとバルブキャップを第 1〜3 と共通にするため。2026-12-27 ユーザー指示)。座標は組立と同じ(軸は Z、x = y = 0)。
 
 口は 3 つ使う(角度は Z まわり、+X から。+Z から見て +X が右、+Y が上)。4 つ目の口は開けない。
   V4(ベルの側)    共通 315°(右下、+Z から見て +X 向きで、+Z へ 29.46° 上がる。1番管へ)  B♭ 225°(左下、−Y 向き。第 1 の右上へ直結)  F 45°(右上、+X 向き。F 延長管へ)
@@ -52,6 +53,28 @@ def _place(v, shape):
 def _turn():
     """共通の回転子・ストッパー(足は 45°)を、反転した後に足 1 が ARM_REST を向くように回す角度(反転する前の座標)。"""
     return -ARM_REST - 45.0
+
+
+def bore_r(z):
+    """内径(= ローターの外面)の半径。反転する前の座標。開口側の端 Z = CUT で、第 1〜3 の開口側の端と同じ。"""
+    import rotor as R
+
+    return R.bore_r(z - CUT)
+
+
+def _bore():
+    """内径のテーパ面の内側(両端を 1 延ばした円錐台)。反転する前の座標。"""
+    import valve_case as VC
+    from build123d import Align, Cone, Pos
+
+    z0, z1 = CUT - 1.0, VC.Z_TOP - VC.Z_BORE_END + 1.0
+    return Pos(0, 0, z0) * Cone(bore_r(z0), bore_r(z1), z1 - z0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def _trim(k):
+    """枝管から、内径へ出た分を切る。"""
+    c = k - _bore()
+    return c.solids()[0] if len(c.solids()) == 1 else c
 
 
 @part("milano_wing_revolver")
@@ -116,31 +139,25 @@ def case(v):
     if v == "valve4":
         c = c - Rot(0, 0, _turn()) * Pos(0, 0, Z_TOP) * Rot(0, 180, 0) * VC.stopper_holes()
     c = c - Pos(0, 0, -5) * Cylinder(40, CUT + 5, align=al)
+    floor = Z_TOP - VC.Z_BORE_END  # 内側の底。真ん中のボスは残す
+    c = c - (_bore() - Pos(0, 0, floor) * Cylinder(40, 5, align=al) - Pos(0, 0, Z_TOP - VC.BOSS_TOP) * Cylinder(5.5, 20, align=al))
     return _place(v, c - Pos(0, 0, CUT) * (Cylinder(20, 4.5, align=al) - Cylinder(12.65, 4.5, align=al)))
 
 
 @part("milano_wing_caps")
 def caps(v):
     """{名前: 形}: 中ブタとバルブキャップ(2026-12-27 ユーザー指示)。第 1〜3 と同じ部品を、短いケースの開口側の端(反転する前の Z = CUT)に付ける。
-    中ブタの突起だけ、CUT の所のケースの内径(テーパ)に合わせて細くする。"""
+    内径の太い側の径が第 1〜3 と同じなので、中ブタも同じ物が入る。"""
     import inner_cap as IC
-    import rotor as R
     import valve_cap as VC
-    from build123d import Align, Cone, Cylinder, Pos
+    from build123d import Pos
 
-    up, down = (Align.CENTER, Align.CENTER, Align.MIN), (Align.CENTER, Align.CENTER, Align.MAX)
-    r2a, r2b = R.shaft2_r()
-    ic = Cylinder(IC.OD / 2, IC.T, align=down) + Cone(R.bore_r(CUT), R.bore_r(CUT + IC.PLUG_Z), IC.PLUG_Z, align=up)
-    ic += Pos(0, 0, -IC.T) * Cylinder(IC.BOSS_D / 2, -IC.T - IC.BOSS_Z, align=down)
-    ic += Pos(0, 0, IC.PLUG_Z) * Cylinder(IC.IN_BOSS_D / 2, R.Z0 - IC.PLUG_Z, align=up)
-    ic -= Pos(0, 0, R.Z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=up)  # ローターの軸の穴
-    return {n: _place(v, Pos(0, 0, CUT) * s) for n, s in (("inner_cap", ic), ("valve_cap", VC.valve_cap()))}
+    return {n: _place(v, Pos(0, 0, CUT) * s) for n, s in (("inner_cap", IC.inner_cap()), ("valve_cap", VC.valve_cap()))}
 
 
 @part("milano_wing_knuckles")
 def knuckles(v):
     """{口: 枝管}(内径へ出た分は切ってある)。"""
-    import bore_cut
     from build123d import Plane, Pos, Rot
     from knuckle import knuckle
 
@@ -151,10 +168,10 @@ def knuckles(v):
 
             th, ps = raise_angles(v)
             k = Pos(0, 0, Z) * Rot(0, 0, PORTS[v][port]) * Pos(V4K.PULL_OUT, 0, 0) * Rot(ps, 0, 0) * knuckle(th)
-            out[port] = _place(v, bore_cut.cut([_place(v, k)], 0.0)[0])  # _place は 2 回かけると元に戻る
+            out[port] = _place(v, _trim(_place(v, k)))  # _place は 2 回かけると元に戻る
             continue
         k = knuckle(45.0)
-        out[port] = _place(v, bore_cut.cut([Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn > 0 else k.mirror(Plane.XZ))], 0.0)[0])
+        out[port] = _place(v, _trim(Pos(0, 0, Z) * Rot(0, 0, a) * (k if turn > 0 else k.mirror(Plane.XZ))))
     return out
 
 
@@ -171,7 +188,7 @@ def rotor(v, f=False):
     def ring(od, z):
         return Pos(0, 0, z) * (Cylinder(od / 2, R.RELIEF_DEPTH, align=al) - Cylinder(R.RELIEF_ID / 2, R.RELIEF_DEPTH, align=al))
 
-    b = Pos(0, 0, z0) * Cone(R.bore_r(z0), R.bore_r(z1), z1 - z0, align=al)
+    b = Pos(0, 0, z0) * Cone(bore_r(z0), bore_r(z1), z1 - z0, align=al)
     b += Pos(0, 0, z1) * Cone(R.shaft_r(z1), R.shaft_r(z2), z2 - z1, align=al)
     b += Pos(0, 0, z0 - R.SHAFT2_L) * Cone(r2b, r2a, R.SHAFT2_L, align=al)
     b = b - ring(R.RELIEF_OD, z0) - ring(R.RELIEF2_OD, z1 - R.RELIEF_DEPTH) - R.flats(rot=_turn())
