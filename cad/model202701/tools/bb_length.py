@@ -41,7 +41,7 @@ def parts():
     n1, n2 = S.LENGTHS["main_slide"]
     bow = ubows.u_bow(S.PITCHES[0], with_solid=False)[1]["curve_len"] + 2 * ubows.LEG
     return [("ベル", build_wire().length), ("1番管・2番管", p_branch1.wire().length), ("第 4 の 1 階(右下 → 左下)", through(kt, kt)), ("B♭ 管の戻り", p_returns.bb_return()["length"]),
-            ("第 3 → 第 2 → 第 1", 3 * through(k, k)), ("第 4 の 2 階(左上 → 左下)", through(k, kt2)), ("主管補助管", p_main_aux.wire().length),
+            ("第 3 → 第 2 → 第 1", through(17.5, k) + 2 * through(k, k)), ("第 4 の 2 階(左上 → 左下)", through(k, kt2)), ("主管補助管", p_main_aux.wire().length),
             ("主管抜差(隙間 + 中管 1 + 頭 + 中管 2 + 隙間)", 2 * S.GAP + n1 + bow + n2), ("マウスピースの飛び出し", MOUTHPIECE_OUT)]
 
 

@@ -62,3 +62,18 @@ def port(name):
     ring = math.pi / 4 * (12.8**2 - 12.0**2)
     f = max((f for f in k.faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: f.normal_at().Z)
     return np.array(list(f.center())), np.array(list(f.normal_at()))
+
+
+V3_BB = (-35.0 - 17.5 * 0.5**0.5, 17.5 * 0.5**0.5, 34.0)  # 第 3 の 2 階左上の、斜め 45° のまっすぐな枝管の端面(向きは 135°)
+
+
+@part("pine_valve3_upper_left")
+def valve3_upper_left():
+    """{名前: 形}: 第 3 の 2 階左上。1 階と同じ、斜め 45° を向くまっすぐな管にする(B♭ 管の戻りを上から大きく回すため。Claude の案)。"""
+    import bore_cut
+    import valve_row as VR
+    from build123d import Pos, Rot
+    from knuckle import S_START, straight_tube
+
+    x = VR.VALVES["valve3"]
+    return {"valve3_tube_F2_135": bore_cut.cut([Pos(x, 0, 34) * Rot(0, 0, 135) * straight_tube(S_START, VR.STRAIGHT_TUBE_END)], x)[0]}

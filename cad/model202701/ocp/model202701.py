@@ -27,6 +27,7 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 from shape_cache import cached  # noqa: E402
 
 BELL_CENTER = (5.0, -50.0, 48.0)  # 曲げの内側の円の中心。X・Z は Dahlia と同じ
+UPPER_LEFT_V3 = "valve3_knuckle_L1_45"  # Dahlia の、第 3 の 2 階左上の枝管
 
 
 def valves():
@@ -38,9 +39,9 @@ def valves():
     for v, (case, ks, names) in build_row_cached().items():
         if v != "valve4":
             out |= {f"{v}_case": case} | dict(zip(names, ks))
-    for n in ("valve1_knuckle_L2_135", "valve1_tube_F2_45"):  # 第 1 の右上(1 階・2 階)を差し替える
+    for n in ("valve1_knuckle_L2_135", "valve1_tube_F2_45", UPPER_LEFT_V3):  # 第 1 の右上(1 階・2 階)と第 3 の 2 階左上を差し替える
         del out[n]
-    return out | p_valve4.valve1_upper_right() | p_valve4.parts()
+    return out | p_valve4.valve1_upper_right() | p_valve4.valve3_upper_left() | p_valve4.parts()
 
 
 def slides():
