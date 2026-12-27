@@ -41,7 +41,8 @@ def joints():
     return {"v1_v4": ((45.0, 17.5, W.Z), y), "v3_v5": ((-45.0, 17.5, W.Z), y),  # 植込どうし(B♭ の階)
             "v4_branch1": m_branch1.port(), "v5_main_aux": (aux[0], aux[1]),
             "v5_f_tube": (m_f_tubes.ends("f_tube_v5")[0], x), "v3_f_tube": (m_f_tubes.ends("f_tube_v3")[0], x),
-            "v1_f2_tube": (m_f2_tube.START, x), "v4_f2_tube": (m_f2_tube.port(), x)}
+            "v1_f2_tube": (m_f2_tube.START, x), "v4_f2_tube": (m_f2_tube.port(), x),
+            **{n: (p, y) for n, p in zip(("f2_bow_v1", "f2_bow_v4"), m_f2_tube.joints())}}
 
 
 @part("milano_ferrules")

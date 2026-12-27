@@ -29,6 +29,7 @@ CUT = 17.0  # 省く F 管の階の高さ(階の間隔と同じ)
 Z = 34.0  # 口の階(B♭ の階)
 PORTS = {"valve4": {"common": 315.0, "bb": 225.0, "f": 45.0}, "valve5": {"common": 225.0, "bb": 315.0, "f": 135.0}}
 TURN = {"valve4": {"common": 1, "bb": 1, "f": -1}, "valve5": {"common": 1, "bb": -1, "f": 1}}  # 枝管の折れる向き(+1 反時計回り)
+V4_BEND = 50.5  # V4 の 1番管の側の枝管の折れ角。2番管が、F のループの L 字管(m_f2_tube)の上を 0.2 の隙間で越えるように決める(2026-12-27 ユーザー指示。52° から)
 RAISED = {"valve4": ("common",), "valve5": ("common",)}  # set にしない(shape_cache が値の変化を見落とす)。ねじった枝管(折れ角・ねじりは raise_angles。孔の軸に沿って √2 抜く)
 FLIP = {"valve4": True, "valve5": True}  # ボスの側を −Z へ向ける。X 軸まわりに 180° 回す: (x, y, z) → (x, −y, 2·Z − z)
 ARM_REST = 225.0  # B♭ の状態での、回転子の足の向き(+X から、+Z から見て反時計回り)。F で 315°。足は X 方向に動く(m_linkage)
@@ -80,12 +81,12 @@ def stoppers():
 
 def raise_angles(v):
     """持ち上がる枝管の (折れ角, 孔の軸まわりのねじり) [deg]。どちらも +Z から見て真っすぐ(V4 は +X、V5 は −Y の向き)に出る。
-    V4: Dahlia の第 4 と同じ(valve4_knuckle: 52°・38.62°、+Z へ 29.46°)。
+    V4: V4_BEND(Dahlia の第 4 は 52°・+Z へ 29.46°。2番管が低く通るように寝かせた)。
     V5: m_slides.V5_BEND = 54°(+Z へ 33.77°)。主管 1 の y は、この枝管の軸の延長と交わるように m_slides で決めてある。"""
     import m_slides
     import valve4_knuckle as V4K
 
-    return V4K.solve(V4K.THETA if v == "valve4" else m_slides.V5_BEND)[:2]
+    return V4K.solve(V4_BEND if v == "valve4" else m_slides.V5_BEND)[:2]
 
 
 def raised_end(v, port="common"):

@@ -22,6 +22,7 @@ from shape_cache import part  # noqa: E402
 
 MPS.BELL_Y_MIN = 0.0  # 吹込管の支柱のベル側の線を切る y。Dahlia の −10 に、ベルの移動(+Y へ 10)を足した
 PLATE_X = (-55.8, 63.5)  # 吹込管の補強板の両端の x。ベルの補強板の両端(−70.8・71.0)から、−X の側を 15、+X の側を 7.5 短く(2026-12-27 ユーザー指示)
+PLATE_MORE = 10.0  # −X の側の端は、PLATE_X の点から芯線に沿ってさらにこれだけ延ばす(2026-12-27 ユーザー指示)
 
 
 def matrix():
@@ -114,6 +115,7 @@ def mouthpipe_plate():
     w = MM.wire()
     total = w.length
     s0, s1 = (length_at_x(w, x) for x in PLATE_X)
+    s0 -= PLATE_MORE
     assert s1 < total - MS.SLEEVE_L
     org, _, _, nrm = MM.frame()
     walls = []

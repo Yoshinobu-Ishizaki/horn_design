@@ -1,4 +1,4 @@
-"""model_milano の 1番管と 2番管: V4 の右下の口(+X 向きで、+Z へ 29.46° 上がる)からベルの細い端まで。
+"""model_milano の 1番管と 2番管: V4 の右下の口(+X 向きで、+Z へ上がる。角度は wing_valve.V4_BEND)からベルの細い端まで。
 
 形(model_a103 と同じ考え方。2026-12-26 ユーザー指示): V4 の口から U 字で折り返し、ベルの平面の中を −X へまっすぐ進み、左側の大きな C と
 下を回る円弧でベルへつながる。直線から先はすべてベルの平面の中。
@@ -33,9 +33,10 @@ from shape_cache import part  # noqa: E402
 SOLVED, SOLVED_U = HERE / "solved/branch1.json", HERE / "solved/branch1_u.json"
 LINE_Y = -45.0  # 直線の y。V5 からの主管補助管が急に上らなくて済むように、−30 から下げた(2026-12-26 ユーザー指示。値は仮)
 JOINT_X = -45.0  # 1番管と 2番管の継ぎ目。Bb 第 3 の左の外管の真上で、桂から支柱を下ろす(m_braces)
-LENGTH = 759.187  # 1番管 + 2番管の全長。主管補助管の曲げを大きくし、吹込管を内側へ寄せて短くなった分 21.5 を張り出しで補う(737.651 から。2026-12-27 ユーザー指示)。その前: 主管頭を −X へ 20 寄せる分、697.651 から 40 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
+LENGTH = 763.187  # 吹込管を内側へ通して 4 短くした分を足した(759.187 から。2026-12-27 ユーザー指示)。その前: 1番管 + 2番管の全長。主管補助管の曲げを大きくし、吹込管を内側へ寄せて短くなった分 21.5 を張り出しで補う(737.651 から。2026-12-27 ユーザー指示)。その前: 主管頭を −X へ 20 寄せる分、697.651 から 40 長くした(S 字で稼ぐ)。前の変更: 701.651 では U 字の外側がベルに 0.34 まで近づいたので 4 短くした(その分は吹込管で補う。2026-12-26)
 U_X = -25.0  # 直線の +X の端(S 字と U 字の始まり)
 U_GAP = 3.6  # U 字と、ベル・まわりの部品との外面どうしの距離の下限。ベルとの間に標準の支柱(座 0.7 が 2 枚と、長さ 2.0 以上の芯)を入れる(2026-12-26・27 ユーザー指示。3.4 では芯が 1.96 で足りなかった)
+SOLDER = 0.2  # F のループの L 字管(m_f2_tube の V4 の側)の上を越える所の、外面どうしの隙間。半田でべた付けする(2026-12-27 ユーザー指示)
 U_LEGS, U_RMIN = (0.5, 4.0), 36.0  # S 字と U 字の曲線の両端(直線の側・V4 の側)のまっすぐな部分、曲げ半径の下限
 GAP = 1.4  # ベルに沿う範囲の、外面どうしの距離(仮。ユーザー指示)
 ALONG = (214.0, 204.0)  # 沿う範囲(度)。ベルは下では朝顔の側へ離れ、先まで沿うと左の C の曲げが急になる
@@ -142,11 +143,15 @@ def centerline():
 
 
 def inputs_u():
-    return {"line": inputs(), "port": [[round(v, 6) for v in p] for p in port()], "const": [LENGTH, U_X, *U_LEGS, U_RMIN, U_GAP]}
+    import m_f2_tube
+
+    return {"line": inputs(), "port": [[round(v, 6) for v in p] for p in port()], "const": [LENGTH, U_X, *U_LEGS, U_RMIN, U_GAP, SOLDER],
+            "leg": [round(v, 6) for v in m_f2_tube.corners()]}
 
 
 def solve_u():
     """直線の端 → V4 の口。まわりの部品は第 1〜3・V4・ベルを見る。y が −35 より下はベルの平面の中に置く。"""
+    import m_f2_tube
     import m_route
     import model_milano as M
     import numpy as np
@@ -160,12 +165,18 @@ def solve_u():
     near = np.vstack([m_route.cloud(s) for n, s in (M.valves123() | M.wings() | M.bell()).items() if n != "valve4_knuckle_common"])
     obstacle = near[(near[:, 0] > U_X) & (near[:, 1] > -100)]
     x, y, z = p1
+    _, lx, _ = m_f2_tube.corners()  # F のループの L 字管の直線(+Y 向き)。XZ 平面では 1 点
+    leg, over = np.array([lx, m_f2_tube.port()[2]]), 2 * (m_f2_tube.BORE / 2 + m_f2_tube.WALL) + SOLDER
     via = [(U_X + 35, LINE_Y - 5, e.Z), (U_X + 70, LINE_Y - 22, e.Z + 1), (92, LINE_Y - 28, e.Z + 2), (x + 46, LINE_Y - 10, e.Z), (x + 52, -15, e.Z), (x + 42, y - 12, z + 16)]
     m = np.array(M.bell_matrix())
 
     def extra(p, t):
         out = (p - m[:3, 3]) @ m[:3, 2] * np.clip((-25 - p[:, 1]) / 10, 0, 1)
-        return np.r_[(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want) * 3, out]
+        a, b = p[:-1, ::2], p[1:, ::2]
+        d = b - a
+        q = a + np.clip(((leg - a) * d).sum(1) / (d * d).sum(1), 0, 1)[:, None] * d
+        near_leg = np.linalg.norm(q - leg, axis=1)[p[1:, 1] > 0].min()
+        return np.r_[(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() - want) * 3, (near_leg - over) * 5, out]
 
     return m_route.tube((U_X, e.Y, e.Z), (1, 0, 0), p1, [-v for v in d], U_LEGS, via, obstacle, extra, gap=U_GAP, rmin=U_RMIN, n=20)
 
