@@ -106,10 +106,16 @@ def spatial(xy, s, th, knots, slope0, slope1):
             "steepest_deg": float(np.degrees(np.arctan(np.abs(f.derivative()(s)).max())))}
 
 
-def wire(r):
-    from build123d import Edge, Vector, Wire
+def wire(r, tail=0.0):
+    """芯線。tail: 終わりの直線の長さ(まっすぐな線にして、継ぎ手の中で芯がずれないようにする)。"""
+    from build123d import Edge, Line, Vector, Wire
 
-    return Wire([Edge.make_spline([Vector(*p) for p in r["points"]], tangents=[Vector(*r["t0"]), Vector(*r["t1"])], scale=False)])
+    pts, t0, t1 = [Vector(*p) for p in r["points"]], Vector(*r["t0"]), Vector(*r["t1"])
+    if not tail:
+        return Wire([Edge.make_spline(pts, tangents=[t0, t1], scale=False)])
+    end = pts[-1]
+    a = end - t1 * tail
+    return Wire([Edge.make_spline([p for p in pts if (end - p).length > tail + 1.0] + [a], tangents=[t0, t1], scale=False), Line(a, end)])
 
 
 def tube(w):
