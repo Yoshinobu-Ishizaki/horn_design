@@ -4,6 +4,7 @@ name: build model
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - "cad/**"
       - "src/**"
