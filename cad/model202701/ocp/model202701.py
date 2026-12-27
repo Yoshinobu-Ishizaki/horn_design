@@ -1,10 +1,11 @@
 """model202701(愛称 Pine)の組立を出す入口。model202611(Dahlia)を元にした、オリジナルの巻の F/B♭ フルダブル。
 
 今あるもの:
-- 第 1〜4 植込と枝管: Dahlia のまま(2026-12-27 ユーザー指示)。
+- 第 1〜4 植込: 並びは Dahlia のまま(2026-12-27 ユーザー指示)。第 4 は口の使い方だけ違う(p_valve4)。
 - 第 1〜3 の抜差: 第 1・第 2 は共通の部品。第 3 は model_milano と同じ新しい頭管と差し込み方(model_k が元)。
 - ベル: bell03。回転 15°・傾き 4.5° は Dahlia と同じ。曲げの内側の円の中心の Y は −50(Dahlia は −60。model_k・model_milano に合わせる。2026-12-27 ユーザー指示)。
 - 1番管・2番管: Dahlia と同じ型で描き直した(p_branch1)。
+- F 管のループの、第 4 から第 1 まで(p_f_loop)。
 
     uv run python cad/model202701/ocp/model202701.py
 """
@@ -26,14 +27,17 @@ BELL_CENTER = (5.0, -50.0, 48.0)  # 曲げの内側の円の中心。X・Z は D
 
 
 def valves():
-    """{名前: 形}: 第 1〜4 のケースと枝管(Dahlia のまま)。"""
-    import all_slides
+    """{名前: 形}: 第 1〜4 のケースと枝管。第 2・第 3 は Dahlia のまま、第 1 の右上と第 4 は p_valve4。"""
+    import p_valve4
     from valve_row import build_row_cached
 
     out = {}
     for v, (case, ks, names) in build_row_cached().items():
-        out |= {f"{v}_case": case} | dict(zip(names, ks))
-    return out | dict(zip(all_slides.V4_NAMES, all_slides.valve4_knuckles()))
+        if v != "valve4":
+            out |= {f"{v}_case": case} | dict(zip(names, ks))
+    for n in ("valve1_knuckle_L2_135", "valve1_tube_F2_45"):  # 第 1 の右上(1 階・2 階)を差し替える
+        del out[n]
+    return out | p_valve4.valve1_upper_right() | p_valve4.parts()
 
 
 def slides():
@@ -61,8 +65,9 @@ def bell():
 
 def build():
     import p_branch1
+    import p_f_loop
 
-    return valves() | slides() | bell() | p_branch1.branches()
+    return valves() | slides() | bell() | p_branch1.branches() | p_f_loop.parts()
 
 
 def main():

@@ -1,10 +1,9 @@
-"""Pine の 1番管と 2番管: ベルの細い端 → 下を回る円弧 → 左の大きな C → 直線(+X へ)→ L 字 → 第 4 の 2 階右下の枝管。
+"""Pine の 1番管と 2番管: ベルの細い端 → 下を回る円弧 → 左の C → 直線(+X へ)→ L 字 → 第 4 の 1 階右下の枝管。
 
-取り回しは Dahlia と同じ型。ベルの Y が +10 動いたので描き直した:
-- 左の C までは、model_milano と同じ解き方(m_branch1.solve。曲率を 1 本の 3 次 B スプラインにして、どこでも曲率を連続にする。Dahlia は渦巻き + 円弧)。
-  ベルの配置は model_milano と同じで、違うのは直線の y(約 13 低い)。
-  そのぶん C が早く始まるので、ベルに沿う範囲を短くし、曲げ半径の下限を少し緩めた(同じ条件では間隔が 1.07〜2.27 にばらついた)。
-- 直線は、第 4 の枝管の出口の軸とベルの平面の交点 Q を通る。Q で L 字に曲げて枝管へ入る(Dahlia の branch1_l と同じ)。
+取り回しの型は Dahlia と同じで仮(S 字にするかは未定)。第 4 の口が 1 階に下りたので、Dahlia より直線が低い(−Y)。
+- 直線は、枝管の出口の軸とベルの平面の交点 Q を通る。Q で L 字に曲げて枝管へ入る(Dahlia の branch1_l と同じ)。
+- 左の C までは model_milano の解き方(m_branch1.solve。曲率を 1 本の 3 次 B スプラインにして、どこでも曲率を連続にする)。ベルの配置は model_milano と同じ。
+  直線の y が約 48 低く、C が早く始まるので、ベルに沿う範囲などを変えた(下の定数)。
 - 解いた結果は solved/branch1.json。ベルや第 4 を動かしたら `uv run python cad/model202701/ocp/p_branch1.py` で解き直す(古いままだとエラーで止まる)。
 内径は bell03 の分布の続き(φ12 から先は φ12)、板厚はベルと同じ。直線の上の x = JOINT_X で 1番管と 2番管に分ける。
 """
@@ -26,32 +25,35 @@ sys.path.append(str(model202701.ROOT / "cad/model202611/body_assy/branch2/ocp"))
 sys.path.append(str(model202701.ROOT / "cad/model202611/valve_assy/bb34/ocp"))
 
 SOLVED = HERE / "solved/branch1.json"
-ALONG = (216.0, 210.0)  # ベルに沿う範囲(度。ベルの内円の中心から見た角度、組立の +X から)。model_milano は (214, 204)
-RMIN = 36.0  # 曲げ半径の下限。model_milano は 38
+ALONG = (226.0, 222.0)  # ベルに沿う範囲(度。ベルの内円の中心から見た角度、組立の +X から)。model_milano は (214, 204)
+RMIN = 38.0  # 曲げ半径の下限
+BOTTOM_L = 230.0  # ベルの細い端からこの長さまでを 1 つの円弧に近づける。model_milano は 270
 JOINT_X = 25.0  # 1番管と 2番管の継ぎ目(Dahlia と同じ)
-CORNER_LEG = 28.0  # Q から曲がりの始まり・終わりまで(Dahlia と同じ。Dahlia では主管補助管を避けるためにこの値にした)
+CORNER_LEG = 38.0  # Q から曲がりの始まり・終わりまで(仮。Dahlia は 28)
 ST = 2.0  # 曲がりの手前の、L 字の側に含める直線(g2_l.wire が長さ 0 を受けないため)
 
 
 @memo("pine_v4_corner")
 def corner():
     """dict: 枝管の出口 P と外向きの軸 a、角 Q(出口の軸とベルの平面の交点)、P から Q までの長さ。"""
-    import branch1_l as BL
     import numpy as np
+    import p_valve4
 
-    p, a = BL.knuckle_exit()
-    q, leg = BL.corner(np.array(model202701.bell_matrix()))
-    return {"P": p.tolist(), "a": a.tolist(), "Q": q.tolist(), "leg": float(leg)}
+    p, a = p_valve4.bell_port()
+    m = np.array(model202701.bell_matrix())
+    leg = float((m[:3, 3] - p) @ m[:3, 2]) / float(a @ m[:3, 2])
+    q = p + leg * a
+    return {"P": p.tolist(), "a": a.tolist(), "Q": q.tolist(), "leg": leg}
 
 
 def inputs():
-    return {"bell": [round(v, 6) for r in model202701.bell_matrix() for v in r], "line_y": round(corner()["Q"][1], 6), "along": list(ALONG), "rmin": RMIN}
+    return {"bell": [round(v, 6) for r in model202701.bell_matrix() for v in r], "line_y": round(corner()["Q"][1], 6), "along": list(ALONG), "rmin": RMIN, "bottom_l": BOTTOM_L}
 
 
 def solve():
     import m_branch1 as MB
 
-    MB.LINE_Y, MB.ALONG, MB.RMIN = corner()["Q"][1], ALONG, RMIN
+    MB.LINE_Y, MB.ALONG, MB.RMIN, MB.BOTTOM_L = corner()["Q"][1], ALONG, RMIN, BOTTOM_L
     return MB.solve()
 
 
