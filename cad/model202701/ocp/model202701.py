@@ -9,6 +9,7 @@
 - 主管抜差・F 管抜差(p_slides)と、第 3 から F 管抜差への F 管 3(p_f3_tube)。
 - 第 3 から第 4 への F 管・B♭ 管の戻り(p_returns)。
 - 第 4 から主管抜差への主管補助管(p_main_aux)と、吹込管(p_mouthpipe)。
+- 第 4 のローター(p_rotor4)。基本姿勢は B♭ 管。
 
     uv run python cad/model202701/ocp/model202701.py
 """
@@ -73,9 +74,10 @@ def build():
     import p_main_aux
     import p_mouthpipe
     import p_returns
+    import p_rotor4
     import p_slides
 
-    return valves() | slides() | bell() | p_branch1.branches() | p_f_loop.parts() | p_slides.slides() | p_f3_tube.parts() | p_returns.parts() | p_main_aux.parts() | p_mouthpipe.parts()
+    return valves() | slides() | bell() | p_branch1.branches() | p_f_loop.parts() | p_slides.slides() | p_f3_tube.parts() | p_returns.parts() | p_main_aux.parts() | p_mouthpipe.parts() | p_rotor4.parts()
 
 
 def main():
