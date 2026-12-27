@@ -1,7 +1,7 @@
 """Pine の吹込管。芯線は 1 つの平面の中(主管抜差の中管 2 の軸と入口の点を含む面)。
 
 - 入口は、ベルに対して Dahlia と同じ位置(ベルと同じく +Y へ 10)。主管抜差も同じだけ動かしてあるので、平面とベルの位置関係も Dahlia と同じ。
-- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は model_milano と同じく、中管 2 の軸まで大きな曲げ 1 つで回る(m_route.loop)。
+- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は、中管 2 の軸の上の長い直線 THICK_STRAIGHT まで 1 方向に曲がる(m_route.loop)。
 - 長さ LENGTH は、B♭ 管の全長が目標になる値(tools/bb_length.py の「吹込管の目標」)。まわりの部品・ベルとの隙間は計算しない。寸法は仮。
 解いた結果は solved/mouthpipe.json。主管・ベル・定数を変えたら `uv run python cad/model202701/ocp/p_mouthpipe.py` で解き直す(古いままだとエラーで止まる)。
 """
@@ -27,10 +27,10 @@ sys.path += [str(p) for p in model_paths.dirs() if str(p) not in sys.path]
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142)  # Dahlia の入口 + ベルの移動
 OFFSET, FOLLOW_X = 6.0, 17.5  # Dahlia の OFFSET_OUT・FOLLOW_X_END
-LENGTH = 558.139
-THICK_STRAIGHT = 5.0  # 中管 2 の側の直線
+LENGTH = 570.832
+THICK_STRAIGHT = 100.0  # 中管 2 の側の直線。長くして、その手前の曲率を大きくする(2026-12-27 ユーザー指示)
 LEFT_X = -120.0  # 芯線の左端の x の限度
-RMIN = 45.0
+RMIN = 40.0
 
 
 def frame():

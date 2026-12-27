@@ -20,23 +20,24 @@ SOLVED = Path(__file__).resolve().parent / "solved/f_loop_v1.json"
 BORE, WALL = 12.0, 0.4
 Z_V4, Z_V1 = 34.0, 17.0
 START = (87.5, -10.0)  # 第 4 の 2 階右下の枝管の端面(+X 向き)
-R_L, ST_L = 16.0, 2.0  # L 字の曲げ半径、枝管の側の直線
+R_L, ST_L = 15.0, 2.0  # L 字の曲げ半径、枝管の側の直線
 PITCH = 32.0  # U 字のピッチ(2026-12-27 ユーザー指示。前は 24.5)
 X_A = START[0] + ST_L + R_L  # 抜差の左右の脚の x
 X_B = X_A + PITCH
-Y_HEAD = -83.0  # 中管と頭の継ぎ目の y(奥まで差し込んだ位置)
-LEN_A, LEN_B = 20.0, 35.0  # 左右の中管の長さ。右を長く(2026-12-27 ユーザー指示。前は 55・42 で長すぎた。差 15 は主管・F 管の抜差と同じ)
+Y_HEAD = -46.0  # 中管と頭の継ぎ目の y(奥まで差し込んだ位置)
+LEN_A, LEN_B = 12.0, 22.0  # 左右の中管の長さ。右を長く、全体を短く(2026-12-27 ユーザー指示。前は 55・42、次に 20・35 で長すぎた)
 GAP = 1.0  # 中管の開いた端と管の端の間(p_slides.GAP と同じ)
 Y_A, Y_B = Y_HEAD + LEN_A + GAP, Y_HEAD + LEN_B + GAP  # 左右の脚の、つながる管の端の y(そこから −Y が抜差)
 ST_B, ST_V1 = 5.0, 5.0  # 135° の曲線の前後の直線
 D45 = math.sqrt(0.5)
 V1_PORT = (35.0 + 17.5 * D45, 17.5 * D45)  # 第 1 の 1 階右上の枝管の端面(外向きは (1, 1))
-LIMIT = 134.5  # ベルの内円の中心から管の芯までの上限。この管は Z 34 以下で、ベルの管(Z 48 より上)の下に少し入る
-LENGTH, RMIN = 141.0, 26.0  # 135° の曲線の長さ(平面図)と曲げ半径の下限
+LIMIT = 137.5  # ベルの内円の中心から管の芯までの上限。この管は Z 34 以下で、ベルの管(Z 48 より上)の下に少し入る
+DROP = 0.7  # 曲線の初めのこの割合で Z を下げきる(上を越える F 管の戻りをよける)
+LENGTH, RMIN = 118.0, 26.0  # 135° の曲線の長さ(平面図)と曲げ半径の下限
 
 
 def inputs():
-    return {"const": [X_B, Y_B, ST_B, ST_V1, *V1_PORT, LIMIT, LENGTH, RMIN], "bell": list(model202701.BELL_CENTER)}
+    return {"const": [X_B, Y_B, ST_B, ST_V1, *V1_PORT, LIMIT, LENGTH, RMIN, DROP], "bell": list(model202701.BELL_CENTER)}
 
 
 def solve(length=LENGTH, rmin=RMIN):
@@ -46,7 +47,7 @@ def solve(length=LENGTH, rmin=RMIN):
     c = np.array(model202701.BELL_CENTER[:2])
     end = np.array(V1_PORT) + ST_V1 * D45
     s, xy, k = m_route.loop((X_B, Y_B + ST_B), (0.0, 1.0), 0.0, end, (-D45, -D45), length, rmin, lambda p, _: (LIMIT - np.linalg.norm(p - c, axis=1)) / 10)
-    u = s / s[-1]
+    u = np.minimum(s / s[-1] / DROP, 1)
     z = Z_V4 + (Z_V1 - Z_V4) * (10 * u**3 - 15 * u**4 + 6 * u**5)
     return {"points": np.c_[xy, z][::8].round(6).tolist(), "info": {"rmin": float(1 / k.max()), "top_y": float(xy[:, 1].max()), "change": float(np.abs(np.diff(k)).sum())}}
 
