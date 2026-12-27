@@ -39,7 +39,7 @@ def corner():
     import numpy as np
     import p_valve4
 
-    p, a = p_valve4.bell_port()
+    p, a = p_valve4.port("F1_315")
     m = np.array(model202701.bell_matrix())
     leg = float((m[:3, 3] - p) @ m[:3, 2]) / float(a @ m[:3, 2])
     q = p + leg * a

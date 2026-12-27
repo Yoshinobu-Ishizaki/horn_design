@@ -4,9 +4,10 @@
 - 左下の枝管 2 本(1 階・2 階)は Dahlia と同じ、斜め上げの枝管。右下 1 階の枝管は、Dahlia の 2 階右下と同じ形・向き(1 階左下の鏡像)を 1 階に下ろしたもの。
 - ローターの通路は隣り合う口(90°)をつなぐので、どちらの状態でも使う口が真ん中に来るよう、口は 2 階が 135°・225°・315°、1 階が 45°・225°・315° になる
   (Dahlia と 1 階・2 階が入れ替わる)。
-- F 管のときは 2 階左下 → 2 階右下(+X 向きの枝管)→ F 管のループ(p_f_loop)、戻りは 1 階左下 → 1 階右下。
-- B♭ 管のときは 2 階左下 → 2 階左上 → 第 1 の 2 階右上へ直結(F の口が決まったので、残る口からこうなる)、戻りは 1 階右上 → 1 階右下。
-  1 階右上の枝管はまだ決めていないので、孔だけをあけてある。
+- F 管: 2 階左下 → 2 階右下(+X 向き)→ F 管のループ(p_f_loop)、戻りは 1 階右上(+X 向きで斜め上げ)→ 1 階右下。
+- B♭ 管: 2 階左下 → 2 階左上 → 第 1 の 2 階右上へ直結、戻りは 1 階左下 → 1 階右下。
+- だから F のとき 2 階は 225–315、1 階は 45–315、B♭ のとき 2 階は 225–135、1 階は 225–315 をつなぐ。通路の向きが 1 階と 2 階で 90° ずれたローターが要る
+  (Dahlia のローターは上下で同じ向きなので使えない。model_k の第 4 と同じ考え方)。90° 回すと 2 つの階が同時に切り替わる。ローターはまだ作っていない。
 角度はワールドの +X から反時計回り(+Z から見て、+X が右)。
 """
 
@@ -20,7 +21,7 @@ HOLES = {17.0: (45.0, 225.0, 315.0), 34.0: (135.0, 225.0, 315.0)}  # 階の高�
 
 @part("pine_valve4")
 def parts():
-    """{名前: 形}: ケースと、枝管 5 本(1 階右上はまだない)。"""
+    """{名前: 形}: ケースと、枝管 6 本。"""
     import bore_cut
     import valve4_knuckle as V
     import valve_row as VR
@@ -29,10 +30,11 @@ def parts():
 
     x = VR.VALVES["valve4"]
     case = valve_case(openings={VR.Z_TOP - z: [(180.0 - a) % 360.0 for a in angles] for z, angles in HOLES.items()})
-    ks = bore_cut.cut([V.twisted_knuckle(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle(), V.knuckle_2f_right(), V.connect_knuckle(V.Z_F2)], x)
+    ks = bore_cut.cut([V.twisted_knuckle(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle(), V.knuckle_2f_right(), V.connect_knuckle(V.Z_F2),
+                      Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()], x)
     return {"valve4_case": Pos(x, 0, VR.Z_TOP) * Rot(0, 180, 0) * case,
             **dict(zip(("valve4_knuckle_F1_225_twisted", "valve4_knuckle_F2_225_twisted", "valve4_knuckle_F1_315_twisted_mirror",
-                       "valve4_knuckle_F2_315_45deg_plusx", "valve4_knuckle_F2_135_45deg"), ks))}
+                       "valve4_knuckle_F2_315_45deg_plusx", "valve4_knuckle_F2_135_45deg", "valve4_knuckle_F1_45_twisted"), ks))}
 
 
 @part("pine_valve1_upper_right")
@@ -48,13 +50,15 @@ def valve1_upper_right():
     return dict(zip(("valve1_tube_F1_45", "valve1_knuckle_F2_45_plusx"), ks))
 
 
-def bell_port():
-    """1番管への口(1 階右下)の、端面の中心と外向きの軸。1 階左下の枝管の端面を、第 4 の軸を通る YZ 平面で鏡映した値。"""
+def port(name):
+    """斜め上げの枝管(1 階の "F1_225"・"F1_315"・"F1_45")の、端面の中心と外向きの軸。"""
     import math
 
     import numpy as np
     import valve4_knuckle as V
+    from build123d import Pos
 
+    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()}[name]()
     ring = math.pi / 4 * (12.8**2 - 12.0**2)
-    f = max((f for f in V.mirrored_twisted_knuckle().faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: -f.normal_at().Y)
+    f = max((f for f in k.faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: f.normal_at().Z)
     return np.array(list(f.center())), np.array(list(f.normal_at()))

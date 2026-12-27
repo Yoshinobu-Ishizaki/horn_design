@@ -22,14 +22,15 @@ Z_V4, Z_V1 = 34.0, 17.0
 START = (87.5, -10.0)  # 第 4 の 2 階右下の枝管の端面(+X 向き)
 R_L, ST_L = 17.0, 3.0  # L 字の曲げ半径、枝管の側の直線
 X_A, X_B = START[0] + ST_L + R_L, 132.0  # 抜差の左右の脚の x
-Y_A, Y_B = START[1] - R_L - 5.0, -45.0  # 左右の脚の、つながる管の端の y(そこから −Y が抜差)
-Y_HEAD = -88.0  # 中管と頭の継ぎ目の y(奥まで差し込んだ位置)
-GAP, OUTER_INSERT, FERRULE_L, FERRULE_ON_BOW = 1.0, 4.0, 10, 4.0  # 抜差の組み方は m_slides と同じ
+Y_HEAD = -83.0  # 中管と頭の継ぎ目の y(奥まで差し込んだ位置)
+LEN_A, LEN_B = 20.0, 35.0  # 左右の中管の長さ。右を長く(2026-12-27 ユーザー指示。前は 55・42 で長すぎた。差 15 は主管・F 管の抜差と同じ)
+GAP = 1.0  # 中管の開いた端と管の端の間(p_slides.GAP と同じ)
+Y_A, Y_B = Y_HEAD + LEN_A + GAP, Y_HEAD + LEN_B + GAP  # 左右の脚の、つながる管の端の y(そこから −Y が抜差)
 ST_B, ST_V1 = 5.0, 5.0  # 135° の曲線の前後の直線
 D45 = math.sqrt(0.5)
 V1_PORT = (35.0 + 17.5 * D45, 17.5 * D45)  # 第 1 の 1 階右上の枝管の端面(外向きは (1, 1))
 LIMIT = 137.5 - 1.4 - 6.4  # ベルの内円の中心から管の芯までの上限
-LENGTH, RMIN = 134.0, 26.0  # 135° の曲線の長さ(平面図)と曲げ半径の下限
+LENGTH, RMIN = 135.0, 26.0  # 135° の曲線の長さ(平面図)と曲げ半径の下限
 
 
 def inputs():
@@ -69,22 +70,9 @@ def wires():
 
 def slide():
     """{名前: 形}: 抜差の中管・桂・外管・頭。"""
-    import numpy as np
-    from build123d import Location, Plane
-    from ferrule import ferrule
-    from inner_tube import inner_tube
-    from outer_tube import outer_tube
-    from ubows import u_bow
+    import p_slides
 
-    out, on_inner = {}, FERRULE_L - FERRULE_ON_BOW
-    for i, (x, y) in enumerate(((X_A, Y_A), (X_B, Y_B)), start=1):
-        ln = y - GAP - Y_HEAD
-        out[f"f_loop_inner_tube_{i}"] = Plane(origin=(x, Y_HEAD, Z_V4), z_dir=(0, 1, 0)) * inner_tube(ln)
-        out[f"f_loop_ferrule_{i}"] = Plane(origin=(x, Y_HEAD - FERRULE_ON_BOW, Z_V4), z_dir=(0, 1, 0)) * ferrule(FERRULE_L)
-        out[f"f_loop_outer_tube_{i}"] = Plane(origin=(x, Y_HEAD + on_inner, Z_V4), z_dir=(0, 1, 0)) * outer_tube(ln + GAP + OUTER_INSERT - on_inner)
-    w, d = np.array([1.0, 0.0, 0.0]), np.array([0.0, -1.0, 0.0])
-    out["f_loop_bow"] = Location(Plane(origin=((X_A + X_B) / 2, Y_HEAD, Z_V4), x_dir=tuple(w), z_dir=tuple(np.cross(w, d)))) * u_bow(X_B - X_A)[0]
-    return out
+    return p_slides.fit("f_loop", [(X_A, Y_HEAD, Z_V4), (X_B, Y_HEAD, Z_V4)], (0.0, -1.0, 0.0), (LEN_A, LEN_B))
 
 
 @part("pine_f_loop")
