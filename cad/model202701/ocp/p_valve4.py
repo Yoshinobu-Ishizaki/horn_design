@@ -51,14 +51,14 @@ def valve1_upper_right():
 
 
 def port(name):
-    """斜め上げの枝管(1 階の "F1_225"・"F1_315"・"F1_45")の、端面の中心と外向きの軸。"""
+    """斜め上げの枝管("F1_225"・"F1_315"・"F1_45"・"F2_225")の、端面の中心と外向きの軸。"""
     import math
 
     import numpy as np
     import valve4_knuckle as V
     from build123d import Pos
 
-    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()}[name]()
+    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F2_225": V.twisted_knuckle_2f, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right()}[name]()
     ring = math.pi / 4 * (12.8**2 - 12.0**2)
     f = max((f for f in k.faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: f.normal_at().Z)
     return np.array(list(f.center())), np.array(list(f.normal_at()))
