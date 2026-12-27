@@ -30,7 +30,7 @@ from __future__ import annotations
 import itertools
 import math
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from build123d import (
@@ -693,7 +693,23 @@ def make_seat(surface: Face, outline: Face | Wire, params: SeatParams) -> tuple[
     """マップ→厚み付け→検査を通しで行う。(ソリッド, 検査結果)を返す。"""
     frame = surface_frame(surface, params.point, params.x_dir)
     faces = map_outline(surface, outline, params)
-    solid = thicken_seat(faces, params, frame.z_dir)
+    return thicken_seat(faces, params, frame.z_dir), _check_seat(surface, outline, faces, params)
+
+
+def make_cutter(surface: Face, outline: Face | Wire, params: SeatParams) -> tuple[Solid, dict]:
+    """写した面を法線の両側へ thickness ずつ厚くした型。(ソリッド, 検査結果)を返す。
+
+    make_seat を outward=True と False で呼んで足した形と同じ。重いのは輪郭のマップ(ベルで約 22 秒)なので、1 回で済ませる。
+    """
+    normal = surface_frame(surface, params.point, params.x_dir).z_dir
+    faces = map_outline(surface, outline, params)
+    a, b = (thicken_seat(faces, replace(params, outward=o), normal) for o in (True, False))
+    a, b = (v[0] if isinstance(v, list) else v for v in (a, b))
+    return a + b, _check_seat(surface, outline, faces, params)
+
+
+def _check_seat(surface: Face, outline: Face | Wire, faces: ShapeList[Face], params: SeatParams) -> dict:
+    """make_seat・make_cutter の検査結果。"""
     report = check_mapping(outline, faces, params)
     # 張った面が元の曲面から浮いていないか(wrap の面は点列から張るので、曲面とのずれを測る)
     # position_at(u, v) は輪郭の外(面の定義域のはみ出し)の点も返すので、面の上にある点だけを使う。
@@ -717,7 +733,7 @@ def make_seat(surface: Face, outline: Face | Wire, params: SeatParams) -> tuple[
         msg = f"座の面が元の曲面から最大 {dev:.3f} mm 浮いている"
         report["warnings"].append(msg)
         warnings.warn(msg, stacklevel=2)
-    return solid, report
+    return report
 
 
 # ---------------------------------------------------------------- 検査
@@ -759,6 +775,7 @@ def check_mapping(outline: Face | Wire, faces: ShapeList[Face], params: SeatPara
 __all__ = [
     "SeatParams",
     "check_mapping",
+    "make_cutter",
     "make_seat",
     "map_outline",
     "outline_from_dxf",

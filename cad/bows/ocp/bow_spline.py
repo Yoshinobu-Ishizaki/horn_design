@@ -165,6 +165,18 @@ def reference_separation(cfg: Cfg):
 
 
 def solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None = None):
+    """解いた答え(各区間の長さと曲率)と、今の中心線の点。答えは git の solved/<名前>.json から読み、無い条件だけ解く(計算機による差をなくす)。"""
+    from pathlib import Path
+
+    from claude_cad.solved import solved
+
+    inputs = {"L0": cfg.L0.tolist(), "K0": cfg.K0.tolist(), "start": cfg.start.tolist(), "th0": cfg.th0, "w": w, "wshape": wshape, "gap": gap,
+              "bottom": [list(x) for x in BOTTOM_INIT.get(cfg.name, BOTTOM_INIT["b3bow"])] if cfg.bottom else None}
+    v = solved(Path(__file__).resolve().parent / "solved" / f"{cfg.name}.json", inputs, lambda: _solve_cached(cfg, w, wshape, gap).tolist())
+    return np.array(v), reference_points(cfg)
+
+
+def _solve_cached(cfg: Cfg, w, wshape, gap):
     """最適化の結果をディスク(output/cache/)に覚える。形(cfg)・w・wshape・gap が同じなら、最適化をやり直さない(15〜30 秒)。"""
     import hashlib
     from pathlib import Path
@@ -172,14 +184,14 @@ def solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None
     key = hashlib.sha1(repr((cfg.name, cfg.L0.tolist(), cfg.K0.tolist(), cfg.start.tolist(), cfg.th0, cfg.cap, w, wshape, gap, cfg.bottom, "v1") + (() if cfg.name == "b3bow" else (repr(BOTTOM_INIT.get(cfg.name)),))).encode()).hexdigest()[:16]
     f = Path(__file__).resolve().parents[3] / "output" / "cache" / f"bow_solve_{cfg.name}_{key}.npy"
     if f.exists():
-        return np.load(f), reference_points(cfg)
-    v, ref = _solve_bottom(cfg, w, wshape, gap) if cfg.bottom else _solve(cfg, w, wshape, gap)
+        return np.load(f)
+    v, _ = _solve_bottom(cfg, w, wshape, gap) if cfg.bottom else _solve(cfg, w, wshape, gap)
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
         np.save(f, v)
     except OSError:
         pass
-    return v, ref
+    return v
 
 
 def _solve(cfg: Cfg, w: float = W_DEFAULT, wshape: float = 0.3, gap: float | None = None):

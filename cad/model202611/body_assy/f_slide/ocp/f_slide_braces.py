@@ -227,7 +227,7 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
     from build123d import Location, Plane, Vertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    from claude_cad.surface_map import SeatParams, make_seat
+    from claude_cad.surface_map import SeatParams, make_cutter
 
     if isinstance(y, (tuple, list)):
         pl = Plane(origin=(y[1], 0, 0), z_dir=(1, 0, 0))
@@ -263,11 +263,7 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
     from build123d import Solid
 
     face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
-    cutter, rep_b = None, None
-    for outward in (True, False):
-        sol, rep_b = make_seat(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x"))
-        sol = sol if not isinstance(sol, list) else sol[0]
-        cutter = sol if cutter is None else cutter + sol
+    cutter, rep_b = make_cutter(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=CUT_T, mode="wrap", long_axis="x"))
     nq = face.normal_at(Vertex(*Q).center())
     sgn = 1.0 if (np.array(tuple(nq)) @ -n) > 0 else -1.0  # 面の法線が管の側(−n)を向くなら +
     shell = Solid.thicken(face, sgn * t)
@@ -559,7 +555,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     from build123d import Location, Plane, Solid, Vertex, Wire
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    from claude_cad.surface_map import SeatParams, make_seat
+    from claude_cad.surface_map import SeatParams, make_cutter
 
     if at is not None and at[0] == "normal_xy":  # ("normal_xy", 辺の番号, 角度): 芯の軸はベルの面の法線で、上から見て +X から角度
         C, T, Q = normal_xy_point(cl.edges()[at[1]], bell, at[2])
@@ -594,11 +590,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     circ, r_bell, merid = bell_circ_dir(face, Q)
     circ = circ - (circ @ n) * n
     circ /= np.linalg.norm(circ)
-    cutter, rep_b = None, None
-    for outward in (True, False):
-        sol, rep_b = make_seat(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(circ), thickness=CUT_T, mode="wrap", outward=outward, long_axis="x"))
-        sol = sol if not isinstance(sol, list) else sol[0]
-        cutter = sol if cutter is None else cutter + sol
+    cutter, rep_b = make_cutter(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(circ), thickness=CUT_T, mode="wrap", long_axis="x"))
     nq = np.array(tuple(face.normal_at(Vertex(*Q).center())))
     sgn = 1.0 if (nq @ -n) > 0 else -1.0  # 面の法線が管の側(−n)を向くなら +
     seat_b = Solid.thicken(face, sgn * t) & cutter
