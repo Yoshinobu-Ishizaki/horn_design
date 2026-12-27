@@ -38,7 +38,7 @@ def braces(shapes):
 
 
 def bow_bottoms(m):
-    """頭管 m(m_bb3bow・m_f3bow)の内側の U の底(接線が X 方向)A と、外側の曲線の一番近い点 B: (A, A の接線, B, B の接線)、ワールド。"""
+    """頭管 m(b3bow_slide・f3bow_slide)の内側の U の底(接線が X 方向)A と、外側の曲線の一番近い点 B: (A, A の接線, B, B の接線)、ワールド。"""
     import numpy as np
     from scipy.interpolate import CubicSpline
     from scipy.optimize import brentq, minimize_scalar
@@ -58,11 +58,11 @@ def bow_bottoms(m):
 def bow_braces():
     """{名前: 形}: 第 3 の頭管の中の支柱。内側の U の底に立てる。"""
     import f_slide_braces as FB
-    import m_bb3bow
-    import m_f3bow
+    import b3bow_slide
+    import f3bow_slide
 
     out = {}
-    for k, m in (("bb3", m_bb3bow), ("f3", m_f3bow)):
+    for k, m in (("bb3", b3bow_slide), ("f3", f3bow_slide)):
         a, ta, b, tb = bow_bottoms(m)
         out |= dict(FB.brace_between(f"brace_{k}_bow", a, ta, FB.BOW_R, b, tb, FB.BOW_R, FB.T_SEAT, a[0])[0])
     return out
