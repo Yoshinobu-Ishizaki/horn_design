@@ -10,8 +10,12 @@
 - 第 3 から第 4 への F 管・B♭ 管の戻り(p_returns)。
 - 第 4 から主管抜差への主管補助管(p_main_aux)と、吹込管(p_mouthpipe)。
 - 第 4 のローター(p_rotor4)。基本姿勢は B♭ 管。
+- 管の継ぎ目の桂(p_ferrules)。
+- 第 1〜3 のローターまわり・レバー(model_milano の m_levers をそのまま使う)と、第 4 レバー(p_lever4)。
+- ベルの補強板・支柱座・小指掛け、吹込管の補強管・補強板・支柱(p_fittings)、水抜き(p_water_key)。
+- 第 1〜3 抜差の支柱と引手環(model_milano の m_slide_fittings)、管どうし・管とベルの支柱(p_braces)。
 
-    uv run python cad/model202701/ocp/model202701.py
+    uv run python cad/model202701/ocp/model202701.py [--f]     # --f: 第 4 レバーを押し切った F 管の状態に
 """
 
 from __future__ import annotations
@@ -67,7 +71,8 @@ def bell():
     return {"bell03_bell_wall": BP.apply(info["bell"], np.array(bell_matrix()))}
 
 
-def build():
+def tubes(f=False):
+    """{名前: 形}: 植込・抜差・管とローター(桂・支柱・レバーなどを除く)。"""
     import p_branch1
     import p_f3_tube
     import p_f_loop
@@ -77,7 +82,23 @@ def build():
     import p_rotor4
     import p_slides
 
-    return valves() | slides() | bell() | p_branch1.branches() | p_f_loop.parts() | p_slides.slides() | p_f3_tube.parts() | p_returns.parts() | p_main_aux.parts() | p_mouthpipe.parts() | p_rotor4.parts()
+    return (valves() | slides() | bell() | p_branch1.branches() | p_f_loop.parts() | p_slides.slides() | p_f3_tube.parts() | p_returns.parts() | p_main_aux.parts() | p_mouthpipe.parts()
+            | p_rotor4.parts("F" if f else "Bb"))
+
+
+def build(f=False):
+    import m_levers
+    import m_slide_fittings
+    import p_braces
+    import p_ferrules
+    import p_fittings
+    import p_lever4
+    import p_water_key
+
+    out = tubes(f) | p_ferrules.parts() | m_levers.parts() | p_lever4.parts(1.0 if f else 0.0)
+    out |= m_slide_fittings.parts(out)
+    out |= p_fittings.parts(out) | p_braces.parts(out)  # 吹込管は、水抜きの孔をあける前の形で
+    return out | p_water_key.parts(out)
 
 
 def main():
@@ -85,7 +106,7 @@ def main():
 
     from claude_cad.viewer import show
 
-    items = build()
+    items = build("--f" in sys.argv)
     show(*items.values(), names=list(items), reset_camera=Camera.KEEP)
 
 
