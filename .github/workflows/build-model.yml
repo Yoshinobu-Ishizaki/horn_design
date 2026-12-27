@@ -1,5 +1,6 @@
-# main へ入れる前に、まっさらな環境でモデルが作れるかを確かめる(2026-12-27 ユーザー指示)。
-# キャッシュ(output/)は持ち越さず、毎回はじめから組み立てる。手元にしか無いファイルへの依存があれば、ここで失敗する。
+# PR ではテストとコードの書き方の検査だけをする。モデルの組み立ては、頼まれたときだけ手動で動かす(2026-12-27 ユーザー指示。それまでは PR のたびに model_milano を組み立てていた)。
+#   gh workflow run build-model.yml        # テストに加えて、model_milano をまっさらな環境ではじめから組み立て、基準の形と比べる
+# 回転アニメーションを描くのは render-turntable.yml(手動、モデルを選べる)。
 name: build model
 
 on:
@@ -42,6 +43,7 @@ jobs:
       - run: uv run pytest -q
 
   model_milano:
+    if: ${{ github.event_name == 'workflow_dispatch' }}  # 手動のときだけ
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
