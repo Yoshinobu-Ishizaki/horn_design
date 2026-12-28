@@ -95,6 +95,7 @@ def f4_bell_brace():
   離れている組は飛ばす。
 - 部品の組の干渉をまとめて調べるときは `claude_cad.clash`(bbox → 芯線のカプセル・三角形分割で下限 → 近い組だけ正確に。
   結果は形の SHA-1 で覚える)。
+- 2 回目からは `python -m claude_cad.clash_diff <モデル名>`: 前回の形と結果(`output/clash_base/`)と比べ、変わった部品を含む組だけを調べて、基準を置き換える。
 - 点群の平面の法線を `np.linalg.svd(P - c)` で取るときは **`full_matrices=False`**(既定の True は N×N の行列まで作る。
   model_horner の吹込管で、点数千の svd が 1 回の表示で計 100 秒かかっていた。2026-12-21)。
 - 表示のたびに何十回も呼ばれる置き方の行列など(`bell_matrix`)は `memo_value` で覚える(lru_cache だと依存が外側のキャッシュに伝わらない)。
