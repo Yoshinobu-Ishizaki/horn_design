@@ -19,7 +19,7 @@ PLANE_B = 75.6983 - PLANE_A * SHIFT_Y  # z = PLANE_A·y + PLANE_B
 DOWN = 15.0  # 中管を平面に沿って −Y へ下げる量
 MAIN1_Y = -29.853 + SHIFT_Y - DOWN  # 主管の中管 1 の芯。−29.853 は model202611 の main_slide の worklog #9
 PITCHES = (40.0, 24.0, 65.0)  # 主管の頭、主管 2 と F 管 1 の間、F 管の頭
-HEAD_X = {"main_slide": 121.297, "f_slide": 50.0}  # 中管の頭側の端
+HEAD_X = {"main_slide": 121.297, "f_slide": 39.38}  # 中管の頭側の端。F 管抜差は、頭の U 字の頂点(芯の x 78.41)と F 管の戻りの U 字の頂点(−68.41)が、ベル内円の中心 x 5 について対称になる位置(2026-12-29 ユーザー指示。前は 50。戻りの U 字は全長を保つので同じだけ動く)
 LENGTHS = {"main_slide": (39.0, 54.0), "f_slide": (50.0, 65.0)}  # 中管 1・2 の長さ
 GAP = 1.0
 OUTER_INSERT, FERRULE_L, FERRULE_ON_BOW = 4.0, 10, 4.0

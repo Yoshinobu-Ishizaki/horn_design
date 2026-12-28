@@ -111,7 +111,7 @@ def f_return():
     n = p_slides
     slide = sum(n.LENGTHS["f_slide"]) + 2 * n.GAP + u_bow(n.PITCHES[2], with_solid=False)[1]["curve_len"] + 2 * LEG
     want = F_MINUS_BB + bb_return()["length"] + PORTS - p_f_loop.length() - p_f3_tube.wire().length - slide
-    return _f_return(brentq(lambda v: _f_return(v)["length"] - want, 100.0, 220.0, xtol=1e-4))
+    return _f_return(brentq(lambda v: _f_return(v)["length"] - want, 110.0, 220.0, xtol=1e-4))  # 下限は U 字の直線が 0 になる長さ(約 108.7)より長く
 
 
 # 枝管とローターの中の長さの差(B♭ − F)。中心から端面まで: 45° の枝管 21.642、斜め上げの枝管 21.642 + 抜く量、まっすぐな管 17.5
