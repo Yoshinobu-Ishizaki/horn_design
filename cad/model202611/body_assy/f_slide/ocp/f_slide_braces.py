@@ -512,6 +512,18 @@ def perp_gap_point(e, bell, tube_r, gap):
     return at(s)[:3]
 
 
+def point_at_y(e, y):
+    """辺 e が、始まりから進んで初めて平面 y と交わる点と、そこでの接線。(C, T)"""
+    from scipy.optimize import brentq
+
+    ts = np.linspace(0.0, 1.0, 401)
+    d = np.array([(e @ s).Y - y for s in ts])
+    i = int(np.flatnonzero(d[:-1] * d[1:] <= 0)[0])
+    s = brentq(lambda s: (e @ s).Y - y, ts[i], ts[i + 1], xtol=1e-12)
+    T = np.array(tuple(e % s))
+    return np.array(tuple(e @ s)), T / np.linalg.norm(T)
+
+
 def foot_on_bell(C, bell):
     """C からベルの壁への垂線の足。"""
     from build123d import Vertex
@@ -558,6 +570,9 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
 
     if at is not None and at[0] == "normal_xy":  # ("normal_xy", 辺の番号, 角度): 芯の軸はベルの面の法線で、上から見て +X から角度
         C, T, Q = normal_xy_point(cl.edges()[at[1]], bell, at[2])
+    elif at is not None and at[0] == "normal_y":  # ("normal_y", 辺の番号, y): 芯線が平面 y と交わる点から、ベルへの垂線(2026-12-28、model202701)
+        C, T = point_at_y(cl.edges()[at[1]], at[2])
+        Q = foot_on_bell(C, bell)
     elif at is not None:  # ("gap" | "normal", 辺の番号, 間): 芯線の上で、接線に直交する平面の中のベルまでの間が指定の値になる点
         C, T, Q = perp_gap_point(cl.edges()[at[1]], bell, tube_r, at[2])
         if at[0] == "normal":  # 芯の軸はベルの面の法線: C からベルの壁への垂線の足を Q に(2026-12-12)
@@ -575,7 +590,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
         T = np.array(tuple(e % s0))
         T /= np.linalg.norm(T)
     n = (Q - C) / np.linalg.norm(Q - C)
-    normal = at is not None and at[0] in ("normal", "normal_xy")
+    normal = at is not None and at[0] in ("normal", "normal_xy", "normal_y")
     cT = float(n @ T)
     nx = n - cT * T
     sp = float(np.linalg.norm(nx))  # 芯の軸と管の軸のなす角の sin(直交なら 1)
@@ -587,6 +602,8 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     # ベルの側(back_to_back と同じ作り方。長手はベルの周方向)
     face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
     circ, r_bell, merid = bell_circ_dir(face, Q)
+    if at is not None and at[0] == "normal_y":  # 長手は管の接線に直角(背合わせの座と同じ)。周方向だと wrap の断面がベルの離れた所にもかかって、形にならない所があった
+        circ = np.cross(T, n)
     circ = circ - (circ @ n) * n
     circ /= np.linalg.norm(circ)
     cutter, rep_b = make_cutter(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(circ), thickness=CUT_T, mode="wrap", long_axis="x"))
