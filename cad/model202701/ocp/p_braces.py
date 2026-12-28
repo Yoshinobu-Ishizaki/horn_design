@@ -30,7 +30,8 @@ for _p in ("cad/braces/ocp", "cad/tubes/ocp"):
 R_OUTER, R_TUBE = 6.8, 6.4  # 外管(管の部分)・管の外半径
 MOUTHPIPE_F_X, F_RETURN_X, BB_BRANCH_X = 8.0, 25.0, 5.0
 F_LOOP_Y = 2.0  # ユーザーが図で指した所
-BELL_Y = -50.0  # 左右の F 管とベルの支柱。ベルの内側の円の中心の高さ
+F3_BELL_Y = 2.0  # 第 3 の側の F 管とベルの支柱。F_LOOP_Y とそろえる(2026-12-28 ユーザー指示。前は −50)
+F_RETURN_BELL_Y = -50.0  # F 管の戻りとベルの支柱。ベルの内側の円の中心の高さ
 MP_BELL_X = -12.2
 MP_SEAT_LEN = 12.0  # 吹込管側の座の長さ。補強板の縁をよける(model_milano と同じ)
 
@@ -141,8 +142,8 @@ def tubes_bell(bell):
     import p_returns as R
 
     out = {}
-    for n, w in (("brace_f3_bell", F.wire()), ("brace_f_return_bell", R.R.wire(R.f_return(), R.TAIL_F))):
-        out |= dict(FB.back_to_back(n, w, R_TUBE, bell, BELL_Y)[0])
+    for n, w, y in (("brace_f3_bell", F.wire(), F3_BELL_Y), ("brace_f_return_bell", R.R.wire(R.f_return(), R.TAIL_F), F_RETURN_BELL_Y)):
+        out |= dict(FB.back_to_back(n, w, R_TUBE, bell, y)[0])
     return out
 
 
