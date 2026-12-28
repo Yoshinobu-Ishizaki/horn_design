@@ -22,7 +22,6 @@ if str(ROOT / "cad/valves/ocp") not in sys.path:
 from shape_cache import part  # noqa: E402
 
 ENTRY_TILT = 20.0
-BB_ANGLE = 20.0  # B♭ 管の戻りの U 字: 臼の所。背中の真ん中(U 字の頂点)から −Y の側へ、U 字の平面の中の角度
 PARAMS = {"lever_len": 40.0, "lever_tube_dx": 12.0, "cork_t": 4.0}
 EXPORT = ROOT / "cad/model_milano/tools/water_key_export.py"
 SOURCES = (EXPORT, ROOT / "cad/model_a103/mouthpipe_assy/ocp/mouthpipe_assy.py")  # 別のプロセスで動くので、中身を鍵にする
@@ -53,19 +52,31 @@ def mouthpipe_key(tube, sources):  # noqa: ARG001  (sources はキャッシュ�
     return out
 
 
+def gravity():
+    """構えたときの真下(ベルの側)の向き。楽器の面(XY)の中で、細端の直線がマウスピースへ向かって ENTRY_TILT 上がる(model202611 の a103_export.gravity と同じ)。"""
+    import numpy as np
+    import p_mouthpipe as MM
+
+    t = MM.wire().tangent_at(1.0)
+    phi, a = np.arctan2(t.Y, t.X), np.arccos(-np.sin(np.radians(ENTRY_TILT)) / np.hypot(t.X, t.Y))
+    return min((np.array([np.cos(q), np.sin(q), 0.0]) for q in (phi + a, phi - a)), key=lambda g: g[1])
+
+
 @part("pine_water_key_bb")
-def bb_key(tube, sources, angle):  # noqa: ARG001
+def bb_key(tube, sources):  # noqa: ARG001
     """B♭ 管の戻りの U 字の水抜き。"""
     import numpy as np
     import p_returns as R
 
     w = R.R.wire(R.bb_return())  # 第 3 の側から(レバーは始まりの側へ出る)
     v = np.array([0.0, R.BB_Y - R.V3_BB[1], R.BB_Z - R.V3_BB[2]])  # U 字の平面の中で、2 本の直線に直角(第 3 の側 → 第 4 の側)
-    q = np.radians(angle)
-    d = np.cos(q) * np.array([-1.0, 0.0, 0.0]) + np.sin(q) * v / np.linalg.norm(v)
+    e, v = np.array([-1.0, 0.0, 0.0]), v / np.linalg.norm(v)  # e: 背中の真ん中の向き
+    g = gravity()
+    d = (g @ e) * e + (g @ v) * v  # 真下を U 字の平面に写した向き
+    d /= np.linalg.norm(d)
     us = np.linspace(0, 1, 8001)
     s = float(us[int(np.argmax([np.array(tuple(w.position_at(u))) @ d for u in us]))] * w.length)  # 外側の向きが d になる所
-    print("bb water key: 臼の所", np.round(tuple(w.position_at(s / w.length)), 2), "向き", np.round(d, 3), flush=True)
+    print("bb water key: 臼の所", np.round(tuple(w.position_at(s / w.length)), 2), "向き", np.round(d, 3), "背中の真ん中から", round(float(np.degrees(np.arctan2(d @ v, d @ e))), 1), "度、真下から", round(float(np.degrees(np.arccos(d @ g))), 1), "度", flush=True)
     out = export(w, tube, {"key_s": s, "inner": tuple(float(c) for c in -d), "od": R.R.BORE + 2 * R.R.WALL})
     return {"bb_return_tube" if k == "wall" else f"bb_return_{k}": v for k, v in out.items()}
 
@@ -73,4 +84,4 @@ def bb_key(tube, sources, angle):  # noqa: ARG001
 def parts(shapes):
     """{名前: 形}: 水抜きの部品と、孔をあけた管(吹込管 mouthpipe_wall、B♭ 管の戻り bb_return_tube)。"""
     src = [hashlib.sha1(p.read_bytes()).hexdigest() for p in SOURCES]
-    return mouthpipe_key(shapes["mouthpipe_wall"], src) | bb_key(shapes["bb_return_tube"], src, BB_ANGLE)
+    return mouthpipe_key(shapes["mouthpipe_wall"], src) | bb_key(shapes["bb_return_tube"], src)
