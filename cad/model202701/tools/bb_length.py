@@ -22,6 +22,7 @@ import p_main_aux  # noqa: E402
 import p_mouthpipe  # noqa: E402
 import p_returns  # noqa: E402
 import p_slides as S  # noqa: E402
+import p_valve4  # noqa: E402
 import ubows  # noqa: E402
 import valve4_knuckle as V4K  # noqa: E402
 from make_centerline import build_wire  # noqa: E402
@@ -37,10 +38,10 @@ def through(a, b):
 def parts():
     """[(名前, 長さ)]: 吹込管を除く。"""
     k = KN.D1 + KN.L2  # 45° の枝管の中心 → 端面
-    kt, kt2 = k + V4K.PULL_OUT, k + V4K.PULL_OUT_2F  # 第 4 の斜め上げの枝管(1 階、2 階左下)
+    kt2 = k + V4K.PULL_OUT_2F  # 第 4 の 2 階左下の、斜め上げの枝管
     n1, n2 = S.LENGTHS["main_slide"]
     bow = ubows.u_bow(S.PITCHES[0], with_solid=False)[1]["curve_len"] + 2 * ubows.LEG
-    return [("ベル", build_wire().length), ("1番管・2番管", p_branch1.wire().length), ("第 4 の 1 階(右下 → 左下)", through(kt, kt)), ("B♭ 管の戻り", p_returns.bb_return()["length"]),
+    return [("ベル", build_wire().length), ("1番管・2番管", p_branch1.wire().length), ("第 4 の 1 階(右下 → 左下)", through(k + p_valve4.PULL, k + p_valve4.PULL)), ("B♭ 管の戻り", p_returns.bb_return()["length"]),
             ("第 3 → 第 2 → 第 1", 3 * through(k, k)), ("第 4 の 2 階(左上 → 左下)", through(k, kt2)), ("主管補助管", p_main_aux.wire().length),
             ("主管抜差(隙間 + 中管 1 + 頭 + 中管 2 + 隙間)", 2 * S.GAP + n1 + bow + n2), ("マウスピースの飛び出し", MOUTHPIECE_OUT)]
 

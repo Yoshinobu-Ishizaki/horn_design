@@ -5,7 +5,8 @@
 - 左の脚の x は L 字の曲げ半径 R_L で決まり、右の脚はそこから PITCH。
 - 135° の曲げは、平面図で 1 つの円弧に近い形(第 1 の側 R1 から抜差の側 R2 へ少しずつ緩くなる)。R1・R2 と長さは、両端の位置と向きに合わせて解く。
   頂点の y は第 3 の側の F 管 3(p_f3_tube)とそろえる(2026-12-27 ユーザー指示)。前は R 46.5 で 7 高かった。抜差を 5 下げて曲げの場所を作った。
-- Z は、第 1 の枝管を出てすぐ、ほぼ一定の傾きで上げる(2026-12-27 ユーザー指示。前は初めの 7 割で下げきっていて、第 1 の側が長く同じ高さだった)。
+- Z は、第 1 の手前の FLAT を除いて、曲げが 1 つの平面に収まる高さにする(2026-12-29 ユーザー指示)。平面は抜差の右の脚の軸を含み、第 1 の側へ下がる。
+  両端が水平なので全体は平面にできず、第 1 の手前だけで水平に戻す。前は道のりに対してほぼ一定の傾きで、平面から最大 0.70 ずれていた。
 """
 
 from __future__ import annotations
@@ -23,12 +24,14 @@ PITCH = 32.0  # U 字のピッチ(2026-12-27 ユーザー指示。前は 24.5)
 X_A = START[0] + ST_L + R_L  # 抜差の左右の脚の x
 X_B = X_A + PITCH
 Y_HEAD = -62.0  # 中管と頭の継ぎ目の y(奥まで差し込んだ位置)
-LEN_A, LEN_B = 26.0, 30.0  # 左右の中管の長さ。外管に入る長さはこれより 6 短い(桂の分)ので 20・24。最低 20 入れる(2026-12-27 ユーザー指示)。右を長くする。前は 55・42 → 20・35(長すぎ)→ 12・22(短すぎ)
 GAP = 1.0  # 中管の開いた端と管の端の間(p_slides.GAP と同じ)
+ST_A = 5.0  # f_loop_tube_v4 の、L 字のあとの直線(2026-12-29 ユーザー指示。前は 10)
+LEN_A = START[1] - R_L - ST_A - GAP - Y_HEAD  # 左の中管の長さ(31)。直線を ST_A まで詰めた分だけ長くする(2026-12-29 ユーザー指示。前は 26)
+LEN_B = 32.0  # 右の中管の長さ(2026-12-29 ユーザー指示で少し長く。前は 30)。外管に入る長さはどちらもこれより 6 短い(桂の分)ので 25・26。最低 20 入れる(2026-12-27 ユーザー指示)。前は 55・42 → 20・35(長すぎ)→ 12・22(短すぎ)
 Y_A, Y_B = Y_HEAD + LEN_A + GAP, Y_HEAD + LEN_B + GAP  # 左右の脚の、つながる管の端の y(そこから −Y が抜差)
-ST_B, ST_V1 = 3.0, 2.0  # 135° の曲げの前後の直線
+ST_B, ST_V1 = 5.0, 2.0  # 135° の曲げの前後の直線。抜差の側は 3 → 5(2026-12-29 ユーザー指示)
 EASE = (9.0, 30.0, 14.0)  # 曲率が変わる長さ: 第 1 の側の直線 → R1 → R2 → 抜差の側の直線
-EASE_Z = (26.0, 60.0)  # Z の傾きが変わる長さ: 第 1 の側、抜差の側。抜差の側は 20 だと横から折れて見えた(2026-12-27 ユーザー指摘)
+FLAT = 28.0  # 第 1 の枝管の端面から、平面を離れて水平に戻るまでの道のり(ST_V1 を含む)
 D45 = math.sqrt(0.5)
 V1_PORT = (35.0 + 17.5 * D45, 17.5 * D45)  # 第 1 の 1 階右上の枝管の端面(外向きは (1, 1))
 
@@ -60,14 +63,17 @@ def curve():
         raise ValueError(f"F 管のループ: 条件を満たす形がない(残り {sol.cost:.2g})")
     s, xy, _ = shape(sol.x)
     xy = xy[::-1]
+    v, run = s[-1] - s, FLAT - ST_V1  # v: 第 1 の枝管の端面からの道のり
+    x_f, dx, ddx = (float(np.interp(FLAT, v[::-1], q[::-1])) for q in (xy[:, 0], -np.gradient(xy[:, 0], s), np.gradient(np.gradient(xy[:, 0], s), s)))
+    k = (Z_V4 - Z_V1) / (X_B - x_f + dx * run / 2)  # 平面の傾き dz/dx。水平に戻す所は、傾きがなだらかに 0 になる高さの分
+    h = Z_V4 - k * (X_B - x_f) - Z_V1  # 平面を離れる所の、第 1 の枝管からの高さ
+    a = np.linalg.solve([[1, 1, 1], [3, 4, 5], [6, 12, 20]], [h, k * dx * run, k * ddx * run**2])  # 5 次式: 枝管の側で高さ・傾き・傾きの変化が 0、平面の側でどれも平面と同じ
+    q = np.clip((v - ST_V1) / run, 0, 1)
+    zs = np.where(v >= FLAT, Z_V4 - k * (X_B - xy[:, 0]), Z_V1 + a[0] * q**3 + a[1] * q**4 + a[2] * q**5)
     u = np.linspace(0, s[-1], 45)
-    v = np.linspace(0, s[-1], 2001)
-    w = np.minimum(np.clip(v / EASE_Z[1], 0, 1), np.clip((s[-1] - v) / EASE_Z[0], 0, 1))  # v は抜差の側から測る。両端で傾きが 0 から一定の値へなだらかに変わる
-    w = w * w * (3 - 2 * w)
-    f = np.r_[0, np.cumsum((w[1:] + w[:-1]) / 2)]
-    z = Z_V4 + (Z_V1 - Z_V4) * np.interp(u, v, f / f[-1])
+    z = np.interp(u, s, zs)
     pts = np.c_[np.interp(u, s, xy[:, 0]), np.interp(u, s, xy[:, 1]), z]
-    return {"points": [tuple(float(c) for c in q) for q in pts], "r": [float(c) for c in sol.x[:2]], "top_y": float(xy[:, 1].max()), "slope_deg": math.degrees(math.atan((Z_V4 - Z_V1) / (f[-1] * v[1])))}
+    return {"points": [tuple(float(c) for c in q) for q in pts], "r": [float(c) for c in sol.x[:2]], "top_y": float(xy[:, 1].max()), "slope_deg": math.degrees(math.atan(np.abs(np.gradient(zs, s)).max())), "plane_deg": math.degrees(math.atan(k))}
 
 
 def wires():

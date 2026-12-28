@@ -1,7 +1,7 @@
 """Pine の吹込管。芯線は 1 つの平面の中(主管抜差の中管 2 の軸と入口の点を含む面)。
 
 - 入口は、ベルに対して Dahlia と同じ位置(ベルと同じく +Y へ 10)。主管抜差も同じだけ動かしてあるので、平面とベルの位置関係も Dahlia と同じ。
-- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は、中管 2 の軸の上の長い直線 THICK_STRAIGHT まで 1 方向に曲がる(m_route.loop)。
+- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は、中管 2 の軸の上の直線 THICK_STRAIGHT まで 1 方向に曲がる(m_route.loop)。
 - 長さ LENGTH は、B♭ 管の全長が目標になる値(tools/bb_length.py の「吹込管の目標」)。まわりの部品・ベルとの隙間は計算しない。寸法は仮。
 解いた結果は solved/mouthpipe.json。主管・ベル・定数を変えたら `uv run python cad/model202701/ocp/p_mouthpipe.py` で解き直す(古いままだとエラーで止まる)。
 """
@@ -27,8 +27,8 @@ sys.path += [str(p) for p in model_paths.dirs() if str(p) not in sys.path]
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142 + 0.35)  # Dahlia の入口 + ベルの移動。Z は、沿う所を延ばしてもベルとの隙間を 1.4 ほどにするため 0.35 上げた
 OFFSET, FOLLOW_X = 6.0, -20.0  # OFFSET は Dahlia の OFFSET_OUT。ベルの内円に沿うのは x = FOLLOW_X まで(2026-12-27 ユーザー指示「上はもっとベルに沿って」。前は Dahlia と同じ 17.5)
-LENGTH = 564.944
-THICK_STRAIGHT = 90.0  # 中管 2 の側の直線。前は 100。手前の曲げを右へ寄せた(2026-12-27 ユーザー指示)
+LENGTH = 575.966  # B♭ 管の戻りの U 字を詰めた分だけ長くした(2026-12-29 ユーザー指示。前は 564.944)
+THICK_STRAIGHT = 44.3  # 中管 2 の側の直線。model_k と同じ x 22 から、大きな 1 つの曲げにする(2026-12-29 ユーザー指示。前は 90)
 LEFT_X = -120.0  # 芯線の左端の x の限度
 RMIN = 30.0
 

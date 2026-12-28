@@ -1,7 +1,7 @@
 """Pine の第 4 植込のケースと枝管。軸の位置と大きさは Dahlia と同じで、口の使い方が違う(2026-12-27 ユーザー指示)。
 
 - 吹込管からの経路は 2 階左下(225°)に入り、1番管への経路は 1 階右下(315°)から出る(Dahlia は 1 階左下に入り、2 階右下から出る)。
-- 左下の枝管 2 本(1 階・2 階)は Dahlia と同じ、斜め上げの枝管。右下 1 階の枝管は、Dahlia の 2 階右下と同じ形・向き(1 階左下の鏡像)を 1 階に下ろしたもの。
+- 左下 2 階の枝管は Dahlia と同じ、斜め上げの枝管。左下 1 階は、軸が B♭ 管の戻りの直線と交わる仰角にする(back_knuckle。2026-12-29。前は Dahlia と同じ 29.5°)。右下 1 階の枝管は、軸がベルの平面と 1番管の直線の y(p_branch1.LINE_Y)で交わる仰角にする(out_knuckle。2026-12-29。前は 1 階左下の鏡像で 29.5°)。
 - ローターの通路は隣り合う口(90°)をつなぐので、どちらの状態でも使う口が真ん中に来るよう、口は 2 階が 135°・225°・315°、1 階が 45°・225°・315° になる
   (Dahlia と 1 階・2 階が入れ替わる)。
 - F 管: 2 階左下 → 2 階右下(+X 向き)→ F 管のループ(p_f_loop)、戻りは 1 階右上(+X 向きで斜め上げ)→ 1 階右下。
@@ -17,7 +17,35 @@ import model202701  # noqa: F401  (import のパスを足す)
 from shape_cache import part
 
 F_IN = (56.0, 2.1)  # 1 階右上(F 管の戻り)の枝管の折れ角 θ と、孔軸に沿って抜く量。仰角 37.7°(2026-12-27 ユーザー指示で増やした。前は θ 52・√2 で 29.5°)。抜く量は、曲げの内側がケースに触れない限界 約 1.8 に 0.3 の余裕
+PULL = 1.95  # 1 階右下(1番管へ)・左下(B♭ 管の戻り)の枝管を孔軸に沿って抜く量。折れ角 約 54° の 2 階左下(valve4_knuckle.PULL_OUT_2F)と同じ
 HOLES = {17.0: (45.0, 225.0, 315.0), 34.0: (135.0, 225.0, 315.0)}  # 階の高さ z → 孔の角度
+
+
+def aimed_knuckle(y, z):
+    """1 階左下の枝管。出口の軸の XY 投影は −Y、仰角は、軸が (y, z) を通る値。"""
+    import math
+
+    import valve4_knuckle as V
+    from knuckle import D1
+
+    s = (PULL + D1) / math.sqrt(2)  # 折れ点は、第 4 の中心から (−s, −s)
+    return V.twisted_knuckle(*V.solve_for_tilt(math.degrees(math.atan2(z - V.Z_F1, -y - s))), PULL, V.Z_F1)
+
+
+def out_knuckle():
+    """1 階右下(1番管へ)の枝管。軸がベルの平面と y = p_branch1.LINE_Y で交わる(1番管の直線をベルの平面から外さないため)。"""
+    import p_branch1
+    import valve4_knuckle as V
+    from build123d import Plane
+
+    return aimed_knuckle(p_branch1.LINE_Y, p_branch1.plane_z(p_branch1.LINE_Y)).mirror(Plane.YZ.offset(V.X_VALVE4))
+
+
+def back_knuckle():
+    """1 階左下(B♭ 管の戻り)の枝管。軸が戻りの直線と交わる(L 字を平面の中の曲げにするため)。"""
+    import p_returns
+
+    return aimed_knuckle(p_returns.BB_Y, p_returns.BB_Z)
 
 
 @part("pine_valve4")
@@ -31,7 +59,7 @@ def parts():
 
     x = VR.VALVES["valve4"]
     case = valve_case(openings={VR.Z_TOP - z: [(180.0 - a) % 360.0 for a in angles] for z, angles in HOLES.items()})
-    ks = bore_cut.cut([V.twisted_knuckle(), V.twisted_knuckle_2f(), V.mirrored_twisted_knuckle(), V.knuckle_2f_right(), V.connect_knuckle(V.Z_F2),
+    ks = bore_cut.cut([back_knuckle(), V.twisted_knuckle_2f(), out_knuckle(), V.knuckle_2f_right(), V.connect_knuckle(V.Z_F2),
                       Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right(*F_IN)], x)
     return {"valve4_case": Pos(x, 0, VR.Z_TOP) * Rot(0, 180, 0) * case,
             **dict(zip(("valve4_knuckle_F1_225_twisted", "valve4_knuckle_F2_225_twisted", "valve4_knuckle_F1_315_twisted_mirror",
@@ -59,7 +87,7 @@ def port(name):
     import valve4_knuckle as V
     from build123d import Pos
 
-    k = {"F1_225": V.twisted_knuckle, "F1_315": V.mirrored_twisted_knuckle, "F2_225": V.twisted_knuckle_2f, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right(*F_IN)}[name]()
+    k = {"F1_225": back_knuckle, "F1_315": out_knuckle, "F2_225": V.twisted_knuckle_2f, "F1_45": lambda: Pos(0, 0, V.Z_F1 - V.Z_F2) * V.twisted_knuckle_2f_upper_right(*F_IN)}[name]()
     ring = math.pi / 4 * (12.8**2 - 12.0**2)
     f = max((f for f in k.faces() if f.geom_type.name == "PLANE" and abs(f.area - ring) < 0.5), key=lambda f: f.normal_at().Z)
     return np.array(list(f.center())), np.array(list(f.normal_at()))

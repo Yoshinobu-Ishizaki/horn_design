@@ -132,7 +132,7 @@ def lever():
 
 @part("pine_lever4_holder")
 def holder():
-    """{名前: 形}: ホルダ(板と U 型)、スペーサ 2 つ、軸のナット。寸法は第 1〜3 のホルダと同じ(板の厚さ 3、幅 8、先の丸み R4、軸の孔 φ3、軸から底の面まで 8)。"""
+    """{名前: 形}: ホルダ(板と U 型)、スペーサ 2 つ、軸のナット(+Z 側の面。2026-12-29 ユーザー指示。前は −Z 側)。寸法は第 1〜3 のホルダと同じ(板の厚さ 3、幅 8、先の丸み R4、軸の孔 φ3、軸から底の面まで 8)。"""
     from build123d import Align, Box, Cylinder, Pos
 
     LH = _lh()
@@ -148,7 +148,7 @@ def holder():
         s -= Pos(q[0], q[1], zb) * Cylinder(LH.MOUNT_D / 2, 10, align=mid)
     s -= Pos(x, y, 0) * Cylinder(LH.HOLE_D / 2, 200, align=mid)
     ring = Cylinder(SPACER_D / 2, SPACER_T, align=mid) - Cylinder(LH.MOUNT_D / 2, SPACER_T, align=mid)
-    return {"lever4_holder": s.solids()[0] if len(s.solids()) == 1 else s, "lever4_nut": Pos(x, y, z0 - t - ML.NUT_L) * ML.nut(),
+    return {"lever4_holder": s.solids()[0] if len(s.solids()) == 1 else s, "lever4_nut": Pos(x, y, z1 + t) * ML.nut(),
             **{f"lever4_holder_spacer_{i}": Pos(q[0], q[1], zb) * ring for i, q in enumerate(ps, 1)}}
 
 

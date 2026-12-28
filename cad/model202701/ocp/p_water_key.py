@@ -68,7 +68,7 @@ def bb_key(tube, sources):  # noqa: ARG001
     import numpy as np
     import p_returns as R
 
-    w = R.R.wire(R.bb_return())  # 第 3 の側から(レバーは始まりの側へ出る)
+    w = R.bb_wire()  # 第 3 の側から(レバーは始まりの側へ出る)
     v = np.array([0.0, R.BB_Y - R.V3_BB[1], R.BB_Z - R.V3_BB[2]])  # U 字の平面の中で、2 本の直線に直角(第 3 の側 → 第 4 の側)
     e, v = np.array([-1.0, 0.0, 0.0]), v / np.linalg.norm(v)  # e: 背中の真ん中の向き
     g = gravity()

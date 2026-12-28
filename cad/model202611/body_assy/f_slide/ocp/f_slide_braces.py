@@ -553,6 +553,18 @@ def normal_xy_point(e, bell, target):
     return at(s)[:3]
 
 
+def local_patch(face, Q, size=60.0):
+    """面 face の、点 Q を中心とする立方体(1 辺 size)の中の部分のうち、Q を含む 1 枚。ベルの面全体のままだと、座の断面の平面で切った線が
+    離れた所まで続いて、正しくたどれない所があった(model202701 の brace_f_loop_bell、y −48。2026-12-29)。"""
+    from build123d import Box, Pos
+
+    q = tuple(map(float, Q))
+    fs = [f for f in (face & (Pos(*q) * Box(size, size, size))).faces() if f.is_inside(q, 1e-3)]
+    if not fs:
+        raise ValueError(f"local_patch: 点 {q} を含む面がない")
+    return fs[0]
+
+
 def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     """管(芯線 cl の U、外半径 tube_r)とベルの間の、芯のある支柱(2026-12-12)。([(名前, 形)] 3 つ, 情報)。
     最近接位置: U の芯線とベルの壁の最短距離の 2 点 C(芯線)・Q(ベルの外面)。芯の軸 n = (Q − C)/|Q − C| は C での芯線の接線 T に
@@ -604,6 +616,7 @@ def tube_bell_brace(name, cl, tube_r, bell, t=T_SEAT, edges="u_min_x", at=None):
     circ, r_bell, merid = bell_circ_dir(face, Q)
     if at is not None and at[0] == "normal_y":  # 長手は管の接線に直角(背合わせの座と同じ)。周方向だと wrap の断面がベルの離れた所にもかかって、形にならない所があった
         circ = np.cross(T, n)
+        face = local_patch(face, Q)
     circ = circ - (circ @ n) * n
     circ /= np.linalg.norm(circ)
     cutter, rep_b = make_cutter(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(circ), thickness=CUT_T, mode="wrap", long_axis="x"))

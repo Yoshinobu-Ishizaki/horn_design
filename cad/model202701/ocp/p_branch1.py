@@ -1,8 +1,9 @@
 """Pine の 1番管と 2番管: ベルの細い端 → 下を回る円弧 → 左の C → 直線(+X へ)→ L 字 → 第 4 の 1 階右下の枝管。
 
 取り回しの型は Dahlia と同じで仮(S 字にするかは未定)。
-- 直線の y は LINE_Y。枝管の出口の軸が y = LINE_Y に来る点 Q で L 字に曲げて枝管へ入る(Dahlia の branch1_l と同じ)。
-  Q はベルの平面より低い(−Z)ので、左の C の終わりの辺りから x = DROP_X までに、ベルの平面から Q の高さへなだらかに下げる。
+- ベルの細い端から直線の終わりまで、すべてベルの平面の中(2026-12-29 ユーザー指示。前は、左の C の終わりから x 20 までに Z を 7.4 下げていて、うねって見えた)。
+- 直線の y は LINE_Y。枝管の出口の軸とベルの平面の交点 Q で L 字に曲げて枝管へ入る(Dahlia の branch1_l と同じ)。
+  Q の y が LINE_Y になるように、枝管の仰角を決めてある(p_valve4.out_knuckle)。
 - 左の C までは model_milano の解き方(m_branch1.solve。曲率を 1 本の 3 次 B スプラインにして、どこでも曲率を連続にする)。ベルの配置は model_milano と同じ。
   直線の y が 32 低く、C が早く始まるので、ベルに沿う範囲などを変えた(下の定数)。
 - 解いた結果は solved/branch1.json。ベルや第 4 を動かしたら `uv run python cad/model202701/ocp/p_branch1.py` で解き直す(古いままだとエラーで止まる)。
@@ -27,13 +28,21 @@ sys.path.append(str(model202701.ROOT / "cad/model202611/valve_assy/bb34/ocp"))
 
 SOLVED = HERE / "solved/branch1.json"
 LINE_Y = -77.35  # 直線の y。B♭ 管の戻り(−56)と F 管抜差の中管 1(−98.7)の真ん中(2026-12-27 ユーザー指示)。前は −92.656、−71
-DROP_X, DROP_L = 20.0, 45.0  # Z を下げ終わる x、下げ始める所(C の終わりから戻る長さ)
 ALONG = (224.8, 219.9)  # ベルに沿う範囲(度。ベルの内円の中心から見た角度、組立の +X から)。model_milano は (214, 204)。吹込管の長さを変えずに B♭ 管の全長が合う値
 RMIN = 38.0  # 曲げ半径の下限
 BOTTOM_L = 234.5  # ベルの細い端からこの長さまでを 1 つの円弧に近づける。model_milano は 270
 JOINT_X = 25.0  # 1番管と 2番管の継ぎ目(Dahlia と同じ)
 CORNER_LEG = 38.0  # Q から曲がりの始まり・終わりまで(仮。Dahlia は 28)
 ST = 2.0  # 曲がりの手前の、L 字の側に含める直線(g2_l.wire が長さ 0 を受けないため)
+
+
+def plane_z(y):
+    """ベルの平面の、y での z(平面は X 軸に平行)。"""
+    import numpy as np
+
+    m = np.array(model202701.bell_matrix())
+    assert abs(m[0, 2]) < 1e-12, "ベルの平面が X 軸に平行でない"
+    return float(m[2, 3] - (y - m[1, 3]) * m[1, 2] / m[2, 2])
 
 
 @memo("pine_v4_corner")
@@ -74,12 +83,7 @@ def wire():
     c, k = centerline(), corner()
     q, a, p = (np.array(k[n]) for n in ("Q", "a", "P"))
     xyz = np.array(c["points"])
-    end = xyz[-1]
-    x = np.arange(end[0] + 8, DROP_X + 0.1, 6.0)
-    xyz = np.vstack([xyz, np.c_[x, np.full(len(x), end[1]), np.full(len(x), end[2])]])
-    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xyz, axis=0), axis=1))]
-    u = np.clip((d - d[len(c["points"]) - 1] + DROP_L) / (d[-1] - d[len(c["points"]) - 1] + DROP_L), 0, 1)
-    xyz[:, 2] += (q[2] - end[2]) * (10 * u**3 - 15 * u**4 + 6 * u**5)
+    assert np.abs(xyz[-1, 1:] - q[1:]).max() < 1e-4, "枝管の軸とベルの平面の交点が、直線の上にない"
     pts = [Vector(*v) for v in xyz]
     e, ex = q - [CORNER_LEG + ST, 0, 0], np.array([1.0, 0.0, 0.0])
     en = k["leg"] - CORNER_LEG
