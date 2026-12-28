@@ -23,7 +23,7 @@ from shape_cache import part
 TURN = 90.0  # 押し切ったときの回転子の回転(反時計回り)
 PIVOT_X = 35.0  # 鍵管の軸の x
 SPACER_D, SPACER_T = 8.0, 3.9  # 支持台とホルダの間のスペーサ。m_linkage と同じ
-BALL_X = 70.0  # レバー側の玉の x(離した時)。第 4 の軸の x: OpenB♭ と OpenF で棒の動きが左右対称になる
+BALL_X = model202701.V4_X  # レバー側の玉の x(離した時)。第 4 の軸の x: OpenB♭ と OpenF で棒の動きが左右対称になる
 PLATE_C = (46.66, 67.06)  # 指板の中央の、丸棒の芯線の上の点(model_k の第 4 レバーと同じ)
 ARC_R = 12.0  # 鍵管に接する円弧
 SPLINE = 9.0  # ベジェの制御点の間隔

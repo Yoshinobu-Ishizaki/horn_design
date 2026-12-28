@@ -32,7 +32,14 @@ for p in (ROOT / "src", ROOT / "cad/valves/ocp", ROOT / "cad/bell03/tools", ROOT
 
 from shape_cache import cached  # noqa: E402
 
+V4_DX = 0.5  # 第 4 の軸の x を Dahlia(70)から +X へずらす量。F 第 1 の外管と、B♭ 管の戻りの桂の間を空ける(2026-12-29 ユーザー指示)
 BELL_CENTER = (5.0, -50.0, 48.0)  # 曲げの内側の円の中心。X・Z は Dahlia と同じ
+
+import valve4_knuckle  # noqa: E402
+import valve_row  # noqa: E402
+
+V4_X = valve_row.VALVE4_X + V4_DX
+valve_row.VALVES["valve4"] = valve4_knuckle.X_VALVE4 = V4_X  # Pine だけの位置(共通のファイルは変えない)
 
 
 def valves():
