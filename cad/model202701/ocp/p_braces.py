@@ -7,6 +7,7 @@
 - brace_f_slide_branch1: F 管抜差の外管 2 と 1番管の下の円弧。x は、1番管にも直角に当たる所。
 - brace_ms1_f_loop: 主管抜差の外管 1 から、真下の短い抜差の外管 1 へ(2026-12-29 ユーザー指示。前は F 管の戻りへの斜めの支柱で、座が外管のつばに当たっていた)。
 - brace_f_loop_bell: 短い抜差の右の外管とベル(2026-12-29 ユーザー指示。前は外管の上の F 管とベル、y 2)。
+- brace_f_loop_branch2: 短い抜差の第 4 の側の外管 1 と、その隣の 2番管の、枝管の手前の直線(2026-12-29 ユーザー指示)。2番管に直角。
 - brace_bb_return_branch1: B♭ 管の戻りと 1番管の、並んだ直線。
 背合わせ(芯なし。座の厚さは間の半分):
 - brace_f_return_f_slide: F 管の戻りの直線と F 管抜差の外管 1。
@@ -31,8 +32,9 @@ R_OUTER, R_TUBE = 6.8, 6.4  # 外管(管の部分)・管の外半径
 MOUTHPIPE_F_X = 34.0  # 吹込管と F 管抜差の外管 1。外管のつばの端面(x 44)から 10(2026-12-29 ユーザー指示。前は 8)
 F_RETURN_X, BB_BRANCH_X = 25.0, 5.0
 F_LOOP_Y = -48.0  # 短い抜差の右の外管の、つばの端面(y −56)から 8(2026-12-29 ユーザー指示。前は −38)
-F3_BELL_Y = -38.0  # 第 3 の側の F 管とベルの支柱(2026-12-29 ユーザー指示。前は 2)
-F_RETURN_BELL_Y = F3_BELL_Y  # F 管の戻りとベルの支柱。反対側の第 3 の側とそろえる(2026-12-29 ユーザー指示。前は −50)
+F_LOOP_BRANCH2_Y = -44.0  # 短い抜差の外管 1 と 2番管。つばの端面(y −56)から 12。10 だと 2番管の側の座が直線の終わりぎりぎりになる(2026-12-29 ユーザー指示「10 か 12」)
+F3_BELL_Y = 0.0  # 第 3 の側の F 管とベルの支柱(2026-12-29 ユーザー指示。前は 2 → −38)
+F_RETURN_BELL_Y = F3_BELL_Y  # F 管の戻りとベルの支柱。反対側の第 3 の側とそろえる(2026-12-29 ユーザー指示)
 MP_BELL_X = -12.2
 MP_SEAT_LEN = 12.0  # 吹込管側の座の長さ。補強板の縁をよける(model_milano と同じ)
 
@@ -138,6 +140,34 @@ def ms1_f_loop():
     return dict(ps)
 
 
+@part("pine_brace_f_loop_branch2")
+def f_loop_branch2():
+    """{名前: 形}: 短い抜差の外管 1 と、2番管の枝管の手前の直線の支柱。芯は 2番管に直角で、外管の側は座の表面で斜めに切る(tube_bell_brace と同じ)。"""
+    import f_slide_braces as FB
+    import numpy as np
+    import p_branch1 as B
+    import p_f_loop as L
+    from build123d import Cylinder, Location, Plane
+
+    k, t = B.corner(), FB.T_SEAT
+    a, ta = np.array([L.X_A, F_LOOP_BRANCH2_Y, L.Z_V4]), np.array([0.0, 1.0, 0.0])
+    p, tb = np.array(k["P"]), np.array(k["a"])
+    s = float((a - p) @ tb)  # 枝管の端面からの道のり
+    if not 3.0 <= s <= k["leg"] - B.CORNER_LEG - 3.0:
+        raise ValueError(f"brace_f_loop_branch2: 2番管の直線から外れる({s:.2f})")
+    b = p + s * tb
+    ps, i = FB.brace_between("brace_f_loop_branch2", a, ta, R_OUTER, b, tb, branch_r(b), t, L.X_A)
+    u = np.array(i["u"])
+    c = float(u @ ta)
+    ext = (FB.D_END_CORE / 2) * abs(c) / (1 - c * c) ** 0.5 + 1.0
+    end, start = np.array(i["P2"]) - t * u, a + (R_OUTER + t) / (1 - c * c) ** 0.5 * u
+    x = ta - c * u
+    core = Location(Plane(origin=tuple(end), x_dir=tuple(x / np.linalg.norm(x)), z_dir=tuple(-u))) * FB.core_extended(float(np.linalg.norm(end - start)), ext)
+    core = (core - Location(Plane(origin=tuple(a - 50 * ta), z_dir=tuple(ta))) * Cylinder(R_OUTER + t, 200, align=None)).solids()[0]
+    print("brace_f_loop_branch2", {"2番管の点": b.round(2).tolist(), "直線の中の位置": round(s, 2), "芯": round(float(np.linalg.norm(end - start)), 2), "外管との角": round(float(np.degrees(np.arccos(abs(c)))), 1)}, flush=True)
+    return {n: core if n.endswith("_core") else v for n, v in ps}
+
+
 @part("pine_brace_tubes_bell")
 def tubes_bell(bell):
     """{名前: 形}: 左右の F 管とベルの背合わせ。"""
@@ -190,4 +220,4 @@ def parts(shapes):
     return (plane_x("brace_mouthpipe_ferrule12", s["ferrule_branch12"], F12.OD / 2, mp, F12.JOINT_X)
             | plane_x("brace_mouthpipe_f_slide", s["f_slide_outer_tube_1"], R_OUTER, mp, MOUTHPIPE_F_X)
             | plane_x("brace_f_slide_branch1", s["f_slide_outer_tube_2"], R_OUTER, s["branch1_wall"], f_branch1_x())
-            | ms1_f_loop() | parallel() | tubes_bell(bell) | f_loop_bell(bell) | mouthpipe_bell(bell, mp))
+            | ms1_f_loop() | f_loop_branch2() | parallel() | tubes_bell(bell) | f_loop_bell(bell) | mouthpipe_bell(bell, mp))

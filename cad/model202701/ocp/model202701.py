@@ -15,7 +15,8 @@
 - ベルの補強板・支柱座・小指掛け、吹込管の補強管・補強板・支柱(p_fittings)、水抜き(p_water_key)。
 - 第 1〜3 抜差の支柱と引手環(model_milano の m_slide_fittings)、管どうし・管とベルの支柱(p_braces)。
 
-    uv run python cad/model202701/ocp/model202701.py [--f]     # --f: 第 4 レバーを押し切った F 管の状態に
+    uv run python cad/model202701/ocp/model202701.py [--f]     # --f(--press4): 第 4 レバーを押し切った状態に(OpenB♭ なら F 管)
+    uv run python cad/model202701/ocp/model202701.py --open-f  # 第 4 の連絡棒を反対側の腕につなぐ(離した時が F 管)。押し切りは --press4 も付ける
 """
 
 from __future__ import annotations
@@ -86,7 +87,8 @@ def tubes(f=False):
             | p_rotor4.parts("F" if f else "Bb"))
 
 
-def build(f=False):
+def build(press4=False, open_f=False):
+    """{名前: 形}: 組立の全部。press4: 第 4 レバーを押し切る。open_f: 離した時が F 管のつなぎ方。"""
     import m_levers
     import m_slide_fittings
     import p_braces
@@ -95,7 +97,7 @@ def build(f=False):
     import p_lever4
     import p_water_key
 
-    out = tubes(f) | p_ferrules.parts() | m_levers.parts() | p_lever4.parts(1.0 if f else 0.0)
+    out = tubes(press4 != open_f) | p_ferrules.parts() | m_levers.parts() | p_lever4.parts(1.0 if press4 else 0.0, open_f)
     out |= m_slide_fittings.parts(out)
     out |= p_fittings.parts(out) | p_braces.parts(out)  # 吹込管は、水抜きの孔をあける前の形で
     return out | p_water_key.parts(out)
@@ -106,7 +108,7 @@ def main():
 
     from claude_cad.viewer import show
 
-    items = build("--f" in sys.argv)
+    items = build(bool({"--f", "--press4"} & set(sys.argv)), "--open-f" in sys.argv)
     show(*items.values(), names=list(items), reset_camera=Camera.KEEP)
 
 

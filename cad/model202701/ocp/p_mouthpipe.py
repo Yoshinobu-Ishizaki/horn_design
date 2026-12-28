@@ -1,7 +1,8 @@
 """Pine の吹込管。芯線は 1 つの平面の中(主管抜差の中管 2 の軸と入口の点を含む面)。
 
 - 入口は、ベルに対して Dahlia と同じ位置(ベルと同じく +Y へ 10)。主管抜差も同じだけ動かしてあるので、平面とベルの位置関係も Dahlia と同じ。
-- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は、中管 2 の軸の上の直線 THICK_STRAIGHT まで 1 方向に曲がる(m_route.loop)。
+- 入口からオフセット曲線に沿う所までは Dahlia と同じ作図(mouthpipe_try.construct)。その先は、半径が一定の 1 つの円弧で回り、中管 2 の軸の上の直線につながる
+  (2026-12-29 ユーザー指示。前は m_route.loop で曲がりの変化を最少にしていて、直線の手前が R 180〜290 と緩く、間延びしていた)。円弧の半径・直線の長さ・沿う範囲は、全長と両端から決まる。
 - 長さ LENGTH は、B♭ 管の全長が目標になる値(tools/bb_length.py の「吹込管の目標」)。まわりの部品・ベルとの隙間は計算しない。寸法は仮。
 解いた結果は solved/mouthpipe.json。主管・ベル・定数を変えたら `uv run python cad/model202701/ocp/p_mouthpipe.py` で解き直す(古いままだとエラーで止まる)。
 """
@@ -26,11 +27,10 @@ sys.path += [str(p) for p in model_paths.dirs() if str(p) not in sys.path]
 
 SOLVED = HERE / "solved/mouthpipe.json"
 ENTRY = (211.51767083058004, 26.307147240479907 + 10.0, 71.96452607738142 + 0.35)  # Dahlia の入口 + ベルの移動。Z は、沿う所を延ばしてもベルとの隙間を 1.4 ほどにするため 0.35 上げた
-OFFSET, FOLLOW_X = 6.0, -20.0  # OFFSET は Dahlia の OFFSET_OUT。ベルの内円に沿うのは x = FOLLOW_X まで(2026-12-27 ユーザー指示「上はもっとベルに沿って」。前は Dahlia と同じ 17.5)
-LENGTH = 575.966  # B♭ 管の戻りの U 字を詰めた分だけ長くした(2026-12-29 ユーザー指示。前は 564.944)
-THICK_STRAIGHT = 44.3  # 中管 2 の側の直線。model_k と同じ x 22 から、大きな 1 つの曲げにする(2026-12-29 ユーザー指示。前は 90)
-LEFT_X = -120.0  # 芯線の左端の x の限度
-RMIN = 30.0
+OFFSET = 6.0  # Dahlia の OFFSET_OUT
+FOLLOW_MAX = -60.0  # 沿う所を作図しておく x の限度。実際に沿う所の終わりは解いて決まる(いまは −56.8。ユーザー指示「上はもっとベルに沿って」(2026-12-27)のときは −20)
+LENGTH = 599.343  # B♭ 管の全長が 2754.041 になる長さ。1番管を Dahlia と同じ離れ方にして短くなった分を足した(2026-12-29。その前は 575.966)
+EASE = (40.0, 30.0)  # 曲率が変わる長さ: 沿う所 → 円弧、円弧 → 直線
 
 
 def frame():
@@ -55,29 +55,59 @@ def to3(q):
 
 
 def solve(total=LENGTH):
-    """平面の 2 次元で解く。dict: follow(接点 → 沿う区間の終わり)・join(→ 直線の始まり)、info。"""
-    import m_route
+    """平面の 2 次元で解く。dict: follow(接点 → 沿う区間の終わり)・join(→ 直線の始まり)、info。未知数は、沿う所の終わりの x・円弧の半径・円弧の長さ。"""
+    import math
+
     import mouthpipe_try as MT
     import numpy as np
+    from scipy.optimize import least_squares
 
     t0, _, _, nrm = frame()
-    c = MT.construct(np.array(model202701.bell_matrix()), t0, np.array(ENTRY), nrm, FOLLOW_X, 0.0, OFFSET)
-    oe, ft, sgn, fe = c["oe"], c["ft"], c["sgn"], c["fe"]
-    fol = oe.pos(np.linspace(ft, fe, 401))
-    ln = [float(np.linalg.norm(c["M2"] - fol[0])), float(np.linalg.norm(np.diff(fol, axis=0), axis=1).sum())]
-    s, join, k = m_route.loop(fol[-1], sgn * oe.tan(fe)[0], abs(float(oe.kappa(fe)[0])), np.array([-THICK_STRAIGHT, 0.0]), (1.0, 0.0),
-                              total - sum(ln) - THICK_STRAIGHT, RMIN, lambda q, _: (q[::8, 0] + t0[0] - LEFT_X) / 10)
-    ln += [float(s[-1]), THICK_STRAIGHT]
+    c = MT.construct(np.array(model202701.bell_matrix()), t0, np.array(ENTRY), nrm, FOLLOW_MAX, 0.0, OFFSET)
+    fol = np.array(c["oe"].pos(np.linspace(c["ft"], c["fe"], 1601)))  # 限度まで沿わせた点。途中で打ち切って使う
+    fs = np.r_[0, np.cumsum(np.linalg.norm(np.diff(fol, axis=0), axis=1))]
+    t = np.gradient(fol, fs, axis=0)
+    fth = np.unwrap(np.arctan2(t[:, 1], t[:, 0]))
+    fth += 2 * math.pi * round((math.pi - fth[-1]) / (2 * math.pi))
+    fk = np.gradient(fth, fs)
+    fk[:3], fk[-3:] = fk[3], fk[-4]
+    first = float(np.linalg.norm(c["M2"] - fol[0]))
+    at = lambda v, a: float(np.interp(v, fs, a))  # noqa: E731  沿う道のり v での値
+
+    def curve(x):
+        w = np.array([EASE[0], x[2], EASE[1]])
+        k = np.array([at(x[0], fk), 1 / x[1], 1 / x[1], 0.0])
+        ends = np.r_[0, np.cumsum(w)]
+        s = np.linspace(0, ends[-1], 1201)
+        i = np.clip(np.searchsorted(ends[1:], s), 0, 2)
+        q = np.clip((s - ends[i]) / w[i], 0, 1)
+        kap = k[i] + (k[i + 1] - k[i]) * q * q * (3 - 2 * q)
+        th = at(x[0], fth) + np.r_[0, np.cumsum((kap[1:] + kap[:-1]) / 2)] * s[1]
+        d = np.c_[np.cos(th), np.sin(th)]
+        return s, np.array([at(x[0], fol[:, 0]), at(x[0], fol[:, 1])]) + np.r_[[[0, 0]], np.cumsum((d[1:] + d[:-1]) / 2, axis=0) * s[1]], th
+
+    def miss(x):
+        s, p, th = curve(x)
+        return np.r_[p[-1, 1], (th[-1] - 2 * math.pi) * 100, first + x[0] + s[-1] - p[-1, 0] - total] / 10
+
+    sol = least_squares(miss, [fs[-1] * 0.6, 83, 200], bounds=([5, 40, 50], [fs[-1], 150, 400]), x_scale=[10, 10, 30])
+    if sol.cost > 1e-10:
+        raise ValueError(f"吹込管: 条件を満たす形がない(残り {sol.cost:.2g})")
+    s, join, _ = curve(sol.x)
+    join[-1, 1] = 0.0
+    v = np.linspace(0, sol.x[0], 101)
+    follow = np.c_[np.interp(v, fs, fol[:, 0]), np.interp(v, fs, fol[:, 1])]
+    ln = [first, float(sol.x[0]), float(s[-1]), float(-join[-1, 0])]
     xy = to3(join)
-    info = {"lengths": ln, "length": sum(ln), "rmin": float(1 / k.max()), "rmin_at": xy[int(k.argmax())].round(1).tolist(), "xmin": xy[int(xy[:, 0].argmin())].round(1).tolist()}
-    return {"follow": fol[::4].round(6).tolist(), "join": join[::5].round(6).tolist(), "info": info}
+    info = {"lengths": ln, "length": sum(ln), "r": float(sol.x[1]), "arc": float(sol.x[2]), "follow_to": xy[0].round(1).tolist(), "straight_from": xy[-1].round(1).tolist(), "xmin": xy[int(xy[:, 0].argmin())].round(1).tolist()}
+    return {"follow": follow.round(6).tolist(), "join": join[::5].round(6).tolist(), "info": info}
 
 
 def inputs():
     import p_slides
 
     return {"bell": [round(v, 6) for r in model202701.bell_matrix() for v in r], "main2": [round(v, 6) for p in p_slides.tube_end("main_slide", 2) for v in p],
-            "const": [*ENTRY, OFFSET, FOLLOW_X, LENGTH, THICK_STRAIGHT, LEFT_X, RMIN]}
+            "const": [*ENTRY, OFFSET, FOLLOW_MAX, LENGTH, *EASE]}
 
 
 def route():

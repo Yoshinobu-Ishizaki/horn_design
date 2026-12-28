@@ -4,7 +4,9 @@
   +X へ開く U 型に曲げた 1 枚の形。鍵管の軸(Z に平行)は、板の中心線の上の x = PIVOT_X。
 - 指板を −X へ押すと、レバーは反時計回り(+Z から見て)に回り、先の玉が +Y へ動いて、第 4 の回転子の足を引く。回転子は反時計回りに 90° 回り、B♭ 管 → F 管になる。
   回転子・ストッパーの向きは Dahlia の第 4 と同じ。
-- 回転子の足の玉は y −6.36 → +6.36 へ動く。レバーの玉も、鍵管の軸の y を真ん中に同じだけ上下に動く位置にしたので、離した時と押し切った時の連絡棒は Y に平行。
+- 回転子の足の玉は y −6.36 → +6.36 へ動く。レバーの玉も、鍵管の軸の y を真ん中にほぼ同じだけ動く。
+- 連絡棒は、足(OpenB♭: 離した時が B♭ 管)と反対側の腕(OpenF: 離した時が F 管)のどちらにもつなげる。レバーの玉の x を第 4 の軸にそろえたので、2 つのつなぎ方は
+  軸について左右対称で、棒の長さ・傾き(11〜16°)・レバーの回転が同じ(2026-12-29 ユーザー指示。前は足の真上の x 78 で、OpenF では棒が 23〜29° 傾いていた)。
 - 芯線: 指板の直線 → 鍵管に外から接する円弧 → 平面図でまっすぐ玉へ向かいながら +Z へ立ち上がる 5 次ベジェ(両端は曲率 0)→ Z に平行な短い直線 → 玉。
 - 指板は Dahlia の第 4 と同じ形。位置は model_k と同じ(第 1 レバーから見て Dahlia とほぼ同じ所)。
 """
@@ -21,7 +23,7 @@ from shape_cache import part
 TURN = 90.0  # 押し切ったときの回転子の回転(反時計回り)
 PIVOT_X = 35.0  # 鍵管の軸の x
 SPACER_D, SPACER_T = 8.0, 3.9  # 支持台とホルダの間のスペーサ。m_linkage と同じ
-BALL_X = 78.0  # レバー側の玉の x(離した時)
+BALL_X = 70.0  # レバー側の玉の x(離した時)。第 4 の軸の x: OpenB♭ と OpenF で棒の動きが左右対称になる
 PLATE_C = (46.66, 67.06)  # 指板の中央の、丸棒の芯線の上の点(model_k の第 4 レバーと同じ)
 ARC_R = 12.0  # 鍵管に接する円弧
 SPLINE = 9.0  # ベジェの制御点の間隔
@@ -51,13 +53,13 @@ def pivot():
     return np.array([PIVOT_X, float(ps[0][1])]), (z0, z0 + K.LENGTH)
 
 
-def ball_a():
-    """回転子の足の玉の中心(離した時)。Dahlia の第 4 と同じ向き(+X・−Y の 45°)。"""
+def ball_a(open_f=False):
+    """回転子側の玉の中心(離した時)。Dahlia の第 4 と同じ向き(+X・−Y の 45°)。open_f: 反対側の腕で、−X・−Y の 45°。"""
     import bearing as BR
     import revolver as RV
     import valve_row as VR
 
-    return np.array([VR.VALVES["valve4"] + RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + RV.PIN_RAISE + BR.BALL_H])
+    return np.array([VR.VALVES["valve4"] + (-1 if open_f else 1) * RV.PIN_C[1], -RV.PIN_C[0], RV.Z1 + RV.PIN_RAISE + BR.BALL_H])
 
 
 def ball_b():
@@ -72,14 +74,14 @@ def _rot(p, c, deg):
     return np.array([c[0] + d[0] * math.cos(a) - d[1] * math.sin(a), c[1] + d[0] * math.sin(a) + d[1] * math.cos(a), p[2]])
 
 
-def lever_turn(turn):
-    """回転子が turn 度回ったときの、レバーの回転角(度)。連絡棒の長さが変わらない角。"""
+def lever_turn(turn, open_f=False):
+    """回転子が離した時から turn 度(OpenF は時計回りで負)回ったときの、レバーの回転角(度)。連絡棒の長さが変わらない角。"""
     import valve_row as VR
     from scipy.optimize import brentq
 
     if not turn:
         return 0.0
-    a0, b0, c = ball_a(), ball_b(), pivot()[0]
+    a0, b0, c = ball_a(open_f), ball_b(), pivot()[0]
     a, n = _rot(a0, (VR.VALVES["valve4"], 0.0), turn), np.linalg.norm(b0 - a0)
     return brentq(lambda t: np.linalg.norm(_rot(b0, c, t) - a) - n, 0.0, 40.0)
 
@@ -164,20 +166,26 @@ def valve_parts():
     return {**out, "valve4_revolver": Pos(VR.VALVES["valve4"], 0, 0) * Rot(0, 0, R.FLAT_ROT_V4) * ML.revolver(opposite=True)}
 
 
-def parts(press=0.0):
-    """{名前: 形}: 第 4 のローター以外の全部。press: 押し込みの割合 0〜1。"""
+def rotor_angle(press=0.0, open_f=False):
+    """ローター・回転子の、B♭ 管の姿勢からの角度(度)。"""
+    return TURN * (1.0 - press if open_f else press)
+
+
+def parts(press=0.0, open_f=False):
+    """{名前: 形}: 第 4 のローター以外の全部。press: 押し込みの割合 0〜1。open_f: 連絡棒を反対側の腕につなぐ(離した時が F 管)。"""
     import bearing as BR
     import bearing_on_valve2 as BV
     import valve_row as VR
     from build123d import Axis, Pos
 
-    turn = TURN * press
-    th, p, v = lever_turn(turn), pivot()[0], (VR.VALVES["valve4"], 0.0)
+    turn, rv = (-TURN if open_f else TURN) * press, rotor_angle(press, open_f)
+    th, p, v = lever_turn(turn, open_f), pivot()[0], (VR.VALVES["valve4"], 0.0)
     out = valve_parts() | lever() | holder()
+    if rv:
+        out["valve4_revolver"] = out["valve4_revolver"].rotate(Axis((*v, 0), (0, 0, 1)), rv)
     if press:
-        out["valve4_revolver"] = out["valve4_revolver"].rotate(Axis((*v, 0), (0, 0, 1)), turn)
         out |= {n: out[n].rotate(Axis((*map(float, p), 0), (0, 0, 1)), th) for n in ("lever4", "lever4_finger_plate")}
-    la, lb = (Pos(*map(float, q)) for q in (_rot(ball_a(), v, turn), _rot(ball_b(), p, th)))
+    la, lb = (Pos(*map(float, q)) for q in (_rot(ball_a(open_f), v, turn), _rot(ball_b(), p, th)))
     oa, ob, rod = BV._link_shapes(la, lb)
     return out | {"valve4_lever_bearing_ball": la * BR.bearing(), "valve4_lever_bearing_outer": oa, "lever4_bearing_ball": lb * BR.bearing(), "lever4_bearing_outer": ob, "lever4_link_rod": rod}
 
