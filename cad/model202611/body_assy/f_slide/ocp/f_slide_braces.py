@@ -263,7 +263,12 @@ def back_to_back(name, cl, tube_r, bell, y, tube=None):
     from build123d import Solid
 
     face = min(bell.faces(), key=lambda f: f.distance_to(Vertex(*Q)))
-    cutter, rep_b = make_cutter(face, blank_face(), SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=CUT_T, mode="wrap", long_axis="x"))
+    prm = SeatParams(point=tuple(Q), x_dir=tuple(side), thickness=CUT_T, mode="wrap", long_axis="x")
+    cutter, rep_b = make_cutter(face, blank_face(), prm)
+    if rep_b.get("width_worst", 0.0) > 1.0:  # ベルの面全体を切った線を誤ってたどった: 座のまわりの面だけでやり直す(2026-12-29)
+        face = local_patch(face, Q)
+        cutter, rep_b = make_cutter(face, blank_face(), prm)
+        assert rep_b.get("width_worst", 0.0) <= 1.0, f"{name}: ベル側の座の幅が合わない"
     nq = face.normal_at(Vertex(*Q).center())
     sgn = 1.0 if (np.array(tuple(nq)) @ -n) > 0 else -1.0  # 面の法線が管の側(−n)を向くなら +
     shell = Solid.thicken(face, sgn * t)
