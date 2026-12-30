@@ -25,7 +25,7 @@ def joints():
     up = c["tube2"]["segs"][1][1][0]
     at = lambda p, dx: ((p[0] + dx, p[1], p[2]), x)  # noqa: E731
     return {"v4_v1_F": ((52.5, 10.0, 17.0), x), "v4_v1_B": ((52.5, 10.0, 34.0), x), "v4_bb_return": t(h_valve4.port("bb")), "v4_branch2": t(h_valve4.port("branch")),
-            "v4_main_aux": t(p_valve4.port("F2_225")), "v4_f_tube": (h_f_tubes.start(), x), "v3_f3": (p_f3_tube.PORT, (-d, d, 0.0)),
+            "v4_main_aux": t(p_valve4.port("F2_225")), "v4_f_tube": t(h_valve4.port("f")), "v3_f3": (p_f3_tube.PORT, (-d, d, 0.0)),
             "f_tube_1_right": at(right, -JOINT_IN), "f_tube_1_left_a": at(left, JOINT_IN), "f_tube_1_left_b": at(back, JOINT_IN), "f_tube_2": at(up, JOINT_IN),
             "bb_return": ((h_bb_return.line()["segs"][1][1][0][0] - JOINT_IN, h_bb_return.LINE_Y, h_bb_return.LINE_Z), x)}
 

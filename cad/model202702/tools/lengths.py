@@ -23,7 +23,7 @@ def rows():
     import h_branch1
     import h_f_tubes
     import h_valve4
-    import p_f3_tube
+    import h_f3_tube
     import p_valve4
 
     k, t = BB.KN.D1 + BB.KN.L2, BB.through
@@ -34,12 +34,12 @@ def rows():
     n1, n2 = S.LENGTHS["main_slide"]
     bow = ubows.u_bow(S.PITCHES[0], with_solid=False)[1]["curve_len"] + 2 * ubows.LEG
     c, main = h_f_tubes.curves(), k + p_valve4.MAIN_PULL
-    v1, out = k + model202702.pine.V4_DX, k + p_valve4.F_IN[1]
+    v1, out = k + model202702.pine.V4_DX, k
     head = [("ベル", BB.build_wire().length), ("1番管・2番管", h_branch1.wire().length)]
     tail = [("主管補助管", p_main_aux.wire().length), ("主管抜差", 2 * S.GAP + n1 + bow + n2), ("吹込管", p_mouthpipe.route()["info"]["length"]), ("マウスピースの飛び出し", BB.MOUTHPIECE_OUT)]
     bb = [*head, ("第 4 の 1 階(右上 → 右下)", t(out, k + h_valve4.OUT_PULL)), ("B♭ 管の戻り(抜差を含む)", h_bb_return.length()), ("第 3 → 第 2 → 第 1", 3 * t(k, k)), ("第 4 の 2 階(左上 → 左下)", t(v1, main)), *tail]
-    f = [*head, ("第 4 の 1 階(右上 → 左上)", t(out, v1)), ("第 1 → 第 2 → 第 3", 3 * t(k, k) - (k - 17.5)), ("第 3 → F 管抜差", p_f3_tube.wire().length), ("F 管抜差", h_f_tubes.f_slide_length()),
-         ("F 管 2", c["tube2"]["length"]), ("補助の抜差", c["aux"]), ("F 管 1", c["tube1"]["length"]), ("第 4 の 2 階(右下 → 左下)", t(k, main)), *tail]
+    f = [*head, ("第 4 の 1 階(右上 → 左上)", t(out, v1)), ("第 1 → 第 2 → 第 3", 3 * t(k, k) - (k - 17.5)), ("第 3 → F 管抜差", h_f3_tube.wire().length), ("F 管抜差", h_f_tubes.f_slide_length()),
+         ("F 管 2", c["tube2"]["length"]), ("補助の抜差", c["aux"]), ("F 管 1", c["tube1"]["length"]), ("第 4 の 2 階(右下 → 左下)", t(k + h_valve4.F_PULL, main)), *tail]
     return bb, f
 
 
