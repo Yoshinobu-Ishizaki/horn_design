@@ -12,7 +12,8 @@
   - 指示があって測るときも、組立全体を作らない。相手は動く物の範囲(箱)の近くの部品だけに絞り、保存済みの形(shape_cache・個別の `_cached`)から読む。まず表面の点(tessellate + cKDTree)で概算し、正確な `distance_to` は近い 1〜2 組だけ。ユーザーが「概算でよい」と言ったら概算で止める。
   - 実行は `timeout` を付け、経過時間つきの途中経過を flush して出す。数分を超えそうなら、先に絞り方を見直す。
   - hook は、`uv run` のコマンドが実行する `.py` の中身も調べ、組立全体を作る書き方(`.build()`、`--whole`、`runpy` など)と `timeout` のない実行を止める。ユーザーが全体の干渉チェックを指示したときだけ `# WHOLE_MODEL_CHECK_REQUESTED` を付ける。
-- 共通の実装は `src/claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
+  - 干渉チェックを指示されたら、前回から変わった部品だけを調べる(2026-12-29 ユーザー指示): モデルを表示してから `timeout 3000 uv run python -m claude_cad.clash_diff <モデル名>`(例: model202701)。基準(前回の形と結果)は `output/clash_base/`。全部の組をやり直すのは、基準が無いときと、ユーザーが指示したとき(`--full`)だけ。
+- 共通の実装は `src/claude_cad/`(`vss`・`surface_map`・`viewer`・`pick_id`・`numbered_view`・`history`・`runner`・`annotation`・`screws`・`clash`・`clash_diff`)。`.claude/skills/claude_cad_general/scripts/` の同名ファイルはその写しなので、直したら両方をそろえる。
 - OCP Viewer への表示は、修正のたびに視点を戻さない(`show(..., reset_camera=Camera.KEEP)`)。`Camera.RESET` は使わない。
 - `show` は `from claude_cad.viewer import show` を使う(`ocp_vscode.show` と引数は同じ)。表示した形を `output/viewer_registry/` に記録し、ホバーの `[部品名 faces_6]` の部品名と ID だけで `uv run python -m claude_cad.pick_id --part <部品名> faces <ID>` と引ける。部品名は必ず `names=[...]` で付ける。
 - OCP Viewer を使い始めるときは、計測用バックエンドも必ず同時に起動する(測るかどうかを問わない。最初の `show` の前に済ませる)。ビューアを開いてもらったら、頼まれなくても手順2を `run_in_background` で実行する。

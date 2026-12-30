@@ -26,6 +26,13 @@ Bb 側はタグ `model202611-bb-side-completed`(2026-11-25、5e25e6f)で一区�
 
 ## 残っている確認・未決
 
+- [ ] **第 4 植込の軸の x を 70 → 70.5 にする**(2026-12-29 ユーザー決定。後で行う)。B♭ 第 1 抜差の外管(右)と、第 4 の 2 階左下の桂(`ferrule_v4_f2_225`)の隙間が 0.188 mm しかない
+  (12-02 に `valve_assy/ferrules/worklog.md` #4 で測ってあった)。F 第 1 の外管(右)と 1 階左下の桂(`ferrule_v4_f1_225`)は 0.464。どちらも 0.5 近く広がる見込み。
+  - Pine(model202701)は先に 70.5 にした。やり方は `cad/model202701/worklog.md` #62 と `model202701.py` の `V4_DX`。x は共通の `cad/valves/ocp/valve_row.py` の `VALVE4_X` なので、
+    変えると Pine にも効く。変えるときは Pine の `V4_DX` を 0 にして、二重に足さない。`VALVE4_X`・`valve4_knuckle.X_VALVE4` を使うほかのモデルも確かめる。
+  - x 70 を直接書いている所も直す: `valve_assy/ferrules/ocp/valve12_ferrules.py` の `V4_CENTRE`・`ferrule_v14_F`(第 1 と突き合う枝管は 0.5 伸ばすと、継ぎ目 52.5 が動かない)など。
+  - 第 4 につながる管(主管補助管・bb34 の L 字管・F ループ・2番管・U 字管)と、B♭ 管・F 管の全長を合わせ直す。
+  - 直したら、第 4 のケース・B♭ 第 1 抜差まわりの干渉チェックをする。
 - [x] **吹込管の支柱のキャッシュが当たらないことがある**(2026-12-06 申し送り)。`mouthpipe_stay.hook` の `cached("mouthpipe_stay_step", ...)` と、
   その中の memo `stay_u_curve` が、入力を変えていないのに、実行によって作り直しになる(1 段目のキーが毎回違う: `mouthpipe_stay_step_650512971e5cfe78`・
   `_b2ad615e01040824`・`_45bd89a985f64993`・`_a0f103445fbfe5fb` など)。全体の表示が遅くなる。原因は未調査。
